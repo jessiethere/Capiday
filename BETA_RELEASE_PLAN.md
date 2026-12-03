@@ -415,6 +415,16 @@
 - 或在项目目录运行：`xcodebuild -exportArchive -archivePath "$HOME/Library/Developer/Xcode/Archives/2026-12-03/Capiday 0.2.0 (7).xcarchive" -exportOptionsPlist tools/mac/testflight/ExportOptions-internal.plist -exportPath /tmp/capiday-rel7/export -allowProvisioningUpdates`。
 - 上传后先显示 Processing，处理完成才是 Ready to Test；之后按「V10.84 真机验收（构建 0.2.0 (7)）」测试。
 
+**补充（2026-12-03 下午，Mac 本机会话，HEAD 02bf761，App 代码与 12d88e6 / 23db3c5 相同）**：
+
+| # | 更新后的结果 |
+|---|---|
+| 3 | ⚠️ 模拟器（新建的专用 iPhone 18 Pro，iOS 27.2，Debug）：回忆书从系统相册（PHPicker）选 3 张照片 + 1 段合成视频 → 进度 3 / 4 → 生成「3 天 · 3 张照片 · 1 段视频 · 3 页」，上书架、阅读器能翻、视频页能播放，没有 JS 报错。网页回归仍用 V10.97 的结果；**真机 TBD** |
+| 4 | ✅ 模拟器升级测试 `tools/mac/upgrade-check/run-upgrade.sh 0539d00 HEAD`，即 0.2.0 (6) → 0.2.0 (7)：2 本书、6 天 10 页正文、草稿、计划、打卡、Captain 全部相同，媒体 9/9 可读，schemaVersion 1，没有救援页（合成数据，专用模拟器测完已删除；旧版写入阶段报 `timeout` 停在 photos stored，但随后读回完整，和以前记录的旧版写入慢一致）；**真机 TBD** |
+| 6 | ⚠️ 本次重跑：单元测试 `npm test` 390/390；Python 外壳测试 3/3 OK；`sync_native_web.py --check` 一致；LittleDaysCore `swift test` 7/7；Debug 模拟器编译（generic/platform=iOS Simulator）BUILD SUCCEEDED。网页全量回归没有重跑（用 V10.97 的 132/135） |
+
+**上传（成功）**：Founder 在 Xcode → Settings → Accounts 重新登录（不退出 Xcode）后，2026-12-03 **13:55 EST** 用同一个归档「Capiday 0.2.0 (7)」和 `ExportOptions-internal.plist` 运行 `xcodebuild -exportArchive … -allowProvisioningUpdates`：`Upload succeeded`、`Uploaded package is processing`、**EXPORT SUCCEEDED**。分发日志（`LittleDays_2026-12-03_13-54-35.876.xcdistributionlogs`）：BundleVersion 7、0.2.0、`testFlightInternalTestingOnly: true`（只限内部测试）、发布描述文件里有 `iCloud.com.capiday.app`。下午这次会话里先失败了 3 次（13:49、13:51、13:52，其中一次在命令沙盒外运行，排除沙盒原因），原因与上午相同（Xcode 账号列表为空）；Founder 重新登录后第 4 次成功。**Apple 处理完成 TBD；发给测试者 TBD。**
+
 ## 4. 给测试者的说明（草稿，待 Founder 确认）
 
 - 这是测试版。请先导出一份备份（设置 → 备份我的手帐 → 选择保存位置，推荐 iCloud 云盘），再开始测试。
@@ -426,6 +436,22 @@
 ## 5. 发布记录
 
 每个 Build 一条，追加在最上面。
+
+### 0.2.0 (7)
+
+- **Version / Build Number**：0.2.0 (7)
+- **Release Date**：
+  - 上传到 App Store Connect：2026-12-03 13:55 EST（Mac 本机，`xcodebuild -exportArchive`，只限内部测试）；
+  - Apple 处理完成：TBD；
+  - 发给测试者：TBD。
+- **代码**：归档自 23db3c5 的干净副本（App 代码与 12d88e6 相同；网页 V10.97 回忆书 Memory Studio）
+- **新功能**：回忆书（书架「＋ 回忆书」→ 一次选照片和视频 → 按日期生成一本手帐）；相册选择器支持照片 + 视频一起选、复制时回传进度、读不出的文件跳过并回传数量。
+- **Known Issues**：
+  - 回忆书只在模拟器里走过一遍（合成视频 + 模拟器自带照片），**真机 TBD**；「读不出的文件跳过」这条路径没有在模拟器里触发；
+  - 模拟器里观察到：阅读器封面页上，封面卡片压住了下方书名的上半截（回忆书标题较长时可见），未登记、未修改；
+  - 新建模拟器第一次启动时，内存紧张会让页面卡在「正在打开你的文具店…」，重启 App 后 7.5 秒到首页（模拟器环境问题，见 2026-11-11 记录）。
+- **Regression Test Results**：单元测试 390/390；Python 外壳测试 OK；Core 7/7；模拟器升级测试 (6) → (7) 通过；网页全量回归用 V10.97 的 132/135；**真机 TBD**。
+- **TestFlight Status**：上传成功（Upload succeeded、EXPORT SUCCEEDED）；Processing 之后的状态 TBD。
 
 ### 0.2.0 (4)
 

@@ -52,6 +52,27 @@
 
 ## 更新日志
 
+### 2026-12-03（下午）— 0.2.0 (7) 已上传 TestFlight；模拟器编译与回忆书自测通过；升级测试 (6) → (7) 通过
+
+- **需求**（Founder，Mac 本机会话）：安全检查 → 同步 `v33-write-first-community`（确认 HEAD ≥ 12d88e6）→ `swift test` + xcodebuild（`LittleDays.xcworkspace` / LittleDays / Debug / `generic/platform=iOS Simulator`），有错就只修必要处 → 模拟器里走一遍「＋ 回忆书 → 选择照片和视频」→ 过 Release Gate 后 Archive 并按 `ExportOptions-internal.plist` 上传 0.2.0 (7) → 记录并推送。
+- **开始前**：`git status` 干净；`git fetch` + `git pull --ff-only` → Already up to date，HEAD **02bf761**（12d88e6 之后的 2 个提交只改测试和文档）。`stash@{0}`（上午收起的 pbxproj / Package.resolved / captain-ai 结果）仍在，没有动。
+- **编译**（Xcode 27.2）：`swift test`（Packages/LittleDaysCore）**7/7 通过**，其中 `testV3MediaFieldsFontsAndArtSurviveSwiftRoundTrip` 覆盖新的 `JournalBook.memory`（解码、字段值、编码往返）。`xcodebuild -workspace LittleDays.xcworkspace -scheme LittleDays -configuration Debug -destination "generic/platform=iOS Simulator" build` → **BUILD SUCCEEDED，0 个错误**。`LittleDaysPhotoPicker.swift` 和 `Models.swift` 都**不需要修改，这次没有改任何代码**。
+- **模拟器自测**（新建的专用模拟器「Capiday Memory Check」，iPhone 18 Pro，iOS 27.2，Debug；只用合成视频 `capiday-test-clip.mov`（3 秒色块，AVFoundation 生成）和模拟器自带的示例照片）：
+  - 书架 →「＋ Memory book」→「Choose photos and videos」→ 弹出的是**系统相册 PHPicker**（「Private Access to Photos」），照片和 0:03 的视频在同一个网格里；
+  - 选 1 段视频 + 3 张照片 → 确认 → 显示进度「Putting it together 3 / 4」（`capidayPhotosProgress` 回传正常）→ 生成「3 days · 3 photos · 1 video · 3 pages」，4 项全部读入（没有 missing）；
+  - 新书出现在书架（NO.03）→ Read Book → 封面 + 3 页；第 3 页（Dec 3）是视频，点播放后画面在走、按钮变暂停 → **视频能播放**；
+  - Debug JS 日志里没有任何页面报错。截图只放在会话临时目录（没有提交）。
+  - 没有测到：「读不出的文件跳过并回传 missing」——这次选的 4 项都读得出来。
+  - 顺带看到（**未登记、未改**）：阅读器封面页上，封面卡片压住了下方书名的上半截（回忆书标题较长）。建议 Founder 决定是否记为 Bug。
+- **环境问题**：开始时 Mac 同时开着 9 个模拟器，交换区用了 55 GB、负载最高 900+，新模拟器里 App 卡在「正在打开你的文具店…」（停在 DOMContentLoaded 之后）。经 Founder 同意，把另外 8 个模拟器（iPhone 18 Pro、iPhone 18 Pro Max、iPhone 17、LD B2 Check、Capiday Save Check、LD P0 Verify、LD L4 430、LD L4 375）**关机（shutdown，未删除，数据都在）**，交换区降到 0.9 GB，重启 App 后 7.5 秒到首页。和 2026-11-11 记录的「模拟器刚开机启动慢」一致，不是 App 问题。测完后测试模拟器也已关机（保留，未删除）。
+- **Release Gate**（补充写进 BETA_RELEASE_PLAN「Gate 检查：0.2.0 (7)」）：
+  - 第 4 项 ✅ `tools/mac/upgrade-check/run-upgrade.sh 0539d00 HEAD`（0.2.0 (6) → (7)，专用模拟器测完自动删除，合成数据）：首次和第二次启动读回的 2 本书、10 页正文、草稿、计划、打卡、Captain 全部相同，媒体 9/9 可读，schemaVersion 1，没有救援页；
+  - 第 6 项：`npm test` **390/390**；`python3 tests/test_native_shell.py` **3/3 OK**；`tools/sync_native_web.py --check` 一致；网页全量回归没有重跑（用 V10.97 的 132/135）；
+  - 第 7、9 项沿用上午：Release 归档 23db3c5（App 代码与 HEAD 相同，所以没有重新归档），构建号 7 > 6（最后一次上传）。
+- **上传**：先失败 3 次（13:49、13:51、13:52 EST，「App Store Connect access for "7VFYCTCXRS" is required」，`DVTDeveloperAccountManagerAppleIDLists` 为空；其中一次在命令沙盒外运行，排除沙盒原因）。Founder 在 Xcode → Settings → Accounts 重新登录并保持 Xcode 打开后，第 4 次 **13:55 EST：Upload succeeded、Uploaded package is processing、EXPORT SUCCEEDED**。分发日志 `LittleDays_2026-12-03_13-54-35.876.xcdistributionlogs`：BundleVersion **7**、0.2.0、`testFlightInternalTestingOnly: true`，发布描述文件里有 `iCloud.com.capiday.app`。**上传成功 ≠ Apple 处理完成 ≠ 测试者能安装**：后两项 TBD。
+- **如实说明**：模拟器通过不等于真机通过；回忆书、相册多选、视频播放、升级保留数据都还要在真机上从 TestFlight 更新后验证。
+- **下一步**：① App Store Connect 里等 0.2.0 (7) 处理完成（Ready to Test），iPhone 上从 TestFlight **更新**（不要删旧 App），按「V10.84 真机验收（构建 0.2.0 (7)）」并加测回忆书（选真实相册里的照片 + 视频、含 iCloud 里的原图）；② 决定封面页书名被压住是否登记为 Bug；③ 决定 `stash@{0}` 恢复还是丢弃；④ 不需要的测试模拟器可以删掉（「Capiday Memory Check」只有合成数据）。
+
 ### 2026-12-03 — TestFlight 0.2.0 (7)：编译、Core 测试、Release 归档通过；上传失败（Xcode 没有 Apple 账号）
 
 - **需求**（Founder）：在 `v33-write-first-community` 上 `git pull --ff-only`，确认最新提交是 12d88e6；用 xcodebuild 编译 `LittleDays.xcworkspace` 的 LittleDays scheme（generic/platform=iOS），修好编译错误（这次改了 `Native/Sources/LittleDaysUI/WebShell/LittleDaysPhotoPicker.swift`、`Packages/LittleDaysCore/Sources/LittleDaysCore/Models.swift`），跑 LittleDaysCore 的 `swift test`；把版本设成 0.2.0 (7)，Archive，按 `tools/mac/testflight/ExportOptions-internal.plist` 导出并上传到 TestFlight。
