@@ -23,7 +23,12 @@ function wav() {
   for (let i = 0; i < count; i++) buffer.writeInt16LE(Math.sin((i / rate) * Math.PI * 520) * 3000, 44 + i * 2);
   return buffer;
 }
-const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/New_York" });
+// The clock is fixed (see page.clock below) so the test does not depend on the
+// day it runs. 2026-12-03 is chosen on purpose: the four seeded check-ins
+// (today − 4 … today − 1 = Nov 29, Nov 30, Dec 1, Dec 2) cross a month, so the
+// journey's contents show two months (the newest month first) — the case
+// that broke this test when it ran on that real date.
+const today = "2026-12-03";
 const shift = (key, days) => {
   const d = new Date(`${key}T12:00:00`);
   d.setDate(d.getDate() + days);
@@ -72,6 +77,7 @@ const shift = (key, days) => {
       },
     );
     const page = await context.newPage();
+    await page.clock.install({ time: new Date(`${today}T10:00:00-05:00`) }); // 10:00 in New York
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(base);
@@ -217,8 +223,12 @@ const shift = (key, days) => {
     await page.mouse.up();
     await page.waitForFunction(() => document.querySelector(".journey-nav").textContent.includes("4 / 5"));
     assert.match(await page.locator(".journey-note").innerText(), /左腿发力更好/);
-    // Contents jump straight to a day.
-    await page.locator('.journey-day').last().click();
+    // Contents jump straight to a day. They are grouped by month, newest
+    // month first (days in order inside a month), so the newest check-in is
+    // not always the last button: pick it by its date.
+    const months = await page.$$eval(".journey-month", (els) => els.map((el) => [...el.querySelectorAll(".journey-day")].map((b) => b.getAttribute("aria-label"))));
+    assert.deepEqual(months, [[shift(today, -2), shift(today, -1)], [shift(today, -4), shift(today, -3)]], "two months, newest first");
+    await page.locator(`.journey-day[aria-label="${shift(today, -1)}"]`).click();
     await page.waitForFunction(() => document.querySelector(".journey-nav").textContent.includes("5 / 5"));
     // Write today's note from the journey; it becomes a new last page.
     await page.locator('.journey [data-action="check-note"]').first().click();

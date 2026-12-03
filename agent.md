@@ -40,7 +40,7 @@
 
 ## 已知问题与下一步
 
-- **不稳定 / 过期的测试（V10.97 回归发现，与回忆书无关）**：v32（习惯旅程，跨月时日期相关）、v185 C2（键盘弹起时 Pro Max 顶部栏，时序相关）。V10.96 上同样失败，需要单独修。
+- ~~**不稳定 / 过期的测试（V10.97 回归发现，与回忆书无关）**：v32（习惯旅程，跨月时日期相关）、v185 C2（键盘弹起时 Pro Max 顶部栏，时序相关）。V10.96 上同样失败，需要单独修。~~ → 2026-12-03 已修（只改测试，见更新日志「测试修复：v32 跨月 / v185 C2 时序」）。
 - **技术债（V10.96 记录）**：旧集章页的样式（`.stamps-page` + `sp-card / sp-empty-art / sp-grid / sp-hint / sp-months / sp-note / sp-panel / sp-total / sp-week / sp-year`，约 2.2 KB）仍在 styles.css，已退役、不参与现有结构、不影响界面；`sp-head / sp-arrow / sp-count / sp-top / sp-up / sp-tcy / sp-mark` 仍被「这一周」使用，不能删。后续单独 cleanup。
 - V3.1：原生 SwiftUI 尚未实现 Day Detail、Moments、自由照片图层与感想 UI（共享模型可解码）；Swift 测试本轮未能运行；单个 Moment 内不能再分多页；PNG 导出为基础版式；滚轮/把手旋转对旋转后的照片按未旋转坐标近似计算宽高。
 - Windows CMD/Python Launcher/默认浏览器仍未实机验证；Linux 已验证 ZIP 布局、空格路径、跨目录与 HTTP。
@@ -51,6 +51,22 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-03 — 测试修复：v32 习惯旅程跨月失败、v185 C2 键盘时序不稳定（只改测试，App 行为不变）
+
+- **需求**：V10.97 完整回归里两项失败与 App 代码无关（V10.96 `dedca96` 上同样失败）：① `tests/v32-browser.cjs` 习惯旅程在 2026-12-03 超时（等「5 / 5」）；② `tests/v185-browser.cjs` 的「C2 <机型>: with the keyboard up the bar stays just under the status bar」时好时坏（读到整屏高度，如 `{"top":0,"h":932,"done":71}`）。找出原因、让测试不依赖当天日期和时序；App 没错就不改 App。
+- **文件**：`tests/v32-browser.cjs`、`tests/v185-browser.cjs`、agent.md、README.md。没有改 `Public/`，所以不需要 sync_native_web / build_link，固定链接不用重新发布。
+- **原因 ①（v32，测试的假设错了，App 没错）**：习惯旅程的目录（`Public/js/journey-view.mjs`，V5.9 起）按月分组，**新的月份在前**，月份内日期从小到大。测试在「今天 −4 … −1」写 4 次打卡，然后点 `.journey-day` 的**最后一个**，以为那就是最新一天（第 5 页）。同一个月里成立；跨月时（2026-12-03：11/29、11/30 在后面的「十一月」组，12/1、12/2 在前面的「十二月」组）最后一个按钮是 11/30 = 第 3 页，于是一直等不到「5 / 5」。每月 1–4 日运行都会失败。目录顺序是有意的设计（最近的月份在上面，月内像日历一样顺读），不是 bug，不改 App。
+- **修复 ①**：时钟固定为 2026-12-03 10:00（纽约，`page.clock.install`，同 v188 的做法），`today` 改为常量，测试不再依赖运行日期；故意选跨月的这一天，让这种情况一直被覆盖。新增断言：目录是两组、新月份在前（`[[12/1,12/2],[11/29,11/30]]`）；跳到最新一天改为按日期（`aria-label`）点，而不是点最后一个按钮。
+- **原因 ②（v185 C2，测试和 App 的布局协调器抢同一组值）**：测试先点「文字」标签，再自己写 `html.kb-open` / `--vv-h`，紧接着测量。但 `html.kb-open` / `--vv-h` 由 App 唯一的布局协调器 `updateVisibleArea()`（V10.70）负责：点按钮时焦点离开，`pointerup` 之后排了一次 `setTimeout → requestAnimationFrame(updateVisibleArea)`。这一帧有时落在「测试写入」和「测试测量」之间，它看到没有输入框有光标 → 去掉 `kb-open`、删掉 `--vv-h` → 量到整屏高度。修复前连跑 3 次失败 2 次（iPhone 15/16/17 `h:852`、iPhone 13/14 `h:844`）。
+- **V10.95 键盘估算是否参与**：不参与。`keyboardEstimate()` 只在 iPhone UA 且（App 外壳或 iframe）时生效；这个测试有外壳替身 `window.webkit.messageHandlers`，但 UA 是 Chromium 默认（不是 iPhone），所以估算为 0。另外一旦有实测的键盘位置（下面的修复用外壳的键盘线），`keyboardMeasured` 为真，估算也会关闭。测试里额外断言没有 `html.kb-est`。
+- **修复 ②**：不再由测试直接写 App 的布局变量，而是按 iPhone App 真实的路径「弹出键盘」：光标放进标题输入框（`[data-pe-text="value"]`），再调用外壳的 `window.capidayKeyboard(round(h × 0.58))`；由 App 自己的协调器设置 `kb-open` / `--vv-h`，测试用 `waitForFunction` 等到 `kb-open` 且弹窗高度 = 键盘线，再等 400 ms 让 `keepFieldInView`（光标进入 250 ms 后执行，可能滚动）跑完后测量。之后 `capidayKeyboard(0)` + 失焦，并等到弹窗恢复整屏高度再继续。这样后来再跑的协调器也会算出同样的值，不再有竞争；检查的内容（顶部栏在状态栏下方、安全区不加两次、高度跟随可见区域）不变，还多覆盖了外壳键盘线 → 布局这条真实链路。
+- **运行/测试**（Linux 容器 + Chromium，`python3 tools/preview.py --host 127.0.0.1 --port 8089`，`PREVIEW_URL=http://127.0.0.1:8089 CHROMIUM_PATH=/opt/pw-browsers/chromium`）：
+  - 修复前：v32 在 `:222` 超时（复现）；v185 3 次中 2 次 C2 失败（74/75）。
+  - 修复后：v32 通过（5 组）；把常量临时改成 2027-02-03 也通过（证明 App 读的是固定时钟，不是真实日期）。v185 连跑 7 次，每次 75/75，C2 五个机型全部通过（见 README 本条）。
+  - 没有跑完整回归（只改了这两个测试文件）。
+- **已知问题**：v32 的「两组、新月份在前」断言写死了 12/3 这一天的分组；以后若改 `today` 常量，需要选同样跨月 2+2 的日期或同步改断言。
+- **未完成 / 下一步**：下一次完整回归应为 135/135；其余待办不变。
 
 ### 2026-12-03 — V10.97 Memory Studio（回忆工坊）P0：一次导入一段经历的照片和视频，自动生成回忆书
 

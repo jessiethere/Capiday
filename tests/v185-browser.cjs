@@ -520,22 +520,42 @@ const captionsOnPaper = (page) => page.evaluate(() => [...document.querySelector
       const r2 = topBarOK(m2, sat, sab);
       check(`C6 ${name}: 调整 (an existing photo) has the same top bar`, r2.ok && m2.skip.top === m1.skip.top && m2.done.top === m1.done.top && m2.title.top === m1.title.top, r2.detail);
       // Typing a title (文字): keyboard up — the box follows the visible area, the status bar is not added twice.
+      // The keyboard is raised the way the iPhone app raises it: the caret in
+      // the title field, and the shell's keyboard line (window.capidayKeyboard,
+      // px from the top). The app's own layout coordinator (updateVisibleArea)
+      // then sets html.kb-open / --vv-h, and the test waits for that layout.
+      // (Before, the test wrote kb-open / --vv-h itself and measured at once;
+      // the coordinator pass still pending from the tab tap — pointerup →
+      // setTimeout → requestAnimationFrame — sometimes ran in between, found
+      // no field with the caret and cleared them: h was the full height.)
+      // V10.95's keyboard estimate stays off here: it needs an iPhone user
+      // agent, and a measured keyboard line switches it off anyway.
       await page.locator('#photo-editor [data-pe-action="tab"][data-tab="text"]').click();
-      await page.evaluate(() => {
-        document.documentElement.classList.add("kb-open");
-        document.documentElement.style.setProperty("--vv-h", Math.round(innerHeight * 0.58) + "px");
-        document.documentElement.style.setProperty("--vv-top", "0px");
-      });
+      const kbTop = Math.round(h * 0.58);
+      await page.locator('#photo-editor [data-pe-text="value"]').focus();
+      await page.evaluate((top) => window.capidayKeyboard(top), kbTop);
+      const kbLaidOut = await page
+        .waitForFunction(
+          (want) => document.documentElement.classList.contains("kb-open") && !document.documentElement.classList.contains("kb-est") && Math.round(document.querySelector("#photo-editor").getBoundingClientRect().height) === want,
+          kbTop,
+          { timeout: 5000 },
+        )
+        .then(() => true, () => false);
+      // keepFieldInView runs 250 ms after the caret arrives (it may scroll): measure after it.
+      await page.waitForTimeout(400);
       const kb = await page.evaluate(() => {
         const d = document.querySelector("#photo-editor").getBoundingClientRect();
         const b = document.querySelector('#photo-editor [data-pe-action="done"]').getBoundingClientRect();
-        return { top: Math.round(d.top), h: Math.round(d.height), done: Math.round(b.top) };
+        const root = document.documentElement;
+        return { top: Math.round(d.top), h: Math.round(d.height), done: Math.round(b.top), kbOpen: root.classList.contains("kb-open"), vvH: root.style.getPropertyValue("--vv-h") };
       });
-      check(`C2 ${name}: with the keyboard up the bar stays just under the status bar (not pushed down twice)`, kb.top === 0 && kb.done >= sat && kb.done <= sat + 22 && kb.h === Math.round(h * 0.58), JSON.stringify(kb));
+      check(`C2 ${name}: with the keyboard up the bar stays just under the status bar (not pushed down twice)`, kbLaidOut && kb.kbOpen && kb.top === 0 && kb.done >= sat && kb.done <= sat + 22 && kb.h === kbTop, JSON.stringify({ ...kb, want: kbTop, kbLaidOut }));
+      // Keyboard down again (the shell reports 0), caret out of the field.
       await page.evaluate(() => {
-        document.documentElement.classList.remove("kb-open");
-        document.documentElement.style.removeProperty("--vv-h");
+        window.capidayKeyboard(0);
+        document.activeElement?.blur?.();
       });
+      await page.waitForFunction(() => !document.documentElement.classList.contains("kb-open") && Math.round(document.querySelector("#photo-editor").getBoundingClientRect().height) === innerHeight, null, { timeout: 5000 });
       await page.locator('#photo-editor [data-pe-action="cancel"]').click();
       await page.waitForSelector("#photo-editor:not([open])", { state: "attached" });
       // The other full-screen editors: 裁剪画面 and 照片素材 own the same safe area.
