@@ -36,6 +36,7 @@
 - Blob 事务先完成再更新元数据；迁移/恢复失败不清除原记录。导出备份最多 100 MB 媒体，导入文件 150 MB；暂不自动删除旧 Blob，以保护撤销和恢复。
 - 保存元数据比较已读快照，检测旧标签页；不是跨客户端原子事务。协作将采用数据库 expectedRevision/409 与版本历史。
 - **V10.94 Calendar × Stamp（2026-11-19 Founder）**：Calendar = 月份数据和导航骨架（唯一的整月页面）；Stamp = Calendar 和首页章卡上的一层视觉与情绪表达。章的数据只有一个来源 `Stamps.stampsByDate`（`recordedDays` 账本 + 现有内容，照片墙规则），首页章卡和日历都读它；独立的「月令集章」页退役，旧入口改到日历本月。不加负向状态。
+- **V10.97 Memory Studio（2026-12-03 Founder）**：产品理念 "Live first. Remember later."——不依赖每日记录习惯；一段经历结束后，一次导入照片和视频，自动生成一本回忆书。**回忆书 = 普通手帐**（`state.books` 里多一个可选字段 `memory`；页面就是普通页面，`bookId` 指向它），所以阅读器、日历、集章、搜索、备份、编辑器都直接可用，不新增内容类型。成功指标转向：做了几本回忆书、是否重新翻阅、是否补充照片背后的故事。
 
 ## 已知问题与下一步
 
@@ -49,6 +50,50 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-03 — V10.97 Memory Studio（回忆工坊）P0：一次导入一段经历的照片和视频，自动生成回忆书
+
+- **需求**（Founder 产品需求「Memory Studio 回忆工坊」，下一阶段 P0 核心功能）：批量导入照片和视频（系统相册、读拍摄时间、进度和取消、不卡、缺时间有默认分组）→ 按日期自动分章 → 自动排版（复用现有引擎，页面有变化、不过度拥挤、不删照片）→ 封面 + 日期范围 + 默认书名 → 回忆补充（一句话 / 声音 / 照片说明，可跳过）→ Reader 预览、保存为普通手帐、换风格、编辑单页、继续编辑。入口：书架创建处 + 首页轻量入口，不加 Tab、不改首页结构。先审查后实施；测试覆盖 7 个验收场景；提交 TestFlight。
+- **审查结论（实施前）**：
+  - 「今天的故事」链路（`handleImageUpload` → `photoTime` + `imageBlob` + `media.put` → `suggestGroups` → `startStory` / `makeStory`）只处理一天、最多 20 张，绑在当前编辑器上，不能直接用于多天；但**每一页的排版**可以复用：`layoutStoryPage(页面, false, 日期)` 不依赖 `story`。
+  - 页面 = 某天 entry 里的 moment（有自己的 `bookId`）；Reader 用 `bookSharePages(state, bookId)` 按日期收集页面 → 回忆书只要把页面的 `bookId` 设成新书即可，阅读器 / 日历 / 集章 / 搜索 / 备份都自动可用。
+  - 视频 = 页面 `media` 里的 clip + `mediaLayer`；封面帧用 `frameAt`。`<video>` 读元数据在 iPhone 上可能等 10 s（V10.50），所以视频信息改为直接解析 MP4/MOV 头。
+  - 草稿：打开某天时**草稿优先**于正式记录 → 往某天加页面时，正式记录和已有草稿都要加，编辑器开着那天要重新载入，否则下次保存会丢页面。
+  - `MediaStore` 没有删除方法（之前的决定：不自动删旧文件）→ 只新增「删除这次导入的、没有被任何页面引用的文件」。
+  - 原生相册（`LittleDaysPhotoPicker.swift`）只选图片、一个文件失败整次失败 → 需要 `media: "all"`。
+- **实现**：
+  - 新模块 `Public/js/memory-book.mjs`（纯函数，可在 Node 测试）：
+    - `readVideoInfo` / `parseVideoInfo`：读 `moov`（在文件开头或结尾都行）里的 `mvhd`（拍摄时间、时长；v0 / v1）和视频轨 `tkhd`（宽高 + 旋转矩阵 → 竖拍视频是竖的）；
+    - `planDays`：只信真实拍摄时间（照片 EXIF、视频头）；没有时间的跟在选择顺序里的前一个（否则后一个，否则今天）并计数；
+    - `planPages`：视频单独一页；照片按节奏 `[3,2,4,2,3,1,4,2]`（每天起点不同），一天 ≥3 张时第一页是一张大图开篇，最多 4 张一页，剩 1 张时并入上一页，**不删任何照片**；
+    - `defaultTitle`（「十一月的回忆」/「November Memories」）、`dateRange`（中文写死格式「2026年11月23日–25日」，各设备一致）、`coverPick`（第一张横图）、`sameFileKey`（同一次里重复选的文件只放一次）。
+  - `Public/app.js`「V10.97 · Memory Studio」段：
+    - 新页面 `memory`（开始页 / 进度页 / 预览页）；
+    - 入口：书架右上「＋ 回忆书」（原来的「＋」仍然直接新建手帐，没改它的行为）；首页「我的手帐」下面一行小字「把照片变成一本回忆书 ›」；
+    - 选择：App 里走 `littleDaysPhotos` `{media: "all", limit: 0}`，原生复制时 `capidayPhotosProgress` 显示「正在从相册取出 n / total」；网页用 `#memory-input`（`accept="image/*,video/*" multiple`）；
+    - 导入：逐个文件（读一个、写一个，不同时持有所有视频），每个文件先在 `little-days.memory-import` 记下 id 再写入（`MediaStore.put` 新增 `presetId`），进度「正在整理 n / total」，每个文件后让出一帧；视频上限 200 MB（超过的跳过并说明）；照片照旧缩小后存（`imageBlob`），视频原文件存、不常驻内存（scope ""），封面帧单独存；
+    - 取消 / 失败 / 没有可用文件：删掉这次写入且没被引用的文件，回到开始页，不留半本书；取消在 `v3Action` 的「正在保存媒体」拦截之前处理；
+    - App 在导入中途被关掉：下次启动 `cleanupMemoryImport()` 删除清单里没被引用的文件；
+    - 生成（`buildMemoryBook`，一次 `store.update`）：新书 `{title, description: 日期范围, category: 回忆, coverTemplate: "magazine-minimal", coverImage: 第一张横图, coverFont: hei, memory: {from, to, state: "draft", style, createdAt, newDays}}`；每天的页面加进那天的 entry（没有就新建，并记在 `newDays`），**那天若有未保存草稿也一起加**；每页 `layoutStoryPage` 排版，第一页标签是日期（「11月23日周一」），其余是拍摄钟点；样式 editorial，`layoutVariant` 轮换；生成的日子不弹「也留下来了」集章提示（章照样记录）；
+    - 预览：封面 + 可直接改的书名 + 日期 + 「3 天 · 20 张照片 · 2 段视频 · 12 页」；说明（没有时间 / 重复 / 太大 / 读不出 / iCloud 没取下来）；整体风格（杂志 / 手账 / 拼贴，整本重排，手动改过的页不动）；温和提示「这一刻有什么特别值得记住的？」（不强制）；按天的页面缩略图（懒加载）；点一页 → 添一句话（提示语可不写）、编辑这一页（照片、声音、说明，走现有编辑器，返回预览）、在书里看这一页；「翻阅」→ 全屏 Reader；「保存到我的手帐」→ `memory.state = "saved"`、回书架；「不要这本」→ 确认后删书、删它的页面、删只为它新建的空日子、删它用到的文件（先确认没有别处引用）；‹ 离开 → 草稿留在书架，开始页有「继续整理」。
+  - `Public/js/media.mjs`：`MediaStore.remove(ids)`（只给上面两种情况用）、`MediaStore.newId()`、`put(…, presetId)`。
+  - `Public/index.html`：`#memory-input`。`Public/styles.css`：V10.97 段（开始页、进度、预览、缩略图、底部按钮、入口；书架右上按钮放不下时换行）。
+  - `i18n.json`：`ms.*` 65 条（中英，英文单复数用 `…One`）；没有改动已有的 `memory.*`（那年今日）。
+  - Swift（**未编译，需 Mac / Xcode**）：`LittleDaysPhotoPicker.swift` — `media: "all"` 时 `filter = .any(of: [.images, .videos])`、视频按 QuickTime / MPEG-4 原文件复制、每复制一个发进度、读不出的跳过并回传 `missing`（照片模式行为不变）；`Models.swift` — `JournalBook.memory: MemoryBookInfo?`（from、to、state、style、createdAt、newDays）；`CoreTests.swift` 新增解码 / 编码测试。
+  - `docs/PRODUCT_SPEC.md`：新增「Live first. Remember later.」产品方向一节。
+- **测试（Linux / Chromium + 合成照片和视频，不是真机）**：
+  - `tests/memory-fixtures.py`：测试时现场生成带 EXIF 拍摄时间的 JPEG 和带 `creation_time`、moov 在结尾的 VP9 MP4（ffmpeg），不提交任何照片。
+  - 新 `tests/v200-memory.test.mjs` 8/8：分天、没有时间的归属、全部不时间、分页规则（1–41 张都不丢、每页 ≤4、视频单独、开篇、变化）、两天不重复、书名和日期（中英）、封面选择、视频头（v0 / v1、旋转、moov 在结尾、时间为 0、不是视频）、重复文件。
+  - 新 `tests/v201-browser.cjs` 30/30：A 20 张同一天（全部在、每页 1–4、开篇、默认书名 / 日期 / 封面、自动排版）；F 给一页添一句（只改这一页）；D 不写字直接保存，Reader 从封面翻到最后一页、没有坏图；B 100 张跨 7 天 + 3 张没时间（全部在、7 天、说明、每页 ≤4、页面有变化、不会连续 3 页同样张数、约 2 秒、导入时页面持续刷新）；R 重新打开（书、页数、顺序、照片引用、缩略图、日历 11 月 1–7 日有章）；J 英文界面。
+  - 新 `tests/v202-browser.cjs` 34/34：C 照片 + 视频（视频单独一页、按拍摄时间分到对的那天、有封面帧、Reader 里能播放）；E 中途取消（CPU 降速 12×；没有书、没有孤立文件、没有空日子）、中途关掉 App（下次打开清掉，文件数回到原值）；H 已有页面 + 未保存草稿的那天（原页面在前、草稿也有新页、在编辑器打开再离开后新页仍在）；G 不要这本（确认文案、书和页面删除、自己的页面和草稿保留、文件回到原数量、为它新建的日子一起去掉、视频和封面帧也删）；I 离开预览留草稿、继续整理、改书名、换整体风格；K 模拟 App 相册（`media: "all"`、进度 3 / 6、iCloud 少 1 个时照样做好并说明、用完通知清理）。
+  - 单元测试 Node 390/390（含 v200）、Python 23/23（含外壳同步）。
+  - 完整浏览器回归：见下面（run-all36）。
+- **已知问题 / 未做**：
+  - **TestFlight**：这里没有 Mac / Xcode，**不能构建或上传**；Swift 改动（相册选择器、数据模型、Core 测试）只做了代码修改，**未编译**。需要 Founder 在 Mac 上构建 0.2.0 (7) 并上传。
+  - 真机未验证：iCloud 照片下载时间、`.compatible` 模式下 HEIC / HEVC 转码速度、大量视频的内存、PHPicker 复制出的 JPEG 是否保留 EXIF 拍摄时间（如果不保留，照片会全部归为「没有拍摄时间」，需要原生侧从 `PHAsset` 读日期——那需要相册权限，暂未做）。
+  - 在线链接（网页）里选文件仍是浏览器自己的菜单；网页里的 HEIC 照片浏览器可能读不了（会计为「没能读取」）。
+  - 跨次导入的重复照片不去重（只去同一次里的重复）；预览缩略图用的是每页第一张照片，不是整页的缩略渲染（整页在「翻阅」里看）；可选的「结尾回忆页」P0 未做；把新照片追加到已有回忆书属于 P1。
+- **iPhone 真机**：未验证。
 
 ### 2026-11-19 — V10.96 选照片直接进相册 + 拍照独立入口；日历空月份 Captain；旧集章页记为待清理；Playroom 素材需求
 
