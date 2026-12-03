@@ -65,6 +65,14 @@ async function syntheticVideo(page) {
     }),
   );
 }
+// The calendar shows the month that holds `date` (the test's dates are fixed; today moves on).
+async function monthOf(page, date) {
+  for (let k = 0; k < 36 && !(await page.locator(`[data-action="select-date"][data-date="${date}"]`).count()); k++) {
+    const shown = await page.locator('[data-action="select-date"]').first().getAttribute("data-date");
+    await page.locator(`[data-action="month"][data-delta="${shown > date ? -1 : 1}"]`).first().click();
+    await page.waitForTimeout(120);
+  }
+}
 const D1 = "2026-11-03";
 const localToday = () =>
   new Date().toLocaleDateString("sv-SE", { timeZone: "America/New_York" });
@@ -374,6 +382,9 @@ async function noOverflow(page, label) {
     await page.reload();
     await page.waitForSelector(".hero");
     await nav("calendar");
+    // The calendar opens on this month: go to D1's month first (the test's
+    // dates are fixed; "today" moves on).
+    await monthOf(page, D1);
     const cell = page.locator(`[data-action="select-date"][data-date="${D1}"]`);
     // V10.94: the photo shows as the day's stamp; video and sound keep their dots.
     assert.equal(await cell.locator(".cal-stamp").count(), 1, "the day's stamp");
@@ -499,6 +510,7 @@ async function noOverflow(page, label) {
     await page.locator('#dialog-form [name="note"]').fill("感想更新：发力更稳定。");
     await page.locator('#dialog-form [type="submit"]').click();
     await nav("calendar");
+    await monthOf(page, today);
     await page.locator(`[data-action="select-date"][data-date="${today}"]`).click();
     await page.waitForSelector(".day-detail");
     const dayText = await page.locator(".day-detail").innerText();
@@ -515,6 +527,7 @@ async function noOverflow(page, label) {
     await page.locator('[data-page="settings"]').click();
     await page.locator('[data-language="en"]').click();
     await nav("calendar");
+    await monthOf(page, D1);
     await page.locator(`[data-action="select-date"][data-date="${D1}"]`).click();
     await page.waitForSelector(".day-detail");
     const englishDay = await page.locator(".day-detail").innerText();
@@ -568,6 +581,7 @@ async function noOverflow(page, label) {
     assert.match(restored.checks.find((c) => c.habitId === "move" && c.date === today).note, /感想更新/);
     assert.equal(restored.reflections[0].wentWell, "完成三次训练");
     await r.nav("calendar");
+    await monthOf(restore.page, D1);
     await restore.page.locator(`[data-action="select-date"][data-date="${D1}"]`).click();
     await restore.page.waitForFunction(() => document.querySelectorAll('.day-detail .audio-layer audio[src^="blob:"]').length === 2);
     await restore.page.locator(".day-detail .audio-layer .layer-play").nth(1).click();
@@ -581,6 +595,7 @@ async function noOverflow(page, label) {
     for (const width of [375, 390, 430]) {
       await page.setViewportSize({ width, height: 844 });
       await nav("calendar");
+      await monthOf(page, D1);
       await page.locator(`[data-action="select-date"][data-date="${D1}"]`).click();
       await page.waitForSelector(".day-detail");
       await noOverflow(page, `day detail ${width}`);
@@ -595,6 +610,7 @@ async function noOverflow(page, label) {
       fs.mkdirSync(process.env.SCREENSHOT_DIR, { recursive: true });
       await page.setViewportSize({ width: 390, height: 844 });
       await nav("calendar");
+      await monthOf(page, D1);
       await page.locator(`[data-action="select-date"][data-date="${D1}"]`).click();
       await page.waitForSelector(".day-detail .audio-layer audio[src^='blob:']", { state: "attached" });
       await page.locator(".day-detail").screenshot({ path: path.join(process.env.SCREENSHOT_DIR, "little-days-v31-day-detail.png") });
@@ -700,6 +716,7 @@ async function noOverflow(page, label) {
     assert.equal(legacyEntry.layers[0].text, "🌼");
     await l.nav("calendar");
     await legacy.page.locator('[data-action="month"][data-delta="-1"]').click();
+    await monthOf(legacy.page, "2026-10-20");
     await legacy.page.locator('[data-action="select-date"][data-date="2026-10-20"]').click();
     await legacy.page.waitForSelector(".day-detail");
     assert.match(await legacy.page.locator(".day-detail").innerText(), /很久以前的一天/);
