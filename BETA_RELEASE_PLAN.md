@@ -396,6 +396,25 @@
 - 或在项目目录运行：`xcodebuild -exportArchive -archivePath "$HOME/Library/Developer/Xcode/Archives/2026-11-15/Capiday 0.2.0 (6).xcarchive" -exportOptionsPlist tools/mac/testflight/ExportOptions-internal.plist -exportPath /tmp/capiday-rel6f/export -allowProvisioningUpdates`。
 - 上传后 App Store Connect 先显示 Processing，处理完才是 Ready to Test；之后按上面「0.2.0 (6) 真机重点验收」测试。
 
+### Gate 检查：0.2.0 (7)（2026-12-03，V10.97，提交 23db3c5）
+
+| # | 结果 |
+|---|---|
+| 1 | ✅ BUG_BACKLOG 里唯一的 P0 是 Fixed — Pending Device Verification，没有未修复的 P0 |
+| 2 | ✅ P1 全部是 Fixed — Pending Device Verification；真机 TBD |
+| 3 | ⚠️ 本次没有重跑网页回归，参考 V10.97 的回归（12d88e6 是 132/135，三项失败与 App 无关，其中 v32、v185 已在 23db3c5 修好）；**真机 TBD** |
+| 4 | ⚠️ 本次没有跑模拟器升级测试 0.2.0 (6) → (7)；**真机 TBD** |
+| 5 | ⚠️ 本次没有重跑；真机 TBD |
+| 6 | ⚠️ 本次只跑了 LittleDaysCore `swift test` 7/7；网页回归和单元测试用的是 V10.97 的结果 |
+| 7 | ✅ 从干净副本（`git archive` 23db3c5）Release 归档：ARCHIVE SUCCEEDED。`com.capiday.app`、Capiday、0.2.0 (7)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`；包内网页 10.97；权限有 `iCloud.com.capiday.app`（开发签名） |
+| 8 | ⚠️ 已知问题见 BUG_BACKLOG；测试者说明仍是草稿 |
+| 9 | ✅ 构建号 7 > 6（最后一次上传）；Bundle ID、存储键不变 |
+
+**上传**：2026-12-03 用 `tools/mac/testflight/ExportOptions-internal.plist`（只限内部测试）试了 3 次，都是 **EXPORT FAILED**：「App Store Connect access for “7VFYCTCXRS” is required」。Founder 在 Xcode 里登录、再退出 Xcode 之后，`DVTDeveloperAccountManagerAppleIDLists` 仍然是空的。**什么都没有传上去。** 等账号确实登录后，任选一种上传：
+- Xcode → Window → Organizer → Archives → 选「Capiday 0.2.0 (7)」（2026-12-03）→ Distribute App → TestFlight Internal Only → Upload；
+- 或在项目目录运行：`xcodebuild -exportArchive -archivePath "$HOME/Library/Developer/Xcode/Archives/2026-12-03/Capiday 0.2.0 (7).xcarchive" -exportOptionsPlist tools/mac/testflight/ExportOptions-internal.plist -exportPath /tmp/capiday-rel7/export -allowProvisioningUpdates`。
+- 上传后先显示 Processing，处理完成才是 Ready to Test；之后按「V10.84 真机验收（构建 0.2.0 (7)）」测试。
+
 ## 4. 给测试者的说明（草稿，待 Founder 确认）
 
 - 这是测试版。请先导出一份备份（设置 → 备份我的手帐 → 选择保存位置，推荐 iCloud 云盘），再开始测试。

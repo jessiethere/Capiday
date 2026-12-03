@@ -52,6 +52,19 @@
 
 ## 更新日志
 
+### 2026-12-03 — TestFlight 0.2.0 (7)：编译、Core 测试、Release 归档通过；上传失败（Xcode 没有 Apple 账号）
+
+- **需求**（Founder）：在 `v33-write-first-community` 上 `git pull --ff-only`，确认最新提交是 12d88e6；用 xcodebuild 编译 `LittleDays.xcworkspace` 的 LittleDays scheme（generic/platform=iOS），修好编译错误（这次改了 `Native/Sources/LittleDaysUI/WebShell/LittleDaysPhotoPicker.swift`、`Packages/LittleDaysCore/Sources/LittleDaysCore/Models.swift`），跑 LittleDaysCore 的 `swift test`；把版本设成 0.2.0 (7)，Archive，按 `tools/mac/testflight/ExportOptions-internal.plist` 导出并上传到 TestFlight。
+- **开始前**：Mac 工作区有未提交的修改：`Native/LittleDays.xcodeproj/project.pbxproj`（构建号 6 → 7、几段配置换了位置）、`Package.resolved`（swift-async-algorithms 1.1.7 → 1.1.5，新增 swift-configuration 1.5.0），另有 4 个未跟踪的文件 `docs/captain-ai/results/2026-11-1{1,2}-qwen3.5_4b-prompt-v{2,3}.{json,md}`。按 Founder 的选择用 `git stash push -u` 收起来，**没有丢弃**：`stash@{0}`「pre-v33-build: pbxproj/Package.resolved + captain-ai results (2026-12-03)」，只在这台 Mac 上。
+- **提交**：pull 之后 HEAD 是 **23db3c5**（比 12d88e6 新一个提交，只改了 `tests/v32`、`tests/v185`、agent.md、README.md）。12d88e6..23db3c5 之间 `Native/`、`Packages/`、`Public/` 没有变化，所以编译和归档的 App 代码和 12d88e6 一样。
+- **编译**（Mac，Xcode 27.2 / 27B52）：`xcodebuild -workspace LittleDays.xcworkspace -scheme LittleDays -destination generic/platform=iOS build CODE_SIGNING_ALLOWED=NO` → **BUILD SUCCEEDED，0 个错误**。PhotoPicker 和 Models.swift 不需要修改，**这次没有改任何代码**。
+- **Core 测试**：`Packages/LittleDaysCore` 里运行 `swift test` → XCTest 7/7 通过（Swift Testing 0 个）。
+- **版本**：已提交的 `project.pbxproj` 本来就是 `MARKETING_VERSION = 0.2.0`、`CURRENT_PROJECT_VERSION = 7`（Debug、Release 都是），所以没有改。7 > 6（最后一次上传的构建）。
+- **归档**：从 23db3c5 的干净副本（`git archive`）运行 `xcodebuild … -configuration Release -destination generic/platform=iOS archive` → **ARCHIVE SUCCEEDED**，归档在 `~/Library/Developer/Xcode/Archives/2026-12-03/Capiday 0.2.0 (7).xcarchive`。Info.plist 已核对：`com.capiday.app`、Capiday、0.2.0、构建号 7、MinimumOSVersion 17.0、`ITSAppUsesNonExemptEncryption = false`；包内网页 10.97；权限有 `iCloud.com.capiday.app`（CloudDocuments，开发签名）。
+- **上传**：`xcodebuild -exportArchive … -exportOptionsPlist tools/mac/testflight/ExportOptions-internal.plist -allowProvisioningUpdates` 一共试了 3 次（第 1 次；Founder 在 Xcode 里登录后第 2 次；Founder 退出 Xcode 后第 3 次），每次都是 **EXPORT FAILED**：「App Store Connect access for “7VFYCTCXRS” is required」。三次 `DVTDeveloperAccountManagerAppleIDLists` 都是空的，说明 Xcode 没有保存登录的账号。**什么都没有传到 App Store Connect；TestFlight 上最新的仍是 0.2.0 (6)。**
+- **Release Gate**：已写进 BETA_RELEASE_PLAN「Gate 检查：0.2.0 (7)」。第 7、9 项本次验证通过；第 3～6 项本次没有重跑，用的是 V10.97 的结果；真机项仍是 TBD。
+- **下一步**：Founder 在 Xcode → Settings → Accounts 确认账号已登录、能看到团队 7VFYCTCXRS，然后任选一种上传：Organizer → Archives → 「Capiday 0.2.0 (7)」（2026-12-03）→ Distribute App → TestFlight Internal Only → Upload；或者重跑上面的 `-exportArchive` 命令。上传后先显示 Processing，处理完成才是 Ready to Test，之后在真机上过 Release Gate 的第 3～5 项。另外，`stash@{0}` 里的本地修改需要 Founder 决定恢复（`git stash pop`）还是丢弃。
+
 ### 2026-12-03 — 测试修复：v32 习惯旅程跨月失败、v185 C2 键盘时序不稳定（只改测试，App 行为不变）
 
 - **需求**：V10.97 完整回归里两项失败与 App 代码无关（V10.96 `dedca96` 上同样失败）：① `tests/v32-browser.cjs` 习惯旅程在 2026-12-03 超时（等「5 / 5」）；② `tests/v185-browser.cjs` 的「C2 <机型>: with the keyboard up the bar stays just under the status bar」时好时坏（读到整屏高度，如 `{"top":0,"h":932,"done":71}`）。找出原因、让测试不依赖当天日期和时序；App 没错就不改 App。
