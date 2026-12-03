@@ -10978,5 +10978,265 @@
   "stamp.pageKicker": { "zh": "月令集章", "en": "Stamps" },
   "cover.capiday-travel": { "zh": "旅行笔记", "en": "Travel Notes" },
   "cover.capiday-everyday": { "zh": "日常", "en": "Everyday" },
-  "cover.capiday-captain": { "zh": "Captain", "en": "Captain" }
+  "cover.capiday-captain": { "zh": "Captain", "en": "Captain" },
+  "ms.title": {
+    "zh": "回忆书",
+    "en": "Memory Book"
+  },
+  "ms.pill": {
+    "zh": "回忆书",
+    "en": "Memory book"
+  },
+  "ms.homeLink": {
+    "zh": "把照片变成一本回忆书",
+    "en": "Turn your photos into memories"
+  },
+  "ms.headline": {
+    "zh": "把照片变成一本回忆书",
+    "en": "Turn your photos into memories"
+  },
+  "ms.lead": {
+    "zh": "先尽情生活，再慢慢收藏。一段旅行或一段日子结束后，一次选好所有照片和视频，开铺手帐会按日期排成一本可以翻阅的书。",
+    "en": "Live first, remember later. When a trip or a stretch of days is over, pick all its photos and videos at once — Capiday makes them into a book by date, ready to read."
+  },
+  "ms.step1": {
+    "zh": "一次选好照片和视频",
+    "en": "Pick the photos and videos"
+  },
+  "ms.step2": {
+    "zh": "按拍摄日期自动分章、排版",
+    "en": "Grouped by day and laid out for you"
+  },
+  "ms.step3": {
+    "zh": "翻一翻，想补一句再补",
+    "en": "Read it through; add a line if you like"
+  },
+  "ms.pick": {
+    "zh": "选择照片和视频",
+    "en": "Choose photos and videos"
+  },
+  "ms.privacy": {
+    "zh": "所有照片和视频只保存在这台设备上，不会上传。",
+    "en": "Your photos and videos stay on this device. Nothing is uploaded."
+  },
+  "ms.resume": {
+    "zh": "继续整理",
+    "en": "Pick up where you left off"
+  },
+  "ms.waiting": {
+    "zh": "正在打开相册…",
+    "en": "Opening your photos…"
+  },
+  "ms.copying": {
+    "zh": "正在从相册取出 {done} / {total}",
+    "en": "Getting your photos {done} / {total}"
+  },
+  "ms.importing": {
+    "zh": "正在整理 {done} / {total}",
+    "en": "Putting it together {done} / {total}"
+  },
+  "ms.copyNote": {
+    "zh": "iCloud 里的照片会先下载，可能要多等一会儿。",
+    "en": "Photos in iCloud are downloaded first — this can take a little while."
+  },
+  "ms.importNote": {
+    "zh": "可以随时取消，取消后不会留下任何东西。",
+    "en": "You can cancel at any time; nothing is left behind."
+  },
+  "ms.cancel": {
+    "zh": "取消",
+    "en": "Cancel"
+  },
+  "ms.cancelled": {
+    "zh": "已取消，什么都没有保存",
+    "en": "Cancelled — nothing was saved"
+  },
+  "ms.nothing": {
+    "zh": "没有能放进书里的照片或视频",
+    "en": "No photos or videos could be added"
+  },
+  "ms.failed": {
+    "zh": "没能做好这本回忆书，什么都没有保存。可以再试一次。",
+    "en": "The memory book couldn't be made, and nothing was saved. Please try again."
+  },
+  "ms.category": {
+    "zh": "回忆",
+    "en": "Memories"
+  },
+  "ms.reviewTitle": {
+    "zh": "你的回忆书",
+    "en": "Your memory book"
+  },
+  "ms.read": {
+    "zh": "翻阅",
+    "en": "Read"
+  },
+  "ms.bookTitle": {
+    "zh": "书名",
+    "en": "Title"
+  },
+  "ms.nDays": {
+    "zh": "{count} 天",
+    "en": "{count} days"
+  },
+  "ms.nDaysOne": {
+    "zh": "{count} 天",
+    "en": "{count} day"
+  },
+  "ms.nPhotos": {
+    "zh": "{count} 张照片",
+    "en": "{count} photos"
+  },
+  "ms.nPhotosOne": {
+    "zh": "{count} 张照片",
+    "en": "{count} photo"
+  },
+  "ms.nVideos": {
+    "zh": "{count} 段视频",
+    "en": "{count} videos"
+  },
+  "ms.nVideosOne": {
+    "zh": "{count} 段视频",
+    "en": "{count} video"
+  },
+  "ms.nPages": {
+    "zh": "{count} 页",
+    "en": "{count} pages"
+  },
+  "ms.nPagesOne": {
+    "zh": "{count} 页",
+    "en": "{count} page"
+  },
+  "ms.dayPages": {
+    "zh": "{count} 页",
+    "en": "{count} pages"
+  },
+  "ms.dayPagesOne": {
+    "zh": "{count} 页",
+    "en": "{count} page"
+  },
+  "ms.undated": {
+    "zh": "{count} 张没有拍摄时间，先放在相邻的那一天。",
+    "en": "{count} items had no capture time; they sit with the nearest day."
+  },
+  "ms.undatedOne": {
+    "zh": "{count} 张没有拍摄时间，先放在相邻的那一天。",
+    "en": "{count} item had no capture time; it sits with the nearest day."
+  },
+  "ms.skipDup": {
+    "zh": "{count} 个重复的文件只放了一次。",
+    "en": "{count} duplicate files were added once."
+  },
+  "ms.skipDupOne": {
+    "zh": "{count} 个重复的文件只放了一次。",
+    "en": "{count} duplicate file was added once."
+  },
+  "ms.skipBig": {
+    "zh": "{count} 段视频超过 {mb} MB，没有放进来。",
+    "en": "{count} videos over {mb} MB were left out."
+  },
+  "ms.skipFailed": {
+    "zh": "{count} 个文件没能读取，没有放进来。",
+    "en": "{count} files couldn't be read and were left out."
+  },
+  "ms.skipFailedOne": {
+    "zh": "{count} 个文件没能读取，没有放进来。",
+    "en": "{count} file couldn't be read and was left out."
+  },
+  "ms.skipMissing": {
+    "zh": "{count} 个文件没能从 iCloud 取下来。",
+    "en": "{count} files couldn't be downloaded from iCloud."
+  },
+  "ms.skipMissingOne": {
+    "zh": "{count} 个文件没能从 iCloud 取下来。",
+    "en": "{count} file couldn't be downloaded from iCloud."
+  },
+  "ms.style": {
+    "zh": "整体风格",
+    "en": "Look"
+  },
+  "ms.prompt1": {
+    "zh": "这一刻有什么特别值得记住的？",
+    "en": "What about this moment is worth remembering?"
+  },
+  "ms.prompt2": {
+    "zh": "如果只能记住今天的一件事，会是什么？",
+    "en": "If you could keep only one thing from this day, what would it be?"
+  },
+  "ms.askNote": {
+    "zh": "点任何一页，就可以补一句话、录一段声音或写下当时的感受。不写也没关系，这本书已经完整了。",
+    "en": "Tap any page to add a line, a voice note or how it felt. No need to — the book is already complete."
+  },
+  "ms.pageN": {
+    "zh": "{date} · 第 {n} 页",
+    "en": "{date} · page {n}"
+  },
+  "ms.addLine": {
+    "zh": "给这一页添一句话",
+    "en": "A line for this page"
+  },
+  "ms.optional": {
+    "zh": "可以不写。",
+    "en": "You can leave it empty."
+  },
+  "ms.lineSave": {
+    "zh": "保存这一句",
+    "en": "Save this line"
+  },
+  "ms.lineSaved": {
+    "zh": "已添到这一页",
+    "en": "Added to this page"
+  },
+  "ms.lineCleared": {
+    "zh": "这一页的文字已清除",
+    "en": "This page's line was cleared"
+  },
+  "ms.editPage": {
+    "zh": "编辑这一页（照片、声音、说明）",
+    "en": "Edit this page (photos, voice, captions)"
+  },
+  "ms.readPage": {
+    "zh": "在书里看这一页",
+    "en": "See it in the book"
+  },
+  "ms.discard": {
+    "zh": "不要这本",
+    "en": "Discard"
+  },
+  "ms.discardAsk": {
+    "zh": "这本回忆书和里面的 {count} 页会被删掉，导入的照片和视频也会一起删除。要继续吗？",
+    "en": "This memory book and its {count} pages will be deleted, with the photos and videos imported for it. Continue?"
+  },
+  "ms.discardAskOne": {
+    "zh": "这本回忆书和里面的 {count} 页会被删掉，导入的照片和视频也会一起删除。要继续吗？",
+    "en": "This memory book and its {count} page will be deleted, with the photos and videos imported for it. Continue?"
+  },
+  "ms.discardOk": {
+    "zh": "删掉这本",
+    "en": "Delete it"
+  },
+  "ms.discarded": {
+    "zh": "已删掉这本回忆书",
+    "en": "Memory book deleted"
+  },
+  "ms.save": {
+    "zh": "保存到我的手帐",
+    "en": "Save to My Books"
+  },
+  "ms.done": {
+    "zh": "完成",
+    "en": "Done"
+  },
+  "ms.saved": {
+    "zh": "回忆书已经放进我的手帐",
+    "en": "Your memory book is in My Books"
+  },
+  "ms.keptDraft": {
+    "zh": "回忆书留在书架上了，可以随时回来继续整理",
+    "en": "Your memory book is on the shelf — come back any time"
+  },
+  "ms.skipBigOne": {
+    "zh": "{count} 段视频超过 {mb} MB，没有放进来。",
+    "en": "{count} video over {mb} MB was left out."
+  }
 }

@@ -158,6 +158,7 @@ import * as Stamps from "./js/stamps.mjs";
 import * as CaptainStamp from "./js/captain-stamp.mjs";
 import * as Bot from "./js/botanicals.mjs";
 import * as Cap from "./js/captain.mjs";
+import * as Mem from "./js/memory-book.mjs";
 import { contentDays as stampContentDays } from "./js/recorded-days.mjs";
 
 // The iOS Swift shell opens index.html?shell=ios (and also injects this marker).
@@ -695,7 +696,7 @@ function openStudio(date = dateKey()) {
 }
 function navigation() {
   // Sub-pages highlight the tab they belong to.
-  const current = { journey: "books", growth: "books", day: "calendar", inbox: "home" }[page] || page;
+  const current = { journey: "books", growth: "books", day: "calendar", inbox: "home", memory: "books" }[page] || page;
   // Growth is not a tab of its own (V6.6): habits are checked on Home's
   // "today" card and kept in the "My habits" book on the shelf.
   $("#navigation").innerHTML = features.tabs
@@ -1026,8 +1027,11 @@ function weekPage() {
 const justStamped = new Set();
 const CAPTAIN_STAMP_KEY = "little-days.captain-stamps"; // device-only: when Captain came to a stamp
 let stampMomentTimer = null;
+// V10.97: a memory book stamps many days at once — no note for each of them
+// (the stamps themselves are kept as usual).
+const quietStampDays = new Set();
 function stampMoment(dates) {
-  const list = (dates || []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  const list = (dates || []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !quietStampDays.has(d));
   if (!list.length) return;
   // Today first; else the latest date just kept.
   const date = list.includes(dateKey()) ? dateKey() : list[list.length - 1];
@@ -1121,11 +1125,15 @@ function bookLastWritten(bookId) {
   }
   return last;
 }
+// V10.97 · One quiet line on Home into Memory Studio (no new section).
+function memoryLinkHTML() {
+  return `<button class="memory-link" data-action="memory-new">${t("ms.homeLink")} ›</button>`;
+}
 function homeLibraryHTML() {
   const mine = state().books.filter((bk) => !isOurBook(bk));
   const head = (n) => sectionTitleHTML("lib.title", n ? t("lib.sub", { count: n }) : "", `<button class="hs-aside" data-action="nav" data-page="books">${t("lib.all")} ›</button>`);
   if (!mine.length)
-    return `<section class="home-section home-books hs-collect">${head(0)}<div class="lib-empty"><div class="lib-shelf empty" aria-hidden="true"></div><b>${t("lib.emptyTitle")}</b><button class="ts-start home-book-new" data-action="new-book">${t("lib.emptyGo")} →</button></div></section>`;
+    return `<section class="home-section home-books hs-collect">${head(0)}<div class="lib-empty"><div class="lib-shelf empty" aria-hidden="true"></div><b>${t("lib.emptyTitle")}</b><button class="ts-start home-book-new" data-action="new-book">${t("lib.emptyGo")} →</button></div>${memoryLinkHTML()}</section>`;
   const stamped = mine.map((bk, i) => ({ bk, i, last: bookLastWritten(bk.id) }));
   // V10.77 · CAP-021: the shelf's first journal leads, the others follow in
   // the shelf's order (state.books — the order 书架 shows and drag-reorders).
@@ -1142,7 +1150,7 @@ function homeLibraryHTML() {
   // Its cover opens the reader (an empty journal opens its page instead).
   const mini = (bk) => `<button class="lib-mini home-book-cover" data-action="book" data-book="${esc(bk.id)}" aria-label="${esc(bk.title)}"><span class="lib-cover">${coverHTML(bk, ctx())}</span></button>`;
   const more = rest.length > 2 ? `<button class="lib-count" data-action="nav" data-page="books" aria-label="${t("lib.all")}">+${rest.length - 2}</button>` : "";
-  return `<section class="home-section home-books hs-collect">${head(mine.length)}<div class="lib-compact home-book"><button class="lib-c-cover home-book-cover lib-feature" data-action="home-book-read" data-book="${esc(f.id)}" aria-label="${esc(t("lib.read", { name: f.title }))}"><span class="lib-cover">${coverHTML(f, ctx())}</span></button><div class="lib-c-copy lib-now"><small>${t(first.last ? "lib.now" : "lib.start")}</small><b>${esc(f.title)}</b><span>${[daysPagesLabel(countDays, count), updated].filter(Boolean).join(" · ")}</span><button class="lib-write home-book-write" data-action="book-write" data-book="${esc(f.id)}">${t(count ? "lib.write" : "lib.writeFirst")} →</button></div>${small.length || more ? `<div class="lib-c-others lib-others">${small.map((x) => mini(x.bk)).join("")}${more}</div>` : ""}</div></section>`;
+  return `<section class="home-section home-books hs-collect">${head(mine.length)}<div class="lib-compact home-book"><button class="lib-c-cover home-book-cover lib-feature" data-action="home-book-read" data-book="${esc(f.id)}" aria-label="${esc(t("lib.read", { name: f.title }))}"><span class="lib-cover">${coverHTML(f, ctx())}</span></button><div class="lib-c-copy lib-now"><small>${t(first.last ? "lib.now" : "lib.start")}</small><b>${esc(f.title)}</b><span>${[daysPagesLabel(countDays, count), updated].filter(Boolean).join(" · ")}</span><button class="lib-write home-book-write" data-action="book-write" data-book="${esc(f.id)}">${t(count ? "lib.write" : "lib.writeFirst")} →</button></div>${small.length || more ? `<div class="lib-c-others lib-others">${small.map((x) => mini(x.bk)).join("")}${more}</div>` : ""}</div>${memoryLinkHTML()}</section>`;
 }
 
 function home() {
@@ -3887,7 +3895,7 @@ function booksPage() {
   const more = rest.length ? `<button class="shelf-tags-more" data-action="shelf-tags-more" aria-expanded="${shelfTagsOpen}">${t(shelfTagsOpen ? "books.tagsLess" : "books.tagsMore", { count: rest.length })}</button>` : "";
   const panel = rest.length && shelfTagsOpen ? `<div class="shelf-tags-panel"><input type="search" data-tag-search maxlength="20" placeholder="${t("books.tagsSearch")}" aria-label="${t("books.tagsSearch")}"><div class="shelf-tags-all">${rest.map(chip).join("")}</div></div>` : "";
   const tagRow = tags.length ? `<div class="shelf-tags" role="group" aria-label="${t("books.tags")}"><button data-action="shelf-tag" data-tag="" aria-pressed="${!shelfTag}">${t("books.allTags")}</button>${top.map(chip).join("")}${more}</div>${panel}` : "";
-  return `<header class="page-top"><div><h1 class="page-title">${t("books.title")}</h1><p class="page-subtitle">${t("books.subtitle")}</p></div><span class="page-top-actions">${labsOn() ? `<button class="me-chip" data-action="books-view" data-view="profile" aria-label="${t("me.tab")}">${t("me.tab")} ›</button>` : ""}<button class="icon-button" data-action="new-book" aria-label="${t("books.new")}">${icon("plus")}</button></span></header>${labsOn() ? switcher : ""}${tagRow}${ours ? "" : keeperShelfHTML(all)}${ours && !list.length ? `<div class="empty our-empty">${t("books.oursEmpty")}</div>` : shelfHTML(list, !ours)}${ours || !labsOn() ? "" : habitBookHTML()}${""/* V10.41 (D1): suggestion cards no longer sit on the shelf */}<p class="home-quote">A home for every little story.</p>`;
+  return `<header class="page-top"><div><h1 class="page-title">${t("books.title")}</h1><p class="page-subtitle">${t("books.subtitle")}</p></div><span class="page-top-actions">${labsOn() ? `<button class="me-chip" data-action="books-view" data-view="profile" aria-label="${t("me.tab")}">${t("me.tab")} ›</button>` : ""}<button class="memory-pill" data-action="memory-new">＋ ${t("ms.pill")}</button><button class="icon-button" data-action="new-book" aria-label="${t("books.new")}">${icon("plus")}</button></span></header>${labsOn() ? switcher : ""}${tagRow}${ours ? "" : keeperShelfHTML(all)}${ours && !list.length ? `<div class="empty our-empty">${t("books.oursEmpty")}</div>` : shelfHTML(list, !ours)}${ours || !labsOn() ? "" : habitBookHTML()}${""/* V10.41 (D1): suggestion cards no longer sit on the shelf */}<p class="home-quote">A home for every little story.</p>`;
 }
 
 // Books written together with friends (the collaborative demo): at least one
@@ -8589,6 +8597,7 @@ function render() {
     inbox: () => inboxHTML(social(), inboxFilter, ctx(), { icon }),
     search: searchPageHTML,
     week: weekPage,
+    memory: memoryPage,
   }[page]();
   navigation();
   applyShellLanguage();
@@ -10393,6 +10402,14 @@ async function action(target) {
     toast(t(mediaImport && busyMedia ? "import.busy" : "media.busy"));
     return;
   }
+  // V10.97: 取消 / ‹ while a memory book is being imported — before the
+  // "media is being saved" guard below, which holds every other tap then.
+  if (memoryStudio?.step === "import" && (actionName === "memory-cancel" || actionName === "memory-close")) {
+    memoryStudio.cancel = true;
+    const btn = document.querySelector('[data-action="memory-cancel"]');
+    if (btn) btn.disabled = true;
+    return;
+  }
   if (await v3Action(target)) return;
   if (actionName === "nav") navigate(target.dataset.page);
   if (actionName === "edit-today") openStudio(dateKey());
@@ -10443,6 +10460,62 @@ async function action(target) {
     render();
   }
   if (actionName === "new-book") openDialog("book");
+  // V10.97 · Memory Studio (回忆工坊)
+  if (actionName === "memory-new") return openMemoryStudio();
+  if (actionName === "memory-resume") return openMemoryStudio(target.dataset.book);
+  if (actionName === "memory-pick") return pickMemoryMedia();
+  if (actionName === "memory-cancel" && memoryStudio?.step === "import") {
+    memoryStudio.cancel = true;
+    const btn = document.querySelector('[data-action="memory-cancel"]');
+    if (btn) btn.disabled = true;
+    return;
+  }
+  if (actionName === "memory-close") {
+    if (memoryStudio?.step === "import") {
+      memoryStudio.cancel = true;
+      return;
+    }
+    if (memoryStudio?.step === "picking") return;
+    const draft = memoryStudio?.step === "review" && state().books.find((b) => b.id === memoryStudio.bookId)?.memory?.state !== "saved";
+    const bookId = memoryStudio?.bookId;
+    memoryStudio = null;
+    if (bookId) selectedBook = bookId;
+    navigate("books");
+    if (draft) toast(t("ms.keptDraft"));
+    return;
+  }
+  if (actionName === "memory-style" && memoryStudio?.bookId) {
+    relayoutMemoryBook(memoryStudio.bookId, target.dataset.style);
+    logEvent("memory_style", { style: target.dataset.style });
+    return render();
+  }
+  if (actionName === "memory-page") return memoryPageSheet(target.dataset.date, target.dataset.moment);
+  if (actionName === "memory-line-save") {
+    const text = String($("#choose-dialog [data-mem-line]")?.value || "").trim();
+    updateMemoryPage(target.dataset.date, target.dataset.moment, (m, date) => {
+      m.title = text;
+      if (!m.layoutEdited) layoutStoryPage(m, false, date);
+    });
+    $("#choose-dialog").close();
+    logEvent("memory_line", { empty: !text });
+    render();
+    return toast(t(text ? "ms.lineSaved" : "ms.lineCleared"));
+  }
+  if (actionName === "memory-page-edit") {
+    const bookId = memoryStudio?.bookId;
+    $("#choose-dialog").close();
+    openStudio(target.dataset.date);
+    studioScope = bookId;
+    if (findMoment(editor, target.dataset.moment)) activeMomentId = target.dataset.moment;
+    return render();
+  }
+  if (actionName === "memory-page-read") {
+    $("#choose-dialog").close();
+    return openReader(memoryStudio?.bookId, `${target.dataset.date}|${target.dataset.moment}`);
+  }
+  if (actionName === "memory-read" && memoryStudio?.bookId) return openReader(memoryStudio.bookId, Reader.COVER);
+  if (actionName === "memory-save") return finishMemoryBook();
+  if (actionName === "memory-discard") return discardMemoryBook();
   if (actionName === "close-dialog") $("#form-dialog").close();
   if (actionName === "calendar-mode") {
     calendarMode = target.dataset.mode;
@@ -11697,6 +11770,22 @@ $("#attachment-image-input").addEventListener("change", (event) =>
   handleImageUpload(event, attachmentTarget),
 );
 // V10.81 · 拍一张照片: the photo goes to the input it was taken for.
+$("#memory-input").addEventListener("change", (event) => {
+  const files = [...(event.target.files || [])];
+  event.target.value = "";
+  if (!files.length || !memoryStudio) return;
+  importMemory(files.map((file) => ({ load: async () => file })));
+});
+document.addEventListener("change", (event) => {
+  if (!event.target.matches?.("[data-memory-title]") || !memoryStudio?.bookId) return;
+  const title = event.target.value.trim();
+  if (!title) return (event.target.value = state().books.find((b) => b.id === memoryStudio.bookId)?.title || "");
+  store.update((s) => {
+    const book = s.books.find((b) => b.id === memoryStudio.bookId);
+    if (book) book.title = title;
+  });
+  render();
+});
 $("#camera-input").addEventListener("change", (event) => {
   const files = [...(event.target.files || [])];
   const input = cameraFor;
@@ -16026,6 +16115,8 @@ async function start() {
     const avatarRef = social().profile?.avatarPhoto || "";
     if (avatarRef.startsWith("media:")) await media.acquire([avatarRef.slice(6)], "app");
     await migrateLegacyPhotos(store, media);
+    // V10.97: files of a memory-book import the app was closed in the middle of.
+    await cleanupMemoryImport().catch(() => {});
   } catch (error) {
     warning = t("media.migrationFailed");
     console.warn("Media initialization incomplete", error.name);
@@ -16248,6 +16339,455 @@ function setAudioSkin(skin) {
     }
     toast(t(moved ? "voice.lookMoved" : "voice.lookChanged", { name: t("voice.skin." + skin) }));
   });
+}
+
+// ---------- V10.97 · Memory Studio (回忆工坊) ----------
+// "Live first. Remember later." A trip's photos and videos, picked in one go,
+// become a whole journal: grouped by the day they were taken, a few varied
+// pages per day (laid out by the same engine as 今天的故事), a photo cover
+// with the dates — with no layout work by the person. The result is an
+// ordinary journal on the shelf (state.books + pages with its bookId), so
+// the Reader, Calendar, stamps, search, backup and Studio all work as usual.
+// - Picking: the iOS app's photo library (photos and videos, any number;
+//   LittleDaysPhotoPicker with media: "all"); elsewhere #memory-input.
+// - Import: one file at a time (progress, 取消), each written to the media
+//   store before it counts; same file twice in one pick is kept once.
+// - Cancel / a failure / the app closing mid-import: nothing is half-made.
+//   The files of an unfinished import are listed in MEMORY_IMPORT_KEY and
+//   removed (only if nothing uses them) the next time the app opens.
+// - The new book starts as a draft (book.memory.state = "draft"): 保存 keeps
+//   it; 不要这本 removes the book, its pages and the files they used.
+const MEMORY_IMPORT_KEY = "little-days.memory-import";
+const MEMORY_VIDEO_MB = 200;
+let memoryStudio = null; // { step: "start" | "picking" | "import" | "review", … }
+function memoryBooks(stateNow = state()) {
+  return stateNow.books.filter((b) => b.memory && typeof b.memory === "object");
+}
+function openMemoryStudio(bookId = "") {
+  flushDraft();
+  const book = bookId && state().books.find((b) => b.id === bookId && b.memory);
+  memoryStudio = book ? { step: "review", bookId: book.id } : { step: "start" };
+  page = "memory";
+  render();
+  $("#app-scroll").scrollTop = 0;
+  logEvent("memory_open", { resume: Boolean(book) });
+}
+function writeImportSession(ids) {
+  try {
+    if (ids) localStorage.setItem(MEMORY_IMPORT_KEY, JSON.stringify({ ids, at: Date.now() }));
+    else localStorage.removeItem(MEMORY_IMPORT_KEY);
+  } catch {}
+}
+// Files nothing uses any more (checked against the whole journal first).
+async function removeUnusedMedia(ids) {
+  const used = mediaReferences(state());
+  const gone = [...new Set(ids)].filter((mediaId) => mediaId && !used.has(mediaId));
+  if (gone.length) await media.remove(gone);
+  return gone.length;
+}
+// An import the app was closed in the middle of: its files are not part of any
+// page, so they go (anything a page does use stays).
+async function cleanupMemoryImport() {
+  let session = null;
+  try {
+    session = JSON.parse(localStorage.getItem(MEMORY_IMPORT_KEY) || "null");
+  } catch {}
+  if (!session?.ids) return;
+  const removed = await removeUnusedMedia(session.ids);
+  writeImportSession(null);
+  if (removed) logEvent("memory_import_cleaned", { files: removed });
+}
+async function pickMemoryMedia() {
+  if (!memoryStudio) return;
+  if (nativePhotoLibrary()) {
+    const pickId = `mem-${Date.now()}-${++pickSeq}`;
+    memoryStudio = { step: "picking", pickId, copied: 0, total: 0 };
+    render();
+    const answer = await new Promise((resolve) => {
+      pickWaits.set(pickId, resolve);
+      window.webkit.messageHandlers.littleDaysPhotos.postMessage({ type: "pick", id: pickId, limit: 0, media: "all" });
+    });
+    const bridge = window.webkit?.messageHandlers?.littleDaysPhotos;
+    if (!answer.ok || !answer.files?.length) {
+      if (!answer.ok && answer.error !== "busy") toast(t("photos.pickFailed"));
+      memoryStudio = { step: "start" };
+      bridge?.postMessage({ type: "done", id: pickId });
+      return render();
+    }
+    // Each file is read only when its turn comes (a long video is never held twice).
+    const sources = answer.files.map((one) => ({
+      load: async () => {
+        const response = await fetch(one.url);
+        if (!response.ok) throw new Error("read");
+        const blob = await response.blob();
+        if (!blob.size) throw new Error("empty");
+        return new File([blob], one.name || "photo.jpg", { type: one.type || blob.type || "" });
+      },
+    }));
+    try {
+      await importMemory(sources, { missing: Number(answer.missing) || 0 });
+    } finally {
+      bridge?.postMessage({ type: "done", id: pickId });
+    }
+    return;
+  }
+  const input = $("#memory-input");
+  input.value = "";
+  input.click();
+}
+// While the app copies picked files out of the photo library (iCloud ones are
+// downloaded first): "n / total" on the waiting screen.
+window.capidayPhotosProgress = (info) => {
+  if (memoryStudio?.step !== "picking" || info?.id !== memoryStudio.pickId) return;
+  memoryStudio.copied = Number(info.done) || 0;
+  memoryStudio.total = Number(info.total) || 0;
+  refreshMemoryProgress();
+};
+function refreshMemoryProgress() {
+  const box = document.querySelector(".mem-progress");
+  if (!box || !memoryStudio) return;
+  box.outerHTML = memoryProgressHTML();
+}
+function memoryProgressHTML() {
+  const m = memoryStudio;
+  const picking = m.step === "picking";
+  const done = picking ? m.copied || 0 : m.done || 0;
+  const total = picking ? m.total || 0 : m.total || 0;
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  const label = picking ? (total ? t("ms.copying", { done, total }) : t("ms.waiting")) : t("ms.importing", { done, total });
+  return `<div class="mem-progress" role="status" aria-live="polite"><b>${esc(label)}</b><div class="ic-bar ${total ? "" : "indeterminate"}" role="progressbar" aria-label="${esc(label)}" ${total ? `aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"` : ""}><i style="${total ? `width:${pct}%` : ""}"></i></div></div>`;
+}
+const yieldToScreen = () => new Promise((resolve) => setTimeout(resolve, 0));
+async function importMemory(sources, { missing = 0 } = {}) {
+  if (busyMedia) return toast(t("media.busy"));
+  busyMedia = true;
+  memoryStudio = { step: "import", total: sources.length, done: 0, cancel: false, skipped: { dup: 0, big: 0, failed: 0, missing } };
+  render();
+  const job = memoryStudio;
+  const written = [];
+  writeImportSession(written);
+  const items = [];
+  const seen = new Set();
+  // Each file's id is listed before it is written (see cleanupMemoryImport).
+  const note = (mediaId) => {
+    written.push(mediaId);
+    writeImportSession(written);
+    return mediaId;
+  };
+  try {
+    for (const [order, source] of sources.entries()) {
+      if (job.cancel) break;
+      try {
+        const file = await source.load();
+        const video = /^video\//.test(file.type || "") || /\.(mov|mp4|m4v)$/i.test(file.name || "");
+        if (video) {
+          if (file.size > MEMORY_VIDEO_MB * 1024 * 1024) {
+            job.skipped.big++;
+          } else {
+            const info = await Mem.readVideoInfo(file);
+            const key = Mem.sameFileKey(file, info?.time);
+            if (seen.has(key)) job.skipped.dup++;
+            else {
+              seen.add(key);
+              const mediaId = note(MediaStore.newId());
+              await media.put(file, { kind: "video", name: file.name, duration: info?.duration || 0 }, "", mediaId);
+              let poster = "";
+              const url = URL.createObjectURL(file);
+              try {
+                const frame = await Promise.race([frameAt(url, Math.min(1, (info?.duration || 2) * 0.25), 720), new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 8000))]);
+                const posterId = note(MediaStore.newId());
+                await media.put(frame, { kind: "photo", name: "cover" }, "app", posterId);
+                poster = `media:${posterId}`;
+              } catch {}
+              URL.revokeObjectURL(url);
+              const w = info?.width || 0,
+                h = info?.height || 0;
+              items.push({ kind: "video", ref: `media:${mediaId}`, name: file.name, mime: file.type || "video/quicktime", size: file.size, duration: info?.duration || 0, width: w, height: h, aspect: w && h ? w / h : 16 / 9, poster, time: info?.time ?? null, reliable: Number.isFinite(info?.time), timeSource: info?.time ? "video-meta" : "none", order });
+            }
+          }
+        } else {
+          const shot = await photoTime(file);
+          const key = Mem.sameFileKey(file, shot?.time);
+          if (seen.has(key)) job.skipped.dup++;
+          else {
+            seen.add(key);
+            const blob = await imageBlob(file);
+            const aspect = imageAspects.get(blob);
+            const mediaId = note(MediaStore.newId());
+            await media.put(blob, { kind: "photo", name: file.name, aspect }, "app", mediaId);
+            items.push({ kind: "photo", ref: `media:${mediaId}`, name: file.name, aspect, time: shot?.time ?? null, reliable: reliableTime(shot?.source), timeSource: shot?.source || "none", order });
+          }
+        }
+      } catch {
+        job.skipped.failed++;
+      }
+      job.done = order + 1;
+      refreshMemoryProgress();
+      await yieldToScreen();
+    }
+    if (job.cancel) {
+      await removeUnusedMedia(written);
+      writeImportSession(null);
+      memoryStudio = { step: "start" };
+      logEvent("memory_cancel", { stage: "import", done: job.done, total: job.total });
+      render();
+      return toast(t("ms.cancelled"));
+    }
+    if (!items.length) {
+      await removeUnusedMedia(written);
+      writeImportSession(null);
+      memoryStudio = { step: "start" };
+      render();
+      return toast(t("ms.nothing"));
+    }
+    const bookId = buildMemoryBook(items);
+    // The files are part of pages now: nothing to clean up after a restart.
+    writeImportSession(null);
+    memoryStudio = { step: "review", bookId, skipped: job.skipped, undated: memoryStudio?.undated || 0 };
+    logEvent("memory_made", { photos: items.filter((i) => i.kind === "photo").length, videos: items.filter((i) => i.kind === "video").length, ...job.skipped });
+    render();
+    $("#app-scroll").scrollTop = 0;
+  } catch (error) {
+    // Something failed before the book was made: nothing of it stays.
+    await removeUnusedMedia(written).catch(() => {});
+    writeImportSession(null);
+    memoryStudio = { step: "start" };
+    render();
+    toast(t("ms.failed"));
+    console.warn("Memory import failed", error?.name);
+  } finally {
+    busyMedia = false;
+  }
+}
+const memoryDayLabel = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(locale(), { month: "long", day: "numeric", weekday: "short" });
+function blankEntry(date, bookId) {
+  return { id: id(), date, title: "", body: "", mood: "", bookId, photo: "", template: "cute", font: "serif", layers: [], media: [], moments: [], fieldValues: {}, isDemo: false, updatedAt: new Date().toISOString() };
+}
+// One page of the book from planned items (photos, or a video on its own).
+function memoryMoment(entry, items, { bookId, date, first, variant, style }) {
+  const lead = items.find((i) => i.reliable && Number.isFinite(i.time));
+  const m = createMoment(entry, { time: first ? memoryDayLabel(date) : lead ? clockLabel(lead.time) : "" });
+  m.bookId = bookId;
+  m.layoutTemplate = "scrapbook";
+  m.layoutStyle = style;
+  m.layoutVariant = variant;
+  if (lead) m.capturedAt = new Date(lead.time).toISOString();
+  for (const [order, item] of items.entries()) {
+    if (item.kind === "video") {
+      const clip = { id: id(), kind: "video", name: item.name, mime: item.mime, size: item.size, duration: item.duration, source: item.ref, poster: item.poster || "", ...(item.width && item.height ? { width: item.width, height: item.height } : {}) };
+      m.media.push(clip);
+      const shape = shapeForSize(item.width, item.height);
+      m.layers.push(mediaLayer(clip, { shape, ...shapeSize(shape), aspect: Math.round(item.aspect * 1000) / 1000 }));
+    } else m.layers.push(photoLayer(item.ref, item.name, { ...photoTimeFields(item, order), ...(item.aspect ? { aspect: Math.round(item.aspect * 1000) / 1000 } : {}) }));
+  }
+  layoutStoryPage(m, false, date);
+  return m;
+}
+// The book and its pages, in one write. Returns the new book's id.
+function buildMemoryBook(items) {
+  const plan = Mem.planDays(items, dateKey());
+  const from = plan.days[0].date,
+    to = plan.days[plan.days.length - 1].date;
+  const cover = Mem.coverPick(plan.days);
+  const style = "editorial";
+  const book = {
+    id: id(),
+    title: Mem.defaultTitle(from, to, languageCode() === "en" ? "en" : "zh"),
+    description: Mem.dateRange(from, to, locale()),
+    category: t("ms.category"),
+    color: "sage",
+    cover: "🏔️",
+    coverTemplate: "magazine-minimal",
+    coverFont: "hei",
+    coverFontChosen: true,
+    coverImage: cover?.ref || "",
+    visibility: "private",
+    fields: [],
+    memory: { from, to, state: "draft", style, createdAt: new Date().toISOString(), newDays: [] },
+  };
+  let variant = 0;
+  for (const day of plan.days) quietStampDays.add(day.date);
+  store.update((s) => {
+    s.books.push(book);
+    const target = s.books[s.books.length - 1];
+    plan.days.forEach((day, dayIndex) => {
+      let entry = s.entries.find((e) => e.date === day.date && !e.isDemo);
+      if (!entry) {
+        // A sample day on that date makes way (as when writing on it).
+        s.entries = s.entries.filter((e) => !(e.date === day.date && e.isDemo));
+        entry = blankEntry(day.date, defaultBookId());
+        s.entries.push(entry);
+        target.memory.newDays.push(day.date);
+      }
+      entry.moments ||= [];
+      const made = Mem.planPages(day.items, dayIndex).map((pg, i) => memoryMoment(entry, pg.items, { bookId: book.id, date: day.date, first: i === 0, variant: variant++ % 3, style }));
+      entry.moments.push(...made);
+      entry.updatedAt = new Date().toISOString();
+      // An unsaved draft of that day gets the same pages (a draft is what
+      // opens next, and saving it must not drop them).
+      const draft = s.drafts?.[day.date];
+      if (draft) {
+        draft.moments ||= [];
+        draft.moments.push(...structuredClone(made));
+      }
+    });
+  });
+  reloadEditorFor(plan.days.map((d) => d.date));
+  if (memoryStudio) memoryStudio.undated = plan.undated;
+  return book.id;
+}
+// The day open in the editor (not on screen now) is read again, so its next
+// save keeps the new pages.
+function reloadEditorFor(dates) {
+  if (!editor || !dates.includes(editor.date)) return;
+  const source = state().drafts[editor.date] || state().entries.find((e) => e.date === editor.date && !e.isDemo);
+  if (!source) return;
+  editor = structuredClone(source);
+  editor.layers ||= [];
+  editor.media ||= [];
+  editor.fieldValues ||= {};
+  editor.moments ||= [];
+  history = [];
+  future = [];
+  draftDirty = false;
+  activeMomentId = null;
+}
+// Every page of the book, in reading order: { date, moment }.
+function memoryPagesOf(bookId) {
+  return bookSharePages(state(), bookId).filter((p) => p.moment);
+}
+// Change one page (in the day and in the day's draft, if any).
+function updateMemoryPage(date, momentId, change) {
+  store.update((s) => {
+    for (const day of [s.entries.find((e) => e.date === date && !e.isDemo), s.drafts?.[date]]) {
+      const m = findMoment(day, momentId);
+      if (m) change(m, date);
+    }
+  });
+  reloadEditorFor([date]);
+}
+function relayoutMemoryBook(bookId, style) {
+  store.update((s) => {
+    const book = s.books.find((b) => b.id === bookId);
+    if (book?.memory) book.memory.style = style;
+    for (const day of [...s.entries, ...Object.values(s.drafts || {})])
+      for (const m of day.moments || [])
+        if (m.bookId === bookId && !m.layoutEdited) {
+          m.layoutStyle = style;
+          layoutStoryPage(m, false, day.date);
+        }
+  });
+  reloadEditorFor(memoryPagesOf(bookId).map((p) => p.date));
+}
+function finishMemoryBook() {
+  const bookId = memoryStudio?.bookId;
+  if (!bookId) return;
+  store.update((s) => {
+    const book = s.books.find((b) => b.id === bookId);
+    if (book?.memory) book.memory.state = "saved";
+  });
+  logEvent("memory_saved", { pages: memoryPagesOf(bookId).length });
+  memoryStudio = null;
+  selectedBook = bookId;
+  navigate("books");
+  toast(t("ms.saved"));
+}
+async function discardMemoryBook() {
+  const bookId = memoryStudio?.bookId;
+  const book = state().books.find((b) => b.id === bookId);
+  if (!book) return;
+  const count = memoryPagesOf(bookId).length;
+  if (!(await askConfirm(stampCount("ms.discardAsk", count), { ok: t("ms.discardOk") }))) return;
+  // The files this book's pages use (they were imported for it).
+  const files = new Set();
+  const collect = (ref) => typeof ref === "string" && ref.startsWith("media:") && files.add(ref.slice(6));
+  collect(book.coverImage);
+  const newDays = book.memory?.newDays || [];
+  store.update((s) => {
+    for (const day of [...s.entries, ...Object.values(s.drafts || {})]) {
+      for (const m of (day.moments || []).filter((x) => x.bookId === bookId)) {
+        collect(m.backdrop);
+        for (const l of m.layers || []) {
+          collect(l.mediaRef);
+          collect(l.sourceRef);
+        }
+        for (const c of m.media || []) {
+          collect(c.source);
+          collect(c.poster);
+        }
+      }
+      day.moments = (day.moments || []).filter((x) => x.bookId !== bookId);
+    }
+    // A day made only for this book goes with it (if nothing else is on it).
+    const empty = (e) => !(e.moments || []).length && !hasDayPageContent(e);
+    s.entries = s.entries.filter((e) => !(newDays.includes(e.date) && empty(e)));
+    for (const date of newDays) if (s.drafts?.[date] && empty(s.drafts[date])) delete s.drafts[date];
+    s.books = s.books.filter((b) => b.id !== bookId);
+  });
+  reloadEditorFor(newDays);
+  if (editor && newDays.includes(editor.date) && !state().entries.some((e) => e.date === editor.date)) editor = null;
+  await removeUnusedMedia([...files]).catch(() => {});
+  logEvent("memory_discard", { pages: count });
+  memoryStudio = { step: "start" };
+  render();
+  toast(t("ms.discarded"));
+}
+function memoryPageSheet(date, momentId) {
+  const pages = memoryPagesOf(memoryStudio?.bookId);
+  const index = pages.findIndex((p) => p.date === date && p.moment.id === momentId);
+  const moment = pages[index]?.moment;
+  if (!moment) return;
+  const prompts = [t("ms.prompt1"), t("ms.prompt2")];
+  $("#choose-dialog").innerHTML = `<div class="choose-sheet mem-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${esc(t("ms.pageN", { date: memoryDayLabel(date), n: index + 1 }))}</h2><label class="mem-line"><span>${t("ms.addLine")}</span><textarea data-mem-line rows="3" maxlength="400" placeholder="${esc(prompts[index % 2])}">${esc(moment.title || "")}</textarea></label><p class="s2-hint">${t("ms.optional")}</p><button class="primary full-width" data-action="memory-line-save" data-date="${date}" data-moment="${esc(momentId)}">${t("ms.lineSave")}</button><div class="mem-sheet-acts"><button class="secondary" data-action="memory-page-edit" data-date="${date}" data-moment="${esc(momentId)}">${t("ms.editPage")}</button><button class="secondary" data-action="memory-page-read" data-date="${date}" data-moment="${esc(momentId)}">${t("ms.readPage")}</button></div><button class="text-button" data-action="choose-close">${t("cancel")}</button></div>`;
+  if (!$("#choose-dialog").open) $("#choose-dialog").showModal();
+}
+function memoryPageThumb(moment) {
+  const photo = (moment.layers || []).find((l) => l.kind === "photo" && l.mediaRef && !l.gen && !l.deco);
+  const video = (moment.layers || []).find((l) => l.kind === "video");
+  const clip = video && (moment.media || []).find((c) => c.id === video.clipId);
+  const ref = photo?.mediaRef || clip?.poster || "";
+  const src = ref ? safePhoto(ref) : "";
+  const photos = (moment.layers || []).filter((l) => l.kind === "photo" && l.mediaRef && !l.gen && !l.deco).length;
+  const badge = video ? `<i class="mem-badge" aria-hidden="true">▶</i>` : photos > 1 ? `<i class="mem-badge" aria-hidden="true">${photos}</i>` : "";
+  return `${src ? `<img src="${esc(src)}" alt="" loading="lazy" draggable="false">` : `<span class="mem-thumb-none" aria-hidden="true"></span>`}${badge}${moment.title ? `<small class="mem-said">${esc(String(moment.title).slice(0, 40))}</small>` : ""}`;
+}
+function memoryPage() {
+  const m = memoryStudio || (memoryStudio = { step: "start" });
+  const back = `<button class="studio-back" data-action="memory-close" aria-label="${t("back")}">${icon("back")}</button>`;
+  if (m.step === "picking" || m.step === "import") {
+    return `<section class="memory-studio mem-busy"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><div class="mem-wait">${Bot.captainVignette({ pose: "sit", size: 120 })}${memoryProgressHTML()}<p class="s2-hint">${t(m.step === "picking" ? "ms.copyNote" : "ms.importNote")}</p>${m.step === "import" ? `<button class="secondary" data-action="memory-cancel">${t("ms.cancel")}</button>` : ""}</div></section>`;
+  }
+  if (m.step === "review") {
+    const book = state().books.find((b) => b.id === m.bookId);
+    if (!book) {
+      memoryStudio = { step: "start" };
+      return memoryPage();
+    }
+    const pages = memoryPagesOf(book.id);
+    const days = [];
+    for (const p of pages) {
+      if (days[days.length - 1]?.date !== p.date) days.push({ date: p.date, pages: [] });
+      days[days.length - 1].pages.push(p);
+    }
+    const photos = pages.reduce((n, p) => n + (p.moment.layers || []).filter((l) => l.kind === "photo" && l.mediaRef && !l.gen && !l.deco).length, 0);
+    const videos = pages.reduce((n, p) => n + (p.moment.layers || []).filter((l) => l.kind === "video").length, 0);
+    const style = book.memory?.style || "editorial";
+    const sk = m.skipped || {};
+    const notes = [m.undated ? stampCount("ms.undated", m.undated) : "", sk.dup ? stampCount("ms.skipDup", sk.dup) : "", sk.big ? t("ms.skipBig", { count: sk.big, mb: MEMORY_VIDEO_MB }) : "", sk.failed ? stampCount("ms.skipFailed", sk.failed) : "", sk.missing ? stampCount("ms.skipMissing", sk.missing) : ""].filter(Boolean);
+    const styles = STYLES.map((s) => `<button data-action="memory-style" data-style="${s}" aria-pressed="${s === style}">${t("story.style." + s)}</button>`).join("");
+    const dayHTML = days
+      .map(
+        (d) =>
+          `<section class="mem-day"><header><b>${esc(memoryDayLabel(d.date))}</b><small>${stampCount("ms.dayPages", d.pages.length)}</small></header><div class="mem-pages">${d.pages.map((p) => `<button class="mem-page" data-action="memory-page" data-date="${p.date}" data-moment="${esc(p.moment.id)}" aria-label="${esc(t("ms.pageN", { date: memoryDayLabel(p.date), n: pages.indexOf(p) + 1 }))}">${memoryPageThumb(p.moment)}</button>`).join("")}</div></section>`,
+      )
+      .join("");
+    const draft = book.memory?.state !== "saved";
+    return `<section class="memory-studio mem-review"><header class="mem-bar">${back}<h1>${t(draft ? "ms.reviewTitle" : "ms.title")}</h1><button class="text-button" data-action="memory-read">${t("ms.read")}</button></header><div class="mem-cover"><div class="mem-cover-art">${coverHTML(book, ctx())}</div><div class="mem-cover-text"><label><span class="small-label">${t("ms.bookTitle")}</span><input data-memory-title maxlength="40" value="${esc(book.title)}" aria-label="${esc(t("ms.bookTitle"))}"></label><p class="mem-range">${esc(book.description || "")}</p><p class="mem-stats">${esc([stampCount("ms.nDays", days.length), stampCount("ms.nPhotos", photos), videos ? stampCount("ms.nVideos", videos) : "", stampCount("ms.nPages", pages.length)].filter(Boolean).join(" · "))}</p></div></div>${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}<div class="mem-styles" role="group" aria-label="${esc(t("ms.style"))}"><span class="small-label">${t("ms.style")}</span>${styles}</div><div class="mem-ask"><b>${t("ms.prompt1")}</b><small>${t("ms.askNote")}</small></div>${dayHTML}<div class="mem-foot">${draft ? `<button class="text-button danger-text" data-action="memory-discard">${t("ms.discard")}</button>` : ""}<button class="primary" data-action="memory-save">${t(draft ? "ms.save" : "ms.done")}</button></div></section>`;
+  }
+  // The start: what it does, one button; unfinished memory books to go back to.
+  const drafts = memoryBooks().filter((b) => b.memory.state !== "saved");
+  const resume = drafts.length ? `<div class="mem-resume"><span class="small-label">${t("ms.resume")}</span>${drafts.map((b) => `<button class="secondary" data-action="memory-resume" data-book="${esc(b.id)}">${esc(b.title)}<small>${esc(b.description || "")}</small></button>`).join("")}</div>` : "";
+  return `<section class="memory-studio mem-start"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><div class="mem-hero">${Bot.captainVignette({ pose: "sit", size: 140 })}<h2>${t("ms.headline")}</h2><p>${t("ms.lead")}</p><ol class="mem-steps"><li>${t("ms.step1")}</li><li>${t("ms.step2")}</li><li>${t("ms.step3")}</li></ol><button class="primary full-width" data-action="memory-pick">${t("ms.pick")}</button><p class="s2-hint">${t("ms.privacy")}</p></div>${resume}</section>`;
 }
 
 // ---------- Typing on a phone: the keyboard must never cover the options ----------

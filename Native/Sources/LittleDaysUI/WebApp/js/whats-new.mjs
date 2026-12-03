@@ -4,6 +4,28 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.97",
+    date: "2026-12-03",
+    zh: {
+      title: "回忆书：把照片变成一本书",
+      items: [
+        "先尽情生活，再慢慢收藏。一段旅行或一段日子结束后，在书架点「＋ 回忆书」（或首页「把照片变成一本回忆书」），一次选好所有照片和视频。",
+        "开铺手帐按拍摄日期分好章、每天排好几页，配上封面和日期，不用自己排版；照片一张都不会被删掉，视频单独一页、可以直接播放。",
+        "做好后可以翻阅、改书名、换整体风格，也可以点任何一页补一句话、录一段声音。不写也没关系，这本书已经完整了。",
+        "整理中可以随时取消，不会留下半本书或多余的文件；保存后它就是书架上的一本普通手帐。",
+      ],
+    },
+    en: {
+      title: "Memory books: your photos as a book",
+      items: [
+        "Live first, remember later. When a trip or a stretch of days is over, tap + Memory book on the shelf (or “Turn your photos into memories” on Home) and pick all the photos and videos at once.",
+        "Capiday groups them by the day they were taken, lays out a few pages per day and adds a cover with the dates — no layout work. No photo is ever left out; each video gets its own page and plays right there.",
+        "Then read it, rename it, change its look, or tap any page to add a line or a voice note. No need to — the book is already complete.",
+        "You can cancel at any time and nothing half-made is left behind; once saved it's an ordinary journal on your shelf.",
+      ],
+    },
+  },
+  {
     version: "10.96",
     date: "2026-11-19",
     zh: {

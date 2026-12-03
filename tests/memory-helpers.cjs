@@ -1,0 +1,79 @@
+// V10.97 · Memory Studio browser-test helpers: synthetic trips (tests/memory-fixtures.py)
+// and a few reads of the app's data. No real photos.
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const SHAPES = ["landscape", "portrait", "square", "portrait", "landscape", "landscape"];
+// days: [["2026-11-23", 6], …] → photos at 08:00 + n·37 min; undated: extra photos with no time;
+// videos: [["2026-11-24T15:30:00", "portrait"], …]
+function makeTrip(name, { days = [], undated = 0, videos = [] } = {}) {
+  const photos = [];
+  for (const [date, n] of days)
+    for (let i = 0; i < n; i++) {
+      const minutes = 8 * 60 + i * 37;
+      photos.push([`${date}T${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}:00`, SHAPES[(photos.length + i) % SHAPES.length]]);
+    }
+  for (let i = 0; i < undated; i++) photos.push([null, SHAPES[i % SHAPES.length]]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `capiday-${name}-`));
+  const run = spawnSync("python3", [path.join(__dirname, "memory-fixtures.py"), dir, JSON.stringify({ photos, videos })], { encoding: "utf8" });
+  if (run.status !== 0) throw new Error(`fixtures: ${run.stderr}`);
+  return JSON.parse(run.stdout.trim().split("\n").pop());
+}
+
+// The memory book(s) and what their pages hold, from the saved journal.
+const readBooks = (page) =>
+  page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("little-days.v1") || "{}");
+    const books = (s.books || []).filter((b) => b.memory);
+    return books.map((b) => {
+      const pages = [];
+      for (const e of [...(s.entries || [])].sort((x, y) => (x.date < y.date ? -1 : 1)))
+        for (const m of e.moments || [])
+          if (m.bookId === b.id)
+            pages.push({
+              date: e.date,
+              id: m.id,
+              title: m.title || "",
+              photos: (m.layers || []).filter((l) => l.kind === "photo" && l.mediaRef && !l.gen && !l.deco).map((l) => l.mediaRef),
+              videos: (m.layers || []).filter((l) => l.kind === "video").length,
+              clips: (m.media || []).map((c) => ({ kind: c.kind, source: c.source, poster: c.poster })),
+              edited: Boolean(m.layoutEdited),
+              json: JSON.stringify(m),
+            });
+      return { id: b.id, title: b.title, description: b.description, memory: b.memory, coverImage: b.coverImage, pages };
+    });
+  });
+// How many files the media store holds (IndexedDB "little-days-media").
+const mediaCount = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const req = indexedDB.open("little-days-media", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("media", { keyPath: "id" });
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction("media");
+          const c = tx.objectStore("media").count();
+          c.onsuccess = () => {
+            resolve(c.result);
+            db.close();
+          };
+          c.onerror = () => reject(c.error);
+        };
+      }),
+  );
+async function openStudio(page) {
+  await page.locator('#navigation [data-page="books"]').click();
+  await page.waitForSelector('.memory-pill[data-action="memory-new"]');
+  await page.locator('.memory-pill[data-action="memory-new"]').tap();
+  await page.waitForSelector(".mem-start");
+}
+async function pickFiles(page, files, { wait = true, timeout = 120000 } = {}) {
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="memory-pick"]').tap()]);
+  await chooser.setFiles(files);
+  if (wait) await page.waitForSelector(".mem-review", { timeout });
+}
+module.exports = { makeTrip, readBooks, mediaCount, openStudio, pickFiles };

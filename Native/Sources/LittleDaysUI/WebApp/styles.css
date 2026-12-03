@@ -27765,3 +27765,332 @@ html.kb-open .choose-sheet.sw {
     display: none;
   }
 }
+
+/* =====================================================================
+   V10.97 · Memory Studio (回忆工坊): a trip's photos and videos → one book.
+   ===================================================================== */
+.memory-studio {
+  display: grid;
+  gap: 16px;
+  padding-bottom: calc(96px + var(--sab, env(safe-area-inset-bottom, 0px)));
+}
+.mem-bar {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+.mem-bar h1 {
+  margin: 0;
+  text-align: center;
+  font: 600 17px var(--ui-sans);
+}
+.mem-bar .text-button {
+  font: 600 15px var(--ui-sans);
+  color: var(--sageDeep, #55684a);
+}
+.mem-hero,
+.mem-wait {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 8px 6px 0;
+  text-align: center;
+}
+.mem-hero h2 {
+  margin: 4px 0 0;
+  font: 700 22px/1.3 var(--ui-sans);
+  color: var(--ink);
+}
+.mem-hero p {
+  margin: 0;
+  max-width: 34ch;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--t-6f675d, #6f675d);
+}
+.mem-steps {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 6px;
+  padding: 12px 16px 12px 34px;
+  border-radius: 16px;
+  background: var(--paper, #fffdf8);
+  box-shadow: inset 0 0 0 1px var(--line);
+  text-align: left;
+  font-size: 14px;
+  color: var(--ink);
+}
+.mem-hero .primary,
+.mem-foot .primary {
+  min-height: 52px;
+  font: 600 16px var(--ui-sans);
+}
+.mem-resume {
+  display: grid;
+  gap: 8px;
+}
+.mem-resume .secondary {
+  display: grid;
+  gap: 2px;
+  min-height: 52px;
+  text-align: left;
+  padding: 10px 14px;
+}
+.mem-resume small {
+  font-size: 12px;
+  color: var(--t-6f675d, #6f675d);
+}
+.mem-progress {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 320px);
+}
+.mem-progress b {
+  font: 600 15px var(--ui-sans);
+  font-variant-numeric: tabular-nums;
+}
+.mem-cover {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 20px;
+  background: var(--paper, #fffdf8);
+  box-shadow: 0 0 0 1px rgba(120, 95, 60, 0.06), 0 16px 30px -24px rgba(70, 50, 30, 0.55);
+}
+.mem-cover-art .book-cover {
+  width: 112px;
+  height: auto;
+  aspect-ratio: 3 / 4;
+}
+.mem-cover-text {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.mem-cover-text label {
+  display: grid;
+  gap: 4px;
+}
+.mem-cover-text input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--c-fffdf8, #fffdf8);
+  font: 600 16px var(--ui-sans);
+  color: var(--ink);
+}
+.mem-range,
+.mem-stats {
+  margin: 0;
+  font-size: 13px;
+  color: var(--t-6f675d, #6f675d);
+}
+.mem-range {
+  color: var(--cinnabarInk, #a9483a);
+}
+.mem-notes {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--c-f3efe7, #f3efe7);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--t-6f675d, #6f675d);
+}
+.mem-styles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.mem-styles .small-label {
+  flex: 0 0 100%;
+}
+.mem-styles button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--c-fffdf8, #fffdf8);
+  font: 500 14px var(--ui-sans);
+  color: var(--ink);
+}
+.mem-styles button[aria-pressed="true"] {
+  border-color: var(--sageDeep, #55684a);
+  background: var(--c-e8eee3, #e8eee3);
+}
+.mem-ask {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--c-e8eee3, #e8eee3);
+}
+.mem-ask b {
+  font: 600 15px var(--ui-sans);
+  color: var(--ink);
+}
+.mem-ask small {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--t-5b6650, #5b6650);
+}
+.mem-day {
+  display: grid;
+  gap: 8px;
+}
+.mem-day header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mem-day header b {
+  font: 600 16px var(--ui-sans);
+  color: var(--ink);
+}
+.mem-day header small {
+  font-size: 12px;
+  color: var(--t-6f675d, #6f675d);
+}
+.mem-pages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.mem-page {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+  background: var(--paper, #fffdf8);
+  box-shadow: 0 0 0 1px var(--line), 0 8px 16px -14px rgba(47, 42, 38, 0.5);
+}
+.mem-page img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mem-thumb-none {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--c-f3efe7, #f3efe7);
+}
+.mem-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(47, 42, 38, 0.66);
+  color: #fffdf8;
+  font: 600 11px/22px var(--ui-sans);
+  font-style: normal;
+}
+.mem-said {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 14px 6px 6px;
+  background: linear-gradient(transparent, rgba(47, 42, 38, 0.7));
+  color: #fffdf8;
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mem-foot {
+  position: sticky;
+  bottom: 8px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--paper, #fffdf8) 92%, transparent);
+  box-shadow: 0 0 0 1px var(--line), 0 12px 26px -18px rgba(47, 42, 38, 0.55);
+  backdrop-filter: blur(10px);
+}
+.mem-foot .danger-text {
+  margin-right: auto;
+}
+.mem-foot .primary {
+  min-height: 46px;
+  padding: 0 20px;
+}
+.mem-sheet .mem-line {
+  display: grid;
+  gap: 6px;
+}
+.mem-sheet .mem-line span {
+  font: 600 14px var(--ui-sans);
+}
+.mem-sheet textarea {
+  min-height: 84px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--c-fffdf8, #fffdf8);
+  font: 16px/1.5 var(--ui-sans);
+  color: var(--ink);
+  resize: vertical;
+}
+.mem-sheet-acts {
+  display: grid;
+  gap: 8px;
+}
+.mem-sheet-acts .secondary {
+  min-height: 44px;
+}
+/* Entries: a pill beside ＋ on the shelf; one quiet line on Home. */
+.memory-pill {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--c-fffdf8, #fffdf8);
+  font: 600 14px var(--ui-sans);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.memory-link {
+  justify-self: start;
+  margin-top: 6px;
+  padding: 8px 2px;
+  border: 0;
+  background: none;
+  font: 500 14px var(--ui-sans);
+  color: var(--sageDeep, #55684a);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* The shelf's top buttons wrap instead of running off a narrow screen. */
+.page-top-actions:has(.memory-pill) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 6px;
+  min-width: 0;
+}
+.memory-pill {
+  font-size: 13px;
+  padding: 0 12px;
+}

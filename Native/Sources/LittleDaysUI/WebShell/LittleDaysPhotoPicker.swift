@@ -19,6 +19,12 @@ import WebKit
 /// before. Cancel = `files: []` (nothing changes). `{type: "done", id}` removes
 /// the temporary files (they are also cleared before every new pick).
 /// Nothing is uploaded anywhere.
+///
+/// V10.97 · Memory Studio sends `media: "all"`: photos and videos together,
+/// any number. While the picked items are copied out (iCloud ones are
+/// downloaded first) the page is told `window.capidayPhotosProgress({id, done,
+/// total})`; an item that cannot be read is left out and counted (`missing`)
+/// instead of failing the whole pick.
 @MainActor
 public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPickerViewControllerDelegate {
     public static let shared = LittleDaysPhotoPicker()
@@ -27,6 +33,7 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
 
     weak var webView: WKWebView?
     private var pending: String?
+    private var pendingAll = false
 
     nonisolated static var folder: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("capiday-picked", isDirectory: true)
@@ -35,20 +42,21 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
     public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == Self.name, let body = message.body as? [String: Any],
               let type = body["type"] as? String, let id = body["id"] as? String else { return }
-        if type == "pick" { present(id: id, limit: body["limit"] as? Int ?? 0) }
+        if type == "pick" { present(id: id, limit: body["limit"] as? Int ?? 0, all: (body["media"] as? String) == "all") }
         if type == "done", pending == nil { Self.clear() }
     }
 
-    private func present(id: String, limit: Int) {
+    private func present(id: String, limit: Int, all: Bool = false) {
         guard pending == nil, let top = Self.topController(webView) else {
             return reply(id: id, ok: false, error: "busy", files: [])
         }
         Self.clear()
         pending = id
+        pendingAll = all
         // No photoLibrary in the configuration: no permission question, and
         // only the picked photos ever reach the app.
         var configuration = PHPickerConfiguration()
-        configuration.filter = .images
+        configuration.filter = all ? .any(of: [.images, .videos]) : .images
         configuration.selectionLimit = max(0, limit)
         configuration.preferredAssetRepresentationMode = .compatible
         configuration.selection = .ordered
@@ -65,6 +73,27 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
             return reply(id: id, ok: true, error: "", files: [])
         }
         let providers = results.map(\.itemProvider)
+        let all = pendingAll
+        let total = providers.count
+        if all {
+            // Memory Studio: keep what could be read, count the rest.
+            Task.detached(priority: .userInitiated) {
+                let files = await Self.copy(providers) { done in
+                    Task { @MainActor in self.progress(id: id, done: done, total: total) }
+                }
+                await MainActor.run {
+                    self.pending = nil
+                    let kept = files.compactMap { $0 }
+                    if kept.isEmpty {
+                        Self.clear()
+                        self.reply(id: id, ok: false, error: "read", files: [])
+                    } else {
+                        self.reply(id: id, ok: true, error: "", files: kept, missing: files.count - kept.count)
+                    }
+                }
+            }
+            return
+        }
         Task.detached(priority: .userInitiated) {
             let files = await Self.copy(providers)
             await MainActor.run {
@@ -80,19 +109,25 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
     }
 
     /// Copies every picked photo into the temporary folder, keeping the order.
-    nonisolated private static func copy(_ providers: [NSItemProvider]) async -> [[String: Any]?] {
+    nonisolated private static func copy(_ providers: [NSItemProvider], onEach: (@Sendable (Int) -> Void)? = nil) async -> [[String: Any]?] {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var out: [[String: Any]?] = []
         for (index, provider) in providers.enumerated() {
             out.append(await copyOne(provider, index: index))
+            onEach?(index + 1)
         }
         return out
     }
 
     nonisolated private static func copyOne(_ provider: NSItemProvider, index: Int) async -> [String: Any]? {
+        // V10.97: a video (Memory Studio) is copied as the movie file itself
+        // (QuickTime / MPEG-4); its capture time is read from its header by the page.
+        let movies: [UTType] = [.quickTimeMovie, .mpeg4Movie, .movie]
         // JPEG first (what a HEIC photo becomes in the compatible form), then
         // PNG, then any image the page can read.
-        let wanted: [UTType] = [.jpeg, .png, .gif, .webP, .heic, .image]
+        let images: [UTType] = [.jpeg, .png, .gif, .webP, .heic, .image]
+        let isMovie = movies.contains(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) })
+        let wanted: [UTType] = isMovie ? movies : images
         guard let type = wanted.first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) }) else { return nil }
         return await withCheckedContinuation { continuation in
             provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
@@ -105,8 +140,8 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
                 } catch {
                     return continuation.resume(returning: nil)
                 }
-                let mime = UTType(filenameExtension: ext)?.preferredMIMEType ?? "image/jpeg"
-                let base = (provider.suggestedName ?? "photo-\(index + 1)").replacingOccurrences(of: "/", with: "-")
+                let mime = UTType(filenameExtension: ext)?.preferredMIMEType ?? (isMovie ? "video/quicktime" : "image/jpeg")
+                let base = (provider.suggestedName ?? "\(isMovie ? "video" : "photo")-\(index + 1)").replacingOccurrences(of: "/", with: "-")
                 continuation.resume(returning: [
                     "url": "\(LittleDaysWebResources.scheme)://\(LittleDaysWebResources.host)\(route)\(stored)",
                     "name": "\(base).\(ext)",
@@ -133,8 +168,12 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
         return top
     }
 
-    private func reply(id: String, ok: Bool, error: String, files: [[String: Any]]) {
-        let payload: [String: Any] = ["id": id, "ok": ok, "error": error, "files": files]
+    private func progress(id: String, done: Int, total: Int) {
+        webView?.evaluateJavaScript("window.capidayPhotosProgress && window.capidayPhotosProgress({id: \"\(id)\", done: \(done), total: \(total)})", completionHandler: nil)
+    }
+
+    private func reply(id: String, ok: Bool, error: String, files: [[String: Any]], missing: Int = 0) {
+        let payload: [String: Any] = ["id": id, "ok": ok, "error": error, "files": files, "missing": missing]
         guard let data = try? JSONSerialization.data(withJSONObject: payload), let json = String(data: data, encoding: .utf8) else { return }
         webView?.evaluateJavaScript("window.capidayPhotosPicked && window.capidayPhotosPicked(\(json))", completionHandler: nil)
     }

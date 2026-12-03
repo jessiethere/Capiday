@@ -72,6 +72,24 @@ public struct JournalBook: Codable, Identifiable, Equatable {
     /// older book once a font is picked), so magazine covers use it for the
     /// title too. Optional; older books without it keep each magazine's type.
     public var coverFontChosen: Bool?
+    /// V10.97 · Memory Studio: a book made from a trip's photos and videos at
+    /// once (optional; every other book has none). It is an ordinary journal —
+    /// its pages are the usual pages with this book's id.
+    public var memory: MemoryBookInfo?
+}
+
+/// V10.97 · Memory Studio: where a memory book came from.
+public struct MemoryBookInfo: Codable, Equatable {
+    /// First and last day of the photos ("yyyy-MM-dd").
+    public var from: String
+    public var to: String
+    /// "draft" until 保存 / Save in Memory Studio, then "saved".
+    public var state: String?
+    /// The look its pages were laid out in ("editorial", "cozy", "playful").
+    public var style: String?
+    public var createdAt: String?
+    /// Days that had nothing before the book (removed again if it is discarded while a draft).
+    public var newDays: [String]?
 }
 
 /// V10.74: the example photos a cover template shows when the book has no

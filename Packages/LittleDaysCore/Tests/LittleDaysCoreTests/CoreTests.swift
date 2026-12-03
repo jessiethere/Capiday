@@ -191,6 +191,13 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(plain.coverFontChosen)
         let chosen = try JSONDecoder().decode(JournalBook.self, from: Data(#"{"id":"b","title":"T","category":"c","color":"blush","cover":"🌷","coverFont":"song","coverFontChosen":true}"#.utf8))
         XCTAssertEqual(chosen.coverFontChosen, true)
+        // V10.97: a memory book (Memory Studio) — optional; every other book has none.
+        XCTAssertNil(plain.memory)
+        let memory = try JSONDecoder().decode(JournalBook.self, from: Data(#"{"id":"mb","title":"十一月的回忆","category":"回忆","color":"sage","cover":"🏔️","coverTemplate":"magazine-minimal","coverImage":"media:p1","memory":{"from":"2026-11-23","to":"2026-11-25","state":"draft","style":"editorial","newDays":["2026-11-23"]}}"#.utf8))
+        XCTAssertEqual(memory.memory?.from, "2026-11-23")
+        XCTAssertEqual(memory.memory?.state, "draft")
+        XCTAssertEqual(memory.memory?.newDays, ["2026-11-23"])
+        XCTAssertEqual(try JSONDecoder().decode(JournalBook.self, from: JSONEncoder().encode(memory)).memory, memory.memory)
         // V10.78: the Memory Wall setting (optional).
         let wall = try JSONDecoder().decode(MemoryWallSetting.self, from: Data(#"{"version":1,"order":"custom","hidden":{"photo:m1:l1":{"at":"2026-11-15T00:00:00Z","ref":"media:p1"}},"pages":[{"key":"page:m2","addedAt":"2026-11-15T00:00:00Z"}],"custom":["page:m2","photo:m1:l1"]}"#.utf8))
         XCTAssertEqual(wall.order, "custom")

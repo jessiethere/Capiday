@@ -1,0 +1,234 @@
+// V10.97 · Memory Studio (回忆工坊): the parts that need no screen.
+// "Live first. Remember later." — a whole trip's photos and videos become one
+// journal at once: grouped by the day they were taken, a few pages per day,
+// each page laid out by the app's own layout engine (app.js). Everything here
+// is pure (or reads only the file it is given) so it can be tested in Node.
+//
+// - readVideoInfo(file) / parseVideoInfo(buffer): when a video was taken, how
+//   long it is and its shape, straight from the MP4 / MOV header (the `moov`
+//   box) — no <video> element, so nothing waits on the web view (V10.50 saw
+//   10 s per video there).
+// - planDays(items, today): the days of the book. Only a real capture time
+//   decides a day; an item without one goes with the item picked just before
+//   it (else just after; else today) and is counted as undated.
+// - planPages(items, dayIndex): a day's pages — a video on a page of its own,
+//   photos in a varied rhythm (at most 4 a page), nothing ever left out.
+// - defaultTitle / dateRange: a title and a date line to start from (both
+//   editable; they are interface defaults, not words about the person's trip).
+
+export const MAX_PER_PAGE = 4;
+// Photos per page, in turn; each day starts at a different place so two days
+// never look the same. The first page of a day with three or more photos is
+// one photo on its own (the day's opener).
+export const RHYTHM = [3, 2, 4, 2, 3, 1, 4, 2];
+const MAC_EPOCH = 2082844800; // seconds from 1904-01-01 to 1970-01-01 (UTC)
+
+export function dayKeyOf(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+// ---------- video headers ----------
+function boxes(view, start, end, visit) {
+  let at = start;
+  while (at + 8 <= end) {
+    let size = view.getUint32(at);
+    const type = String.fromCharCode(view.getUint8(at + 4), view.getUint8(at + 5), view.getUint8(at + 6), view.getUint8(at + 7));
+    let head = 8;
+    if (size === 1) {
+      if (at + 16 > end) return;
+      size = Number(view.getBigUint64(at + 8));
+      head = 16;
+    } else if (size === 0) size = end - at;
+    if (size < head || at + size > end) return;
+    if (visit(type, at + head, at + size) === false) return;
+    at += size;
+  }
+}
+const fixed = (view, at) => view.getInt32(at) / 65536;
+// { time: ms | null, duration: s, width, height } from a `moov` box (or a
+// buffer that holds one). Width and height are as the video is seen (a phone
+// video recorded upright comes out portrait).
+export function parseVideoInfo(buffer) {
+  const view = new DataView(buffer);
+  const out = { time: null, duration: 0, width: 0, height: 0 };
+  let found = false;
+  const walk = (start, end) =>
+    boxes(view, start, end, (type, from, to) => {
+      if (type === "moov" || type === "trak" || type === "mdia") {
+        if (type === "trak") {
+          const track = { width: 0, height: 0, rotated: false, video: false };
+          boxes(view, from, to, (t2, f2, e2) => {
+            if (t2 === "tkhd") Object.assign(track, readTkhd(view, f2, e2));
+            if (t2 === "mdia")
+              boxes(view, f2, e2, (t3, f3) => {
+                if (t3 === "hdlr" && f3 + 12 <= view.byteLength) track.video = String.fromCharCode(view.getUint8(f3 + 8), view.getUint8(f3 + 9), view.getUint8(f3 + 10), view.getUint8(f3 + 11)) === "vide";
+              });
+          });
+          if ((track.video || !out.width) && track.width && track.height) {
+            out.width = Math.round(track.rotated ? track.height : track.width);
+            out.height = Math.round(track.rotated ? track.width : track.height);
+          }
+          return;
+        }
+        found = true;
+        walk(from, to);
+      }
+      if (type === "mvhd") Object.assign(out, readMvhd(view, from, to));
+    });
+  walk(0, view.byteLength);
+  return found || out.duration ? out : null;
+}
+function readMvhd(view, from, to) {
+  const version = view.getUint8(from);
+  let created, scale, length;
+  if (version === 1 && from + 32 <= to) {
+    created = Number(view.getBigUint64(from + 4));
+    scale = view.getUint32(from + 20);
+    length = Number(view.getBigUint64(from + 24));
+  } else if (from + 20 <= to) {
+    created = view.getUint32(from + 4);
+    scale = view.getUint32(from + 12);
+    length = view.getUint32(from + 16);
+  } else return {};
+  const ms = created > MAC_EPOCH ? (created - MAC_EPOCH) * 1000 : null;
+  // A real capture time: after 1990, and not in the future.
+  const time = ms && ms > Date.UTC(1990, 0, 1) && ms <= Date.now() + 86400000 ? ms : null;
+  return { time, duration: scale ? Math.round((length / scale) * 10) / 10 : 0 };
+}
+function readTkhd(view, from, to) {
+  const version = view.getUint8(from);
+  const matrixAt = from + (version === 1 ? 52 : 40);
+  if (matrixAt + 44 > to) return {};
+  const a = fixed(view, matrixAt),
+    b = fixed(view, matrixAt + 4);
+  return { width: fixed(view, matrixAt + 36), height: fixed(view, matrixAt + 40), rotated: Math.abs(a) < 0.01 && Math.abs(Math.abs(b) - 1) < 0.01 };
+}
+// Reads only the file's box headers and its `moov` box (wherever it is: phones
+// often write it at the end).
+export async function readVideoInfo(file) {
+  try {
+    let at = 0;
+    for (let guard = 0; guard < 64 && at + 8 <= file.size; guard++) {
+      const head = new DataView(await file.slice(at, at + 16).arrayBuffer());
+      let size = head.getUint32(0);
+      const type = String.fromCharCode(head.getUint8(4), head.getUint8(5), head.getUint8(6), head.getUint8(7));
+      if (size === 1 && head.byteLength >= 16) size = Number(head.getBigUint64(8));
+      else if (size === 0) size = file.size - at;
+      if (size < 8) return null;
+      if (type === "moov") {
+        if (size > 16 * 1024 * 1024) return null;
+        return parseVideoInfo(await file.slice(at, at + size).arrayBuffer());
+      }
+      at += size;
+    }
+  } catch {}
+  return null;
+}
+
+// ---------- the book's days and pages ----------
+// items: [{ kind: "photo" | "video", time: ms | null, reliable: bool, order }]
+// Returns { days: [{ date, items }], undated: n } — days in time order, items
+// in time order within a day (undated ones stay next to their neighbour).
+export function planDays(items, today) {
+  const list = [...items].sort((a, b) => a.order - b.order);
+  const keyed = list.map((item) => ({ item, date: item.reliable && Number.isFinite(item.time) ? dayKeyOf(item.time) : "", at: item.reliable && Number.isFinite(item.time) ? item.time : null }));
+  let undated = 0;
+  for (let i = 0; i < keyed.length; i++) {
+    if (keyed[i].date) continue;
+    undated++;
+    const before = keyed.slice(0, i).reverse().find((k) => k.date && k.at != null);
+    const after = keyed.slice(i + 1).find((k) => k.date && k.at != null);
+    const near = before || after;
+    keyed[i].date = near ? near.date : today;
+    // Just after (or before) its neighbour, keeping the picking order.
+    keyed[i].at = near ? near.at + (before ? 1 : -1) * (i + 1) * 0.001 : null;
+  }
+  const byDay = new Map();
+  for (const k of keyed) {
+    if (!byDay.has(k.date)) byDay.set(k.date, []);
+    byDay.get(k.date).push(k);
+  }
+  const days = [...byDay.entries()]
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+    .map(([date, ks]) => ({ date, items: ks.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || a.item.order - b.item.order).map((k) => k.item) }));
+  return { days, undated };
+}
+// A day's pages: [{ items }]. Videos alone; runs of photos in the rhythm.
+export function planPages(items, dayIndex = 0) {
+  const pages = [];
+  let run = [];
+  let k = (dayIndex * 3) % RHYTHM.length;
+  let first = true;
+  const flush = () => {
+    let left = run.length;
+    let at = 0;
+    while (left > 0) {
+      let size;
+      if (first && run.length >= 3) size = 1;
+      else {
+        size = Math.min(RHYTHM[k++ % RHYTHM.length], MAX_PER_PAGE, left);
+        // No lone photo left over after a small page: it joins this one.
+        if (left - size === 1 && size < MAX_PER_PAGE) size += 1;
+      }
+      first = false;
+      pages.push({ items: run.slice(at, at + size) });
+      at += size;
+      left -= size;
+    }
+    run = [];
+  };
+  for (const item of items) {
+    if (item.kind === "video") {
+      flush();
+      pages.push({ items: [item] });
+      first = false;
+    } else run.push(item);
+  }
+  flush();
+  return pages;
+}
+
+// ---------- words to start from ----------
+const MONTH_ZH = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"];
+const MONTH_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export function defaultTitle(from, to, lang = "zh") {
+  const [fy, fm] = from.split("-").map(Number);
+  const [ty, tm] = to.split("-").map(Number);
+  const zh = lang !== "en";
+  const name = (m) => (zh ? MONTH_ZH : MONTH_EN)[m - 1];
+  if (fy === ty && fm === tm) return zh ? `${name(fm)}的回忆` : `${name(fm)} Memories`;
+  if (fy === ty) return zh ? `${name(fm)}到${name(tm)}的回忆` : `${name(fm)}–${name(tm)} Memories`;
+  return zh ? `${fy}年${name(fm)}到${ty}年${name(tm)}的回忆` : `${name(fm)} ${fy} – ${name(tm)} ${ty} Memories`;
+}
+export function dateRange(from, to, locale = "zh-CN") {
+  const a = new Date(`${from}T12:00:00`),
+    b = new Date(`${to}T12:00:00`);
+  if (/^zh/.test(locale)) {
+    // Written out (the same on every phone): 2026年11月23日–25日.
+    const [fy, fm, fd] = from.split("-").map(Number);
+    const [ty, tm, td] = to.split("-").map(Number);
+    const start = `${fy}年${fm}月${fd}日`;
+    if (from === to) return start;
+    if (fy === ty && fm === tm) return `${start}–${td}日`;
+    if (fy === ty) return `${start}–${tm}月${td}日`;
+    return `${start}–${ty}年${tm}月${td}日`;
+  }
+  const format = new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" });
+  if (from === to) return format.format(a);
+  try {
+    return format.formatRange(a, b);
+  } catch {
+    return `${format.format(a)} – ${format.format(b)}`;
+  }
+}
+// The book's cover photo: the first landscape photo of the first day (a
+// cover frame is wider than tall), else the first photo.
+export function coverPick(days) {
+  const photos = days.flatMap((d) => d.items).filter((i) => i.kind === "photo");
+  return photos.find((p) => (p.aspect || 1) >= 1.2) || photos[0] || null;
+}
+// Same file picked twice in one go: the same name, size and capture time.
+export function sameFileKey(file, time) {
+  return `${file.name || ""}|${file.size || 0}|${Number.isFinite(time) ? time : ""}`;
+}

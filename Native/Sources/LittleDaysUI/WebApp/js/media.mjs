@@ -67,7 +67,12 @@ export class MediaStore {
     };
     return this;
   }
-  async put(blob, metadata = {}, scope = "app") {
+  // V10.97: `presetId` lets a caller note the id before the write (Memory
+  // Studio lists it first, so a file written as the app closes is still found).
+  static newId() {
+    return typeof crypto.randomUUID === "function" ? crypto.randomUUID() : fallbackId();
+  }
+  async put(blob, metadata = {}, scope = "app", presetId = "") {
     let stage = "open";
     try {
       await this.open();
@@ -75,7 +80,7 @@ export class MediaStore {
       // temporary file the system deletes later).
       stage = "read";
       const bytes = await blob.arrayBuffer();
-      const id = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : fallbackId();
+      const id = /^[\w-]{8,64}$/.test(presetId) ? presetId : MediaStore.newId();
       const record = {
         ...metadata,
         id,
@@ -257,6 +262,29 @@ export class MediaStore {
       }
     }
     return { bytes, count, missing };
+  }
+  // V10.97 · Memory Studio: removes files that were just imported and are not
+  // used anywhere — an import that was cancelled, or a new memory book the
+  // person chose not to keep. The caller checks the references first; this is
+  // never used to clean up older files (they stay, for undo and restore).
+  async remove(ids) {
+    const list = [...new Set(ids)].filter(Boolean);
+    if (!list.length) return 0;
+    await this.open();
+    await new Promise((resolve, reject) => {
+      const tx = this.db.transaction("media", "readwrite");
+      const store = tx.objectStore("media");
+      for (const id of list) store.delete(id);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error("Media remove aborted"));
+    });
+    for (const id of list) {
+      const url = this.urls.get(id);
+      if (url) URL.revokeObjectURL(url);
+      this.urls.delete(id);
+    }
+    return list.length;
   }
   async get(id) {
     await this.open();
