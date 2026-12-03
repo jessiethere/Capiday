@@ -99,7 +99,8 @@
   - 「把媒体移到另一页」沿用现有功能，没有为 9:16 页另做新的交互。
   - 日期标签的拖动/缩放沿用文字图层，自动测试只覆盖了「回到默认位置」的代码路径，没有模拟拖动。
   - 真机待验证：日期标签面板在小屏 iPhone 上的高度、长按拖动排序（iOS 触摸）、整本书风格预览的性能（页数多时）。
-- **下一步**：Build 0.2.0 (8) 上传 TestFlight 后按 Release Gate 真机验收 V10.98–V10.101。
+- **TestFlight 0.2.0 (8)**（提交 7b62da3）：Debug 模拟器编译 BUILD SUCCEEDED；模拟器升级测试 (7) 23db3c5 → (8) 7b62da3，第一次和第二次启动数据与旧版完全相同（媒体 9/9）；从干净副本 Release 归档 ARCHIVE SUCCEEDED（`com.capiday.app`、0.2.0 (8)、iOS 17.0、包内网页 10.101）；2026-12-03 **16:37 EST** `xcodebuild -exportArchive`（`ExportOptions-internal.plist`）→ Upload succeeded、**EXPORT SUCCEEDED**，只限内部测试。Gate 记录和真机验收清单在 BETA_RELEASE_PLAN.md。Apple 处理完成 TBD。
+- **下一步**：Apple 处理完成后，Founder 从 TestFlight 更新到 0.2.0 (8)，按 BETA_RELEASE_PLAN「0.2.0 (8) 真机重点验收」逐项确认 V10.98–V10.101。
 
 ### 2026-12-03（晚）— V10.100 回忆书手机竖版 9:16 + 媒体全屏；V10.99 全屏沉浸阅读 + Captain 回忆管理员；V10.98 回忆书体验升级（同一个 Build 0.2.0 (8)）
 

@@ -425,6 +425,32 @@
 
 **上传（成功）**：Founder 在 Xcode → Settings → Accounts 重新登录（不退出 Xcode）后，2026-12-03 **13:55 EST** 用同一个归档「Capiday 0.2.0 (7)」和 `ExportOptions-internal.plist` 运行 `xcodebuild -exportArchive … -allowProvisioningUpdates`：`Upload succeeded`、`Uploaded package is processing`、**EXPORT SUCCEEDED**。分发日志（`LittleDays_2026-12-03_13-54-35.876.xcdistributionlogs`）：BundleVersion 7、0.2.0、`testFlightInternalTestingOnly: true`（只限内部测试）、发布描述文件里有 `iCloud.com.capiday.app`。下午这次会话里先失败了 3 次（13:49、13:51、13:52，其中一次在命令沙盒外运行，排除沙盒原因），原因与上午相同（Xcode 账号列表为空）；Founder 重新登录后第 4 次成功。**Apple 处理完成 TBD；发给测试者 TBD。**
 
+### Gate 检查：0.2.0 (8)（2026-12-03，V10.98–V10.101，提交 7b62da3）
+
+| # | 结果 |
+|---|---|
+| 1 | ✅ BUG_BACKLOG 没有新的 P0；唯一的 P0（CAP-016）仍是 Fixed — Pending Device Verification |
+| 2 | ✅ P1 都是 Fixed — Pending Device Verification；真机 TBD |
+| 3 | ⚠️ 网页全量回归 126/137（其余 11 个和基线一样失败，原因是这台电脑的环境：录音、下载、ffmpeg、撤销后的像素计数、月份标签、光标检查）；Debug 模拟器编译 BUILD SUCCEEDED；**真机 TBD** |
+| 4 | ✅ 模拟器升级测试 `tools/mac/upgrade-check/run-upgrade.sh 23db3c5 7b62da3`，即 0.2.0 (7) → 0.2.0 (8)：第一次和第二次启动读到的数据与旧版完全相同（2 本书、10 页、草稿、计划、打卡、Captain、媒体 9/9 可读、schemaVersion 1、没有救援页；合成数据，专用模拟器测完已删除）；**真机 TBD** |
+| 5 | ✅ 网页回归里 v161、v163 通过；真机 TBD |
+| 6 | ✅ 单元测试 `npm test` 411/411；Python 外壳测试 23/23；`sync_native_web.py --check` 一致；LittleDaysCore `swift test` 7/7；新浏览器测试 v203 8/8、v204 36/36、v205 62/62（中英文） |
+| 7 | ✅ 从干净副本（`git archive` 7b62da3）Release 归档：ARCHIVE SUCCEEDED。`com.capiday.app`、Capiday、0.2.0 (8)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`；包内网页 10.101（含 `date-tag.mjs`、`phone-layout.mjs`） |
+| 8 | ⚠️ 已知问题见下面的发布记录；测试者说明仍是草稿 |
+| 9 | ✅ 构建号 8 > 7（最后一次上传）；Bundle ID、存储键不变；数据模型只增加可选字段（旧数据解码为 nil） |
+
+**上传（成功）**：2026-12-03 **16:37 EST**，`xcodebuild -exportArchive -archivePath "…/Archives/2026-12-03/Capiday 0.2.0 (8).xcarchive" -exportOptionsPlist tools/mac/testflight/ExportOptions-internal.plist -exportPath /tmp/capiday-rel8/export -allowProvisioningUpdates` → `Upload succeeded`、`Uploaded package is processing`、**EXPORT SUCCEEDED**（只限内部测试）。**Apple 处理完成 TBD；发给测试者 TBD。**
+
+### 0.2.0 (8) 真机重点验收（Founder，iPhone；约 20 分钟，先从 TestFlight **更新**，不要删除旧 App）
+
+1. 更新后：原来的手帐、回忆书、照片都在。
+2. 书架「＋ 回忆书」选一段旅行的照片（最好有竖图、横图和竖版视频）：新书是手机竖版 9:16，两张竖图左右并排、两张横图上下排、竖版视频接近全屏。
+3. 阅读：轻点页面显示 / 隐藏工具栏；点照片全屏、× 回到原页；视频全屏按钮，点「完成」回到原页；下拉退出。
+4. 日期标签：回忆书预览页「整本书风格」→「日期标签」改成英文 / 长格式 / 显示年份 → 每页都变；关掉日期标签 → 照片往上移；再打开 → 复原。编辑某一页 → 更多 → 日期标签 → 自定义日期，只改这一页。
+5. 管理页面：长按缩略图拖动排序 → 完成 → 退出 App 再打开，顺序不变；阅读、自动播放、导出 PDF 都按这个顺序。复制一页、把一页移到另一天。
+6. 整本书风格：换照片边框 → 先看预览 → 应用；手动调整过的页面没有被改。
+7. 阅读器 ⋯「页脚显示 CAPIDAY 水印」开关。
+
 ## 4. 给测试者的说明（草稿，待 Founder 确认）
 
 - 这是测试版。请先导出一份备份（设置 → 备份我的手帐 → 选择保存位置，推荐 iCloud 云盘），再开始测试。
@@ -436,6 +462,23 @@
 ## 5. 发布记录
 
 每个 Build 一条，追加在最上面。
+
+### 0.2.0 (8)
+
+- **Version / Build Number**：0.2.0 (8)
+- **Release Date**：
+  - 上传到 App Store Connect：2026-12-03 16:37 EST（Mac 本机，`xcodebuild -exportArchive`，只限内部测试）；
+  - Apple 处理完成：TBD；
+  - 发给测试者：TBD。
+- **代码**：归档自 7b62da3 的干净副本（网页 V10.101）
+- **新功能**：V10.98 回忆书上首页、系统字体、换封面、自动播放、PDF 分享预览；V10.99 全屏沉浸阅读、Captain 回忆管理员（关闭 / 安静 / 轻互动）；V10.100 新回忆书手机竖版 9:16、按媒体形状排版、照片 / 视频全屏、CAPIDAY 页脚可选；V10.101 日期标签、管理页面（复制、移到日期、按拍摄时间）、4 种手机页排列、整本书风格。
+- **Known Issues**：
+  - 以上都只在 Chromium 和模拟器里测过，**真机 TBD**（9:16 在不同 iPhone 上的观感、iOS 视频全屏返回、长按拖动排序、日期标签面板在小屏上的高度）；
+  - 真实视频文件的自动排版只有单元测试（这台电脑没有 ffmpeg）；
+  - 互动分享链接还没有（需要服务器，未开通）；
+  - 0.2.0 (7) 记录的阅读器封面压住书名问题仍未登记、未修改。
+- **Regression Test Results**：单元测试 411/411；Python 外壳 23/23；Core 7/7；网页全量回归 126/137（其余与基线相同、是环境原因）；模拟器升级测试 (7) → (8) 通过；**真机 TBD**。
+- **TestFlight Status**：上传成功（Upload succeeded、EXPORT SUCCEEDED）；Processing 之后的状态 TBD。
 
 ### 0.2.0 (7)
 
