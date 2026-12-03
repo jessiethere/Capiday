@@ -27,6 +27,14 @@ const shots = process.env.SHOTS || "";
     // V10.35: the panel opens on Captain's card (one line for this moment and
     // buttons that really do it), not on a status line in the chat.
     const firstLine = () => page.locator(".kp .cp-card p").innerText();
+    // V10.99: a tap opens Captain's small panel (a memory); the old panel
+    // (today's card, chat) is one tap further: 和 Captain 聊两句.
+    const toChat = async () => {
+      await page.waitForSelector("#choose-dialog[open] .kp.kp-small");
+      await page.locator('.kp [data-action="keeper-view"][data-view="chat"]').tap();
+      await page.waitForSelector(".keeper-chat.kp");
+    };
+    const openChat = async () => { await page.locator('.keeper-home [data-action="keeper-tap"]').tap(); await toChat(); };
 
     // Captain on (Gentle), and one page written today.
     await page.locator('.keeper-invite [data-action="keeper-start"]').tap(); // V10.93: one decision
@@ -50,7 +58,7 @@ const shots = process.env.SHOTS || "";
     const lines = [];
     for (const way of ['.keeper-home [data-action="keeper-tap"]', '.keeper-home [data-action="keeper-tap"]', '.keeper-home [data-action="keeper-tap"]']) {
       await page.locator(way).tap();
-      await page.waitForSelector(".keeper-chat.kp");
+      await toChat();
       lines.push(await firstLine());
       if (lines.length === 1) {
         assert.equal(await page.locator(".kp .kp-do, .kp .kp-chip").count(), 0, "no fixed list of shortcuts (V10.35)");
@@ -68,8 +76,7 @@ const shots = process.env.SHOTS || "";
     passed.push("the tag beside Captain and a tap open the same panel; the card fits the moment (a page just kept) and its line changes when opened again (V10.35)");
 
     // 2. The small chat: a few things it can do; honest about the rest.
-    await tag.tap();
-    await page.waitForSelector(".keeper-chat.kp");
+    await openChat();
     const say = async (text) => {
       await page.locator("[data-keeper-say]").fill(text);
       await page.locator(".kp-send").tap();
@@ -109,7 +116,7 @@ const shots = process.env.SHOTS || "";
     await page.waitForSelector(".day-detail");
     assert.match(await page.locator(".day-detail").innerText(), /下午的咖啡/);
     await home();
-    await tag.tap();
+    await openChat();
     passed.push("sort out today (asked in the chat): today's pages in order, each opens its page; no data changed");
 
     // 4. V10.93 · Look back: earlier pages are not read — not even with the old
@@ -133,7 +140,7 @@ const shots = process.env.SHOTS || "";
     });
     await page.reload();
     await page.waitForSelector(".keeper-home");
-    await tag.tap();
+    await openChat();
     const said = await recall();
     assert.match(said, /还没有开放/);
     assert.doesNotMatch(said, /湖边的早晨/, "an old allowMemories grants nothing");

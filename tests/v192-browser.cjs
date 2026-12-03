@@ -61,7 +61,7 @@ async function boot(browser, lang, { width = 390, theme = "", days = [3, 10, 16,
     await SS.tapHidden(page, { action: "theme", themeId: theme });
   }
   await page.reload();
-  await page.waitForSelector(".hero .stamp-strip");
+  await page.waitForSelector(".home-review .stamp-strip");
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
   return { page, context, errors };

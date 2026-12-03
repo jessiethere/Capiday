@@ -63,7 +63,7 @@ const home = async (page) => {
   if (await page.locator("#phone.in-reader").count()) await SS.leaveReader(page);
   if (await page.locator("#choose-dialog[open]").count()) await page.evaluate(() => document.querySelector("#choose-dialog").close());
   await page.locator('#navigation [data-page="home"]').click();
-  await page.waitForSelector(".hero .stamp-strip");
+  await page.waitForSelector(".home-review .stamp-strip");
 };
 const strip = (page) =>
   page.evaluate(() => {
@@ -360,7 +360,7 @@ async function writeJot(page, text) {
         localStorage.setItem("little-days.v1", JSON.stringify(s));
       });
       await page.reload();
-      await page.waitForSelector(".hero .stamp-strip");
+      await page.waitForSelector(".home-review .stamp-strip");
       const s = await strip(page);
       check("H 从 A 搬走一页，A 还有别的页：A 仍是完整的章", s.stamps["2026-11-08"].cls === "word");
       check("H/J 搬到的日期 B 盖上完整的章", s.stamps["2026-11-12"].cls === "word" && s.stamps["2026-11-13"].cls === "word");

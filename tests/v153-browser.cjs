@@ -21,10 +21,11 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
       await page.waitForSelector(".hero");
       const order = await page.evaluate(() => {
         const at = (sel) => { const el = document.querySelector(sel); return el ? el.getBoundingClientRect().top + document.querySelector("#app-scroll").scrollTop : -1; };
-        return { hero: at(".v9-hero"), quick: at(".today-tiles"), plans: at(".today-planner"), stamps: at(".stamp-strip"), week: at(".week-card"), books: at(".hs-collect") };
+        return { memory: at(".memory-hero"), hero: at(".v9-hero"), quick: at(".today-tiles"), plans: at(".today-planner"), stamps: at(".stamp-strip"), week: at(".week-card"), books: at(".hs-collect") };
       });
-      assert.ok(order.hero >= 0 && order.hero < order.quick && order.plans === -1 && order.quick < order.stamps && order.stamps < order.books, `${where}: order ${JSON.stringify(order)}`);
-      passed.push(`${where}: Hero → quick ways → 集章卡 → 我的手帐 (no 今天的小计划, V10.84)`);
+      // V10.98: Memory Book hero → photo journal & quick ways → 我的手帐 → (prompt) → weekly review with the stamp strip.
+      assert.ok(order.memory >= 0 && order.memory < order.hero && order.hero < order.quick && order.plans === -1 && order.quick < order.books && order.books < order.stamps, `${where}: order ${JSON.stringify(order)}`);
+      passed.push(`${where}: Memory Book → Hero → quick ways → 我的手帐 → 集章卡 (no 今天的小计划, V10.84; order V10.98)`);
       // V10.84: no planner on Home in either language (nothing to add plans with).
       assert.equal(await page.locator("[data-plan-input], .today-planner, .today-habits-link").count(), 0, `${where}: no planner`);
       passed.push(`${where}: no 今天的小计划 / My habits on Home`);

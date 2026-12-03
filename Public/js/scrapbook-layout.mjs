@@ -13,6 +13,9 @@ import { safeAspect, bestRows } from "./smart-layout.mjs";
 
 export const STYLES = ["editorial", "cozy", "playful"];
 export const PAGE_RATIO = 1080 / 1350;
+// V10.99: the magazine footer the layout made ("CAPIDAY · NO. 03"); optional.
+export const isFolio = (layer) => Boolean(layer?.gen && layer.kind === "text" && !layer.bind && /^(CAPIDAY|LITTLE DAYS) · NO\. /.test(String(layer.text || "")));
+
 const PLAYFUL_BACKDROPS = ["scene:color-peach", "scene:color-mint", "scene:color-lavender"];
 
 export const STYLE_LOOK = {
@@ -106,16 +109,17 @@ export function lineFor(title, headline, width, typeSize = 1, font = null, weigh
 // The frame around a photo (padding in % of page width, as styles.css):
 // border 1.4 each side, polaroid 1.8 + 6 at the bottom.
 const PAD = { bare: [0, 0], border: [2.8, 2.24], polaroid: [3.6, 6.24], rounded: [0, 0] };
-export function frameHeight(aspect, w, frame = "bare") {
+// `ratio`: the page's width / height (V10.99: 9 / 16 on a phone page).
+export function frameHeight(aspect, w, frame = "bare", ratio = PAGE_RATIO) {
   const [px, py] = PAD[frame] || PAD.bare;
-  return ((w - px) * PAGE_RATIO) / safeAspect(aspect) + py;
+  return ((w - px) * ratio) / safeAspect(aspect) + py;
 }
 // The widest frame (≤ maxW) whose height stays ≤ maxH; keeps the photo whole.
-export function fitPhoto(aspect, maxW, maxH, frame = "bare") {
+export function fitPhoto(aspect, maxW, maxH, frame = "bare", ratio = PAGE_RATIO) {
   const [px, py] = PAD[frame] || PAD.bare;
   const a = safeAspect(aspect);
-  const w = Math.max(6, Math.min(maxW, ((maxH - py) * a) / PAGE_RATIO + px));
-  return { w, h: frameHeight(a, w, frame) };
+  const w = Math.max(6, Math.min(maxW, ((maxH - py) * a) / ratio + px));
+  return { w, h: frameHeight(a, w, frame, ratio) };
 }
 const area = (b) => b.w * b.h;
 export function overlapArea(a, b) {
@@ -722,8 +726,18 @@ export function boundMarks(layer, page, shown) {
   const source = layer.of ? (page?.moments || []).find((m) => m.id === layer.of) : page;
   return source && Array.isArray(source.titleMarks) && source.title === shown ? source.titleMarks : null;
 }
+// V10.101 · Date Tag: the app says what a page's date tag reads (the book's
+// and the page's settings, the app's language); without it, nothing shows.
+let dateLabelOf = null;
+export function setDateLabelResolver(fn) {
+  dateLabelOf = typeof fn === "function" ? fn : null;
+}
 export function boundText(layer, page) {
   if (!layer?.bind) return layer?.text ?? "";
+  if (layer.bind === "date") {
+    const source = layer.of ? (page?.moments || []).find((m) => m.id === layer.of) : page;
+    return String((dateLabelOf && source ? dateLabelOf(source) : "") || "").trim();
+  }
   const source = layer.of ? (page?.moments || []).find((m) => m.id === layer.of) : page;
   if (!source) return layer.text || "";
   if (layer.prefix === "kicker") {

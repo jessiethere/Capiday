@@ -68,14 +68,17 @@ function mockOllama() {
     const before = await page.evaluate(() => localStorage.getItem("little-days.v1"));
     const openCorner = async () => {
       await page.locator('.keeper-perch [data-action="keeper-tap"]').tap();
-      await page.waitForSelector('.kp.corner[data-view="home"]');
+      // V10.99: a tap opens the small panel; the chat is 和 Captain 聊两句.
+      await page.waitForSelector('.kp.kp-small[data-view="home"]');
+      await page.locator('.kp [data-action="keeper-view"][data-view="chat"]').tap();
+      await page.waitForSelector('.kp.corner[data-view="chat"]');
     };
     const say = async (text) => {
       await page.locator("[data-keeper-say]").fill(text);
       await page.locator(".kp-send").tap();
       await page.waitForFunction(() => !document.querySelector(".kp .keeper-msg.pending"));
       const view = await page.locator(".kp").getAttribute("data-view");
-      return view === "home" ? page.locator(".kp .keeper-msg.them").last().innerText() : `→ ${view}`;
+      return view === "chat" ? page.locator(".kp .keeper-msg.them").last().innerText() : `→ ${view}`;
     };
 
     // 1. Off by default: the rules answer, nothing is called.
@@ -128,8 +131,11 @@ function mockOllama() {
     passed.push("real features (你会做什么, 整理今天的故事) stay with the rules — the model is not called");
 
     // 4. The model server stops → the rules answer, no error.
+    // V10.99: back goes to the small panel; the chat is one more tap.
     await page.locator('.kp [data-action="keeper-view"][data-view="home"]').first().tap().catch(() => {});
     await page.waitForSelector('.kp[data-view="home"]');
+    await page.locator('.kp [data-action="keeper-view"][data-view="chat"]').tap();
+    await page.waitForSelector('.kp[data-view="chat"]');
     mock.state.down = true;
     reply = await say("今天有点累，但是写完了一页");
     assert.doesNotMatch(reply, /嘿嘿|本机模型 · 开发/, "the rules' reply (one of the doneTired lines), not the model's");

@@ -5541,6 +5541,21 @@
     "zh": "我们俩",
     "en": "Couple"
   },
+  "share.title": { "zh": "分享这本书", "en": "Share this book" },
+  "share.private": { "zh": "这本书仍然只在你的手机上（私密）", "en": "The book stays private on your phone" },
+  "share.scope": { "zh": "分享哪些页", "en": "Which pages" },
+  "share.all": { "zh": "整本", "en": "Whole book" },
+  "share.pick": { "zh": "选择页面", "en": "Choose pages" },
+  "share.pdfAll": { "zh": "导出 PDF · {count} 页", "en": "Export PDF · {count} pages" },
+  "share.pdfPicked": { "zh": "导出 PDF · 已选 {count} 页", "en": "Export PDF · {count} chosen" },
+  "share.pickSome": { "zh": "先选几页", "en": "Choose a few pages first" },
+  "share.pdfNote": { "zh": "PDF 在手机上生成，可以用微信、AirDrop、邮件发给家人。视频页显示封面画面。", "en": "Made on your phone, ready for Messages, AirDrop or email. Video pages show their first frame." },
+  "share.linkTitle": { "zh": "互动链接", "en": "Interactive link" },
+  "share.linkBody": { "zh": "对方不用下载 App、不用注册，就能翻页、看视频、听声音、全屏和自动播放，但不能编辑。链接可以随时撤销。", "en": "No app, no account: they can turn pages, watch videos, listen, read full screen and use Auto Play — but not edit. You can revoke a link any time." },
+  "share.linkSoon": { "zh": "创建链接 · 即将推出", "en": "Create link · coming soon" },
+  "share.linkWhy": { "zh": "需要开通分享服务器，目前还没有开通。现在不会上传任何内容。", "en": "This needs a share server, which isn't set up yet. Nothing is uploaded now." },
+  "share.manage": { "zh": "管理分享", "en": "Manage shares" },
+  "share.noLinks": { "zh": "还没有分享链接", "en": "No share links yet" },
   "bookShare.button": {
     "zh": "分享",
     "en": "Share"
@@ -7357,6 +7372,34 @@
     "zh": "我在。你说。",
     "en": "Here. Go on."
   },
+  "cap.role": { "zh": "回忆管理员", "en": "Memory Keeper" },
+  "cap.findLabel": { "zh": "Captain 找到的回忆", "en": "A memory Captain found" },
+  "cap.find.random": { "zh": "我在书架上找到了一段你收藏过的回忆，要一起看看吗？", "en": "I found a memory you kept on the shelf. Shall we look at it together?" },
+  "cap.find.lastYear": { "zh": "去年的今天，你收藏了这一页。要一起看看吗？", "en": "A year ago today, you kept this page. Shall we look together?" },
+  "cap.find.years": { "zh": "{count} 年前的今天，你收藏了这一页。要一起看看吗？", "en": "On this day {count} years ago, you kept this page. Shall we look together?" },
+  "cap.find.weekAgo": { "zh": "一周前的今天，你留下了这一页。有些小日子，值得再看一遍。", "en": "A week ago today, you kept this page. Some little days are worth another look." },
+  "cap.find.monthAgo": { "zh": "一个月前的今天，你记下了这一页。要一起看看吗？", "en": "A month ago today, you kept this page. Shall we look together?" },
+  "cap.find.book": { "zh": "你最近做好了一本回忆书，要一起翻翻吗？", "en": "You made a memory book recently. Shall we leaf through it together?" },
+  "cap.look": { "zh": "一起看看", "en": "Let's look" },
+  "cap.another": { "zh": "换一段", "en": "Another one" },
+  "cap.untitled": { "zh": "那天的一页", "en": "A page from that day" },
+  "cap.memoryBook": { "zh": "回忆书", "en": "Memory book" },
+  "cap.bookMade": { "zh": "{date} 做好", "en": "Made {date}" },
+  "cap.none": { "zh": "这里还没有旧回忆。等你收藏了第一段时光，我会帮你好好保管。", "en": "No earlier memories yet. Once you keep your first moments, I'll look after them." },
+  "cap.quiet.1": { "zh": "喜欢的瞬间，留下来就好。", "en": "The moments you love — just keep them." },
+  "cap.quiet.2": { "zh": "有些小日子，值得再看一遍。", "en": "Some little days are worth another look." },
+  "cap.bookDone": { "zh": "又收藏了一段值得记住的时光。", "en": "Another stretch of time worth remembering, kept." },
+  "cap.making": { "zh": "慢慢来，{name} 陪你一起整理。", "en": "Take your time — {name} is here while it comes together." },
+  "cap.chat": { "zh": "和 {name} 聊两句", "en": "Chat with {name}" },
+  "cap.open": { "zh": "找 {name}", "en": "Visit {name}" },
+  "cap.settings": { "zh": "Captain 设置", "en": "Captain settings" },
+  "cap.modeTitle": { "zh": "陪伴方式", "en": "Company" },
+  "cap.mode.off": { "zh": "关闭陪伴", "en": "Off" },
+  "cap.mode.quiet": { "zh": "安静陪伴", "en": "Quiet" },
+  "cap.mode.light": { "zh": "轻互动", "en": "Light" },
+  "cap.modeNote.off": { "zh": "不显示 Captain", "en": "Captain is hidden" },
+  "cap.modeNote.quiet": { "zh": "只有插画，不说话", "en": "Just the drawing" },
+  "cap.modeNote.light": { "zh": "帮你找回旧回忆", "en": "Finds earlier memories" },
   "corner.chat": { "zh": "今天", "en": "Today" },
   "corner.play": {
     "zh": "玩耍",
@@ -7486,6 +7529,16 @@
     "zh": "编辑书本",
     "en": "Edit book"
   },
+  "reader.share": { "zh": "分享", "en": "Share" },
+  "reader.hint": { "zh": "轻点页面显示工具 · 下拉退出", "en": "Tap the page for controls · pull down to close" },
+  "reader.controlsAlways": { "zh": "打开书时显示工具栏", "en": "Show controls when a book opens" },
+  "reader.controlsNote": { "zh": "关闭时只显示页面，轻点页面再显示", "en": "Off: only the page; tap it for the controls" },
+  "reader.autoPlay": { "zh": "自动播放", "en": "Auto Play" },
+  "reader.autoPause": { "zh": "暂停自动播放", "en": "Pause Auto Play" },
+  "reader.autoReplay": { "zh": "从头重播", "en": "Play again from the start" },
+  "reader.autoSpeed": { "zh": "每页停留", "en": "Each page" },
+  "reader.autoSec": { "zh": "{count} 秒", "en": "{count}s" },
+  "reader.autoEnd": { "zh": "读完了 · 点 ↺ 重播", "en": "The end · tap ↺ to replay" },
   "reader.swipe": {
     "zh": "向左滑动翻开 ›",
     "en": "Swipe left to open ›"
@@ -10987,6 +11040,17 @@
     "zh": "回忆书",
     "en": "Memory book"
   },
+  "mh.kicker": { "zh": "回忆书", "en": "MEMORY BOOK" },
+  "mh.title": { "zh": "把照片变成一本回忆书", "en": "Turn your moments into a memory book" },
+  "mh.body": { "zh": "一段旅行、一场聚会，或那些舍不得忘记的小日子。选择照片和视频，剩下的交给开铺手帐。", "en": "Your favorite photos, videos, and moments, beautifully collected." },
+  "mh.go": { "zh": "创建回忆书 →", "en": "Create a Memory Book" },
+  "mh.saved": { "zh": "我的回忆书 {count} 本", "en": "My memory books · {count}" },
+  "mh.savedOne": { "zh": "我的回忆书 1 本", "en": "My memory book · 1" },
+  "ms.coverChange": { "zh": "换封面", "en": "Change cover" },
+  "ms.coverTitle": { "zh": "选一张做封面", "en": "Choose a cover" },
+  "ms.coverNote": { "zh": "用这本书里的照片或视频画面。", "en": "Any photo or video frame from this book." },
+  "ms.coverUse": { "zh": "用这张做封面", "en": "Use as cover" },
+  "ms.coverChanged": { "zh": "封面换好了", "en": "Cover changed" },
   "ms.homeLink": {
     "zh": "把照片变成一本回忆书",
     "en": "Turn your photos into memories"
@@ -11150,6 +11214,322 @@
   "ms.skipMissingOne": {
     "zh": "{count} 个文件没能从 iCloud 取下来。",
     "en": "{count} file couldn't be downloaded from iCloud."
+  },
+  "dt.title": {
+    "zh": "日期标签",
+    "en": "Date tag"
+  },
+  "dt.settings": {
+    "zh": "日期设置",
+    "en": "Date settings"
+  },
+  "dt.show": {
+    "zh": "显示日期标签",
+    "en": "Show the date tag"
+  },
+  "dt.hiddenPreview": {
+    "zh": "日期标签已隐藏",
+    "en": "Date tag hidden"
+  },
+  "dt.hiddenNote": {
+    "zh": "日期标签隐藏后，自动排版的页面会把这部分空间留给照片和视频。",
+    "en": "With the date tag hidden, pages laid out automatically give that space to the photos and videos."
+  },
+  "dt.lang": {
+    "zh": "日期语言",
+    "en": "Date language"
+  },
+  "dt.lang.app": {
+    "zh": "跟随 App",
+    "en": "Same as the app"
+  },
+  "dt.format": {
+    "zh": "日期格式",
+    "en": "Format"
+  },
+  "dt.weekday": {
+    "zh": "显示星期",
+    "en": "Show the weekday"
+  },
+  "dt.year": {
+    "zh": "显示年份",
+    "en": "Show the year"
+  },
+  "dt.source": {
+    "zh": "日期内容",
+    "en": "Which date"
+  },
+  "dt.source.capture": {
+    "zh": "拍摄日期",
+    "en": "Date taken"
+  },
+  "dt.source.custom": {
+    "zh": "自定义日期",
+    "en": "A date of my own"
+  },
+  "dt.customDate": {
+    "zh": "页面上显示的日期",
+    "en": "Date shown on the page"
+  },
+  "dt.customNote": {
+    "zh": "只改变页面上显示的日期，照片和视频原本的拍摄时间不会改变。",
+    "en": "Only the date shown on the page changes; the photos' and videos' own capture time stays as it is."
+  },
+  "dt.captureNote": {
+    "zh": "使用照片和视频的原始拍摄日期，而不是导入日期。",
+    "en": "Uses the date the photos and videos were taken, not the day they were imported."
+  },
+  "dt.position": {
+    "zh": "位置",
+    "en": "Position"
+  },
+  "dt.position.default": {
+    "zh": "回到默认位置",
+    "en": "Back to its default place"
+  },
+  "dt.position.note": {
+    "zh": "在页面上可以直接拖动、缩放日期标签，也可以改字体、颜色和对齐。",
+    "en": "On the page you can drag and resize the date tag, and change its font, colour and alignment."
+  },
+  "dt.position.done": {
+    "zh": "日期标签已回到默认位置",
+    "en": "The date tag is back in its default place"
+  },
+  "dt.scope": {
+    "zh": "应用范围",
+    "en": "Apply to"
+  },
+  "dt.scope.page": {
+    "zh": "当前页面",
+    "en": "This page"
+  },
+  "dt.scope.book": {
+    "zh": "整本书",
+    "en": "Whole book"
+  },
+  "dt.bookOwnPages": {
+    "zh": "有 {count} 页设置过自己的日期标签。也改成整本书的设置吗？",
+    "en": "{count} pages have their own date tag settings. Change them to the book's too?"
+  },
+  "dt.bookOwnReset": {
+    "zh": "一起改",
+    "en": "Change them too"
+  },
+  "dt.bookOwnKeep": {
+    "zh": "保留它们的设置",
+    "en": "Keep their own"
+  },
+  "dt.saved": {
+    "zh": "日期标签已更新",
+    "en": "Date tag updated"
+  },
+  "pv.title": {
+    "zh": "手机页排列方式",
+    "en": "Phone page arrangement"
+  },
+  "pv.0": {
+    "zh": "自动",
+    "en": "Automatic"
+  },
+  "pv.1": {
+    "zh": "单列",
+    "en": "One column"
+  },
+  "pv.2": {
+    "zh": "双列",
+    "en": "Two columns"
+  },
+  "pv.3": {
+    "zh": "大图在上",
+    "en": "One large on top"
+  },
+  "pv.help": {
+    "zh": "每张照片和视频都完整显示，不裁剪；文字、录音、贴纸和日期标签会保留。",
+    "en": "Every photo and video stays whole, never cropped; your words, sounds, stickers and date tag stay."
+  },
+  "pv.confirm": {
+    "zh": "这一页的照片你手动调整过位置。换排版会重新摆放照片和视频，文字、录音和贴纸会保留。继续吗？",
+    "en": "You arranged the photos on this page yourself. A new arrangement moves the photos and videos again; your words, sounds and stickers stay. Continue?"
+  },
+  "pv.apply": {
+    "zh": "换排版",
+    "en": "Rearrange"
+  },
+  "pv.done": {
+    "zh": "已更换排版",
+    "en": "Page rearranged"
+  },
+  "pm.dup": {
+    "zh": "复制",
+    "en": "Copy"
+  },
+  "pm.redate": {
+    "zh": "移到其他日期",
+    "en": "Move to a day"
+  },
+  "pm.redateLabel": {
+    "zh": "把 {count} 页移到哪一天？",
+    "en": "Move {count} pages to which day?"
+  },
+  "pm.redateGo": {
+    "zh": "移动",
+    "en": "Move"
+  },
+  "pm.redateNote": {
+    "zh": "只移动页面，照片和视频的拍摄时间不变；日期标签仍显示拍摄日期，可以在日期标签里改成自定义日期。",
+    "en": "Only the pages move; the photos' and videos' capture time stays, and the date tag still shows the day they were taken (you can set a date of your own in Date tag)."
+  },
+  "pm.redatePick": {
+    "zh": "先选一个日期",
+    "en": "Pick a day first"
+  },
+  "pm.redated": {
+    "zh": "已移到 {date}（{count} 页）",
+    "en": "Moved {count} pages to {date}"
+  },
+  "pm.copied": {
+    "zh": "已复制 {count} 页",
+    "en": "Copied {count} pages"
+  },
+  "pm.byCapture": {
+    "zh": "按拍摄时间",
+    "en": "By time taken"
+  },
+  "pm.byCaptureDone": {
+    "zh": "已按照片的拍摄时间排好，点「完成」保存。",
+    "en": "Arranged by when the photos were taken. Tap Done to keep it."
+  },
+  "pm.add": {
+    "zh": "新页面",
+    "en": "New page"
+  },
+  "bs.manage": {
+    "zh": "管理页面",
+    "en": "Manage pages"
+  },
+  "bs.open": {
+    "zh": "整本书风格",
+    "en": "Book style"
+  },
+  "bs.toolsTitle": {
+    "zh": "页面与风格",
+    "en": "Pages and style"
+  },
+  "bs.hint": {
+    "zh": "页面比例、日期标签、背景、边框、字体、装饰和页脚",
+    "en": "Page shape, date tag, background, frames, font, decorations and footer"
+  },
+  "bs.keep": {
+    "zh": "保持各页原样",
+    "en": "Keep each page's"
+  },
+  "bs.apply": {
+    "zh": "应用",
+    "en": "Apply"
+  },
+  "bs.paper": {
+    "zh": "页面背景",
+    "en": "Page background"
+  },
+  "bs.frame": {
+    "zh": "照片边框",
+    "en": "Photo frame"
+  },
+  "bs.frame.bare": {
+    "zh": "无边框",
+    "en": "None"
+  },
+  "bs.frame.border": {
+    "zh": "白边",
+    "en": "White border"
+  },
+  "bs.frame.polaroid": {
+    "zh": "拍立得",
+    "en": "Polaroid"
+  },
+  "bs.font": {
+    "zh": "默认字体",
+    "en": "Default font"
+  },
+  "bs.deco": {
+    "zh": "装饰元素",
+    "en": "Decorations"
+  },
+  "bs.deco.on": {
+    "zh": "自动装饰",
+    "en": "Automatic"
+  },
+  "bs.deco.off": {
+    "zh": "不要装饰",
+    "en": "None"
+  },
+  "bs.folio": {
+    "zh": "CAPIDAY 页脚",
+    "en": "CAPIDAY footer"
+  },
+  "bs.folio.reader": {
+    "zh": "跟随阅读设置",
+    "en": "As in the reader"
+  },
+  "bs.folio.on": {
+    "zh": "显示",
+    "en": "Show"
+  },
+  "bs.folio.off": {
+    "zh": "隐藏",
+    "en": "Hide"
+  },
+  "bs.previewNote": {
+    "zh": "预览：应用后的样子（还没有保存）",
+    "en": "Preview: how it will look (nothing saved yet)"
+  },
+  "bs.summary": {
+    "zh": "将更新 {count} 页。之后每一页仍然可以在编辑里单独修改。",
+    "en": "{count} pages will change. You can still change any page on its own afterwards."
+  },
+  "bs.includeEdited": {
+    "zh": "也更新我手动调整过的 {count} 页",
+    "en": "Also change the {count} pages I arranged myself"
+  },
+  "bs.includeEditedNote": {
+    "zh": "默认不改动这些页面",
+    "en": "Left as they are unless you turn this on"
+  },
+  "bs.confirmEdited": {
+    "zh": "有 {count} 页是你手动调整过的，应用后它们的照片位置、背景和字体可能会改变。继续吗？",
+    "en": "{count} pages were arranged by you. Applying may change their photo places, background and font. Continue?"
+  },
+  "bs.applied": {
+    "zh": "整本书风格已应用到 {count} 页",
+    "en": "Book style applied to {count} pages"
+  },
+  "ms.ratio": {
+    "zh": "页面比例",
+    "en": "Page shape"
+  },
+  "ms.ratioPhone": {
+    "zh": "手机 9:16",
+    "en": "Phone 9:16"
+  },
+  "ms.ratioPaper": {
+    "zh": "纸本 4:5",
+    "en": "Print 4:5"
+  },
+  "reader.folio": {
+    "zh": "页脚显示 CAPIDAY 水印",
+    "en": "CAPIDAY footer on pages"
+  },
+  "reader.folioNote": {
+    "zh": "默认不显示，照片更大更干净",
+    "en": "Off by default: more room for photos"
+  },
+  "reader.fullPhoto": {
+    "zh": "全屏查看照片",
+    "en": "View photo full screen"
+  },
+  "reader.fullVideo": {
+    "zh": "全屏播放视频",
+    "en": "Play video full screen"
   },
   "ms.style": {
     "zh": "整体风格",

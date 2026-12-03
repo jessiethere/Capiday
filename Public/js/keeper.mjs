@@ -15,6 +15,10 @@ import { hasDayPageContent } from "./day.mjs";
 // that chose another animal earlier simply shows Captain.
 export const ANIMALS = ["cat"];
 export const MODES = ["quiet", "gentle", "interactive"];
+// V10.99 (Founder): Captain is the Memory Keeper. Three ways to have Captain
+// around: off (enabled: false — Captain is hidden), quiet (the drawing only)
+// and light (finds a real earlier memory, a short word when a book is done).
+export const COMPANION = ["quiet", "light"];
 
 // Configurable thresholds and points (features.json "keeper" can override).
 export const DEFAULT_CONFIG = {
@@ -44,6 +48,7 @@ export function normalizeKeeper(raw = {}) {
     outfit: typeof k.outfit === "string" && /^[a-z]{1,20}$/.test(k.outfit) ? k.outfit : "",
     name: typeof k.name === "string" ? k.name.trim().slice(0, 12) : "",
     mode: MODES.includes(k.mode) ? k.mode : "gentle",
+    companion: COMPANION.includes(k.companion) ? k.companion : "light",
     // Separate, revocable permissions.
     allowMemories: k.allowMemories === true, // may look at earlier pages (on this device)
     proactive: k.proactive === true, // may say hello first in the app (V10.93: its own switch)
@@ -73,7 +78,11 @@ export function modeAllows(keeper, what) {
   if (!keeper?.enabled) return false;
   if (what === "invite") return true; // a tap opens Captain's corner
   if (what === "chat") return true;
-  if (what === "proactive") return keeper.proactive === true;
+  // V10.99: quiet company is the drawing only — it never speaks first.
+  if (what === "proactive") return keeper.proactive === true && keeper.companion !== "quiet";
+  // V10.99: light company finds earlier memories on this device (its own
+  // panel, only when opened) and says a short word when a book is done.
+  if (what === "recommend" || what === "celebrate") return keeper.companion !== "quiet";
   if (what === "feedback") return false;
   if (what === "memories") return false;
   return false;
@@ -384,4 +393,68 @@ export function pickMemory(state, today, { exclude = [], seed = 0 } = {}) {
   const pick = pool[Math.abs(seed) % pool.length];
   const photo = isPhoto(pick.page.backdrop) ? pick.page.backdrop : isPhoto(pick.page.photo) ? pick.page.photo : (pick.page.layers || []).find((l) => l.kind === "photo" && l.mediaRef && !l.gen)?.mediaRef || "";
   return { key: keyOf(pick), date: pick.date, momentId: pick.page === pick.entry ? "" : pick.page.id, title: String(pick.page.title || "").trim(), words: String(pick.page.body || "").replace(/\s+/g, " ").trim().slice(0, 90), bookId: pick.page.bookId || pick.entry.bookId || "", photo, more: pool.length > 1 };
+}
+
+// V10.99 · Captain finds an earlier memory (on this device, simple rules, no
+// AI). `pages` are the reader's own pages of one's journals:
+//   { bookId, date, momentId, title, words, photo }
+// `books` are memory books: { id, createdAt, pages } (pages > 0).
+// In order: this day in an earlier year → a week ago → a month ago → a
+// memory book made in the last 30 days → any earlier page. Pages without a
+// photo or words, samples and today's pages are never picked; nothing is
+// made up (no pages: null). `exclude` holds keys already shown this time.
+const dayShift = (today, days) => {
+  const d = new Date(`${today}T12:00:00`);
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const monthBack = (today) => {
+  const [y, m, d] = today.split("-").map(Number);
+  const back = new Date(y, m - 2, 1, 12);
+  const last = new Date(back.getFullYear(), back.getMonth() + 1, 0).getDate();
+  if (d > last) return "";
+  return `${back.getFullYear()}-${String(back.getMonth() + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+};
+export function memoryKey(item) {
+  return item.kind === "book" ? `book:${item.bookId}` : `${item.date}|${item.momentId || ""}`;
+}
+export function recommendMemory({ pages = [], books = [] } = {}, today, { exclude = [], seed = 0 } = {}) {
+  const usable = pages.filter((p) => p && /^\d{4}-\d{2}-\d{2}$/.test(p.date) && p.date < today && (p.photo || String(p.title || p.words || "").trim()));
+  const fresh = (x) => !exclude.includes(memoryKey(x));
+  const withPhoto = (list) => [...list].sort((a, b) => Number(Boolean(b.photo)) - Number(Boolean(a.photo)));
+  const pick = (kind, list, extra = {}) => {
+    const open = withPhoto(list.filter((x) => fresh({ ...x, kind })));
+    return open.length ? { ...open[0], kind, ...extra } : null;
+  };
+  const md = today.slice(5);
+  const thisDay = usable.filter((p) => p.date.slice(5) === md);
+  const years = (p) => Number(today.slice(0, 4)) - Number(p.date.slice(0, 4));
+  const found =
+    pick("onThisDay", [...thisDay].sort((a, b) => (a.date < b.date ? 1 : -1))) ||
+    pick("weekAgo", usable.filter((p) => p.date === dayShift(today, -7))) ||
+    pick("monthAgo", usable.filter((p) => p.date === monthBack(today))) ||
+    (() => {
+      const since = dayShift(today, -30);
+      const recent = books.filter((b) => b && b.id && b.pages > 0 && String(b.createdAt || "").slice(0, 10) >= since && fresh({ kind: "book", bookId: b.id })).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+      return recent.length ? { kind: "book", bookId: recent[0].id, date: String(recent[0].createdAt).slice(0, 10), momentId: "", title: "", words: "", photo: recent[0].photo || "" } : null;
+    })() ||
+    (() => {
+      const pool = usable.filter((p) => fresh({ ...p, kind: "random" }));
+      if (!pool.length) return null;
+      const photos = pool.filter((p) => p.photo);
+      const from = photos.length ? photos : pool;
+      return { ...from[Math.abs(seed) % from.length], kind: "random" };
+    })();
+  if (!found) return null;
+  if (found.kind === "onThisDay") found.years = years(found);
+  // Is there another one to show after this (for "another one")?
+  const shown = [...exclude, memoryKey(found)];
+  found.more = usable.some((p) => !shown.includes(memoryKey({ ...p, kind: "page" }))) || books.some((b) => b.pages > 0 && !shown.includes(`book:${b.id}`) && String(b.createdAt || "").slice(0, 10) >= dayShift(today, -30));
+  return found;
+}
+// The photo a page shows first (for the memory card), if any.
+export function pagePhoto(page = {}) {
+  if (isPhoto(page.backdrop)) return page.backdrop;
+  if (isPhoto(page.photo)) return page.photo;
+  return (page.layers || []).find((l) => l.kind === "photo" && l.mediaRef && !l.gen && !l.deco)?.mediaRef || "";
 }

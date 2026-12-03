@@ -81,7 +81,7 @@ final class CoreTests: XCTestCase {
         books[0]["coverTemplate"] = "floral-notebook"
         books[0]["music"] = "morning-piano"
         books[0]["tags"] = ["阅读", "self awareness"]
-        object["keeper"] = ["enabled": true, "animal": "westie", "outfit": "beret", "name": "糯米", "mode": "interactive", "allowMemories": false, "revisits": ["2026-11-10"]]
+        object["keeper"] = ["enabled": true, "animal": "westie", "outfit": "beret", "name": "糯米", "mode": "interactive", "companion": "quiet", "allowMemories": false, "revisits": ["2026-11-10"]]
         books[0]["fields"] = [["id": "water", "label": "浇水", "type": "checkbox"]]
         object["books"] = books
         var entries = object["entries"] as! [[String: Any]]
@@ -124,6 +124,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(reloaded.keeper?.animal, "westie")
         XCTAssertEqual(reloaded.keeper?.outfit, "beret")
         XCTAssertEqual(reloaded.keeper?.mode, "interactive")
+        XCTAssertEqual(reloaded.keeper?.companion, "quiet")
         XCTAssertEqual(reloaded.keeper?.allowMemories, false)
     }
     func testV31MomentsFreeLayoutAndGrowthNotesRoundTrip() throws {
@@ -193,11 +194,30 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(chosen.coverFontChosen, true)
         // V10.97: a memory book (Memory Studio) — optional; every other book has none.
         XCTAssertNil(plain.memory)
-        let memory = try JSONDecoder().decode(JournalBook.self, from: Data(#"{"id":"mb","title":"十一月的回忆","category":"回忆","color":"sage","cover":"🏔️","coverTemplate":"magazine-minimal","coverImage":"media:p1","memory":{"from":"2026-11-23","to":"2026-11-25","state":"draft","style":"editorial","newDays":["2026-11-23"]}}"#.utf8))
+        let memory = try JSONDecoder().decode(JournalBook.self, from: Data(#"{"id":"mb","title":"十一月的回忆","category":"回忆","color":"sage","cover":"🏔️","coverTemplate":"magazine-minimal","coverImage":"media:p1","memory":{"from":"2026-11-23","to":"2026-11-25","state":"draft","style":"editorial","ratio":"9:16","newDays":["2026-11-23"]}}"#.utf8))
         XCTAssertEqual(memory.memory?.from, "2026-11-23")
         XCTAssertEqual(memory.memory?.state, "draft")
         XCTAssertEqual(memory.memory?.newDays, ["2026-11-23"])
         XCTAssertEqual(try JSONDecoder().decode(JournalBook.self, from: JSONEncoder().encode(memory)).memory, memory.memory)
+        // V10.99: phone pages (9:16) — optional; older books and pages read as 4:5 (nil).
+        XCTAssertEqual(memory.memory?.ratio, "9:16")
+        XCTAssertNil(plain.memory?.ratio)
+        let phonePage = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"m1","title":"","body":"","pageRatio":"9:16","layoutTemplate":"scrapbook"}"#.utf8))
+        XCTAssertEqual(phonePage.pageRatio, "9:16")
+        let paperPage = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"m2","title":"","body":""}"#.utf8))
+        XCTAssertNil(paperPage.pageRatio)
+        // V10.101: Date Tag and Book Style — optional; older books and pages decode with nil.
+        let styled = try JSONDecoder().decode(JournalBook.self, from: Data(#"{"id":"b","title":"t","category":"c","color":"sage","cover":"x","bookStyle":{"dateTag":{"show":false,"lang":"en","format":"long","year":true},"frame":"border","folio":"off"}}"#.utf8))
+        XCTAssertEqual(styled.bookStyle?.dateTag?.lang, "en")
+        XCTAssertEqual(styled.bookStyle?.dateTag?.show, false)
+        XCTAssertEqual(styled.bookStyle?.frame, "border")
+        XCTAssertEqual(try JSONDecoder().decode(JournalBook.self, from: JSONEncoder().encode(styled)).bookStyle, styled.bookStyle)
+        XCTAssertNil(plain.bookStyle)
+        let tagged = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"m3","title":"","body":"","captureDate":"2026-11-28","phoneVariant":2,"dateTag":{"source":"custom","custom":"2026-12-01"}}"#.utf8))
+        XCTAssertEqual(tagged.captureDate, "2026-11-28")
+        XCTAssertEqual(tagged.phoneVariant, 2)
+        XCTAssertEqual(tagged.dateTag?.custom, "2026-12-01")
+        XCTAssertNil(paperPage.dateTag)
         // V10.78: the Memory Wall setting (optional).
         let wall = try JSONDecoder().decode(MemoryWallSetting.self, from: Data(#"{"version":1,"order":"custom","hidden":{"photo:m1:l1":{"at":"2026-11-15T00:00:00Z","ref":"media:p1"}},"pages":[{"key":"page:m2","addedAt":"2026-11-15T00:00:00Z"}],"custom":["page:m2","photo:m1:l1"]}"#.utf8))
         XCTAssertEqual(wall.order, "custom")

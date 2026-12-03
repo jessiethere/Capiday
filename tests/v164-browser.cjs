@@ -60,7 +60,7 @@ const PLACES = [
   // V10.84: 今天的计划 is no longer on Home.
   { name: "首页 · 我的称呼", open: async (p) => p.locator('[data-action="greeting-name"]').first().click(), field: "[data-greeting-name]" },
   { name: "搜索", open: async (p) => p.locator('[data-action="open-search"]').first().click(), field: "[data-search-input]" },
-  { name: "Captain · 聊天", open: async (p) => { await withCaptain(p); await p.locator('[data-action="keeper-tap"]').first().click(); }, field: "[data-keeper-say]" },
+  { name: "Captain · 聊天", open: async (p) => { await withCaptain(p); await p.locator('[data-action="keeper-tap"]').first().click(); /* V10.99: the chat is one tap further */ await p.locator('.kp [data-action="keeper-view"][data-view="chat"]').click(); }, field: "[data-keeper-say]" },
   // V10.93: Captain's first meeting has no name field (renamed in Settings: "设置 · Captain 名字" below).
   { name: "新建手帐本 · 名字", open: async (p) => { await SS.goTab(p, "books"); await p.locator('[data-action="new-book"]').first().click(); }, field: '#form-dialog[open] input[name="title"]' },
   { name: "新建手帐本 · 介绍", open: async (p) => { await SS.goTab(p, "books"); await p.locator('[data-action="new-book"]').first().click(); await p.evaluate(() => document.querySelectorAll("#form-dialog details").forEach((d) => (d.open = true))); }, field: '#form-dialog[open] textarea[name="description"]' },

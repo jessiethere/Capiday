@@ -77,23 +77,23 @@ const shots = process.env.SHOTS || "";
     passed.push("edit profile: name + mark saved on this device (kept after reload); a monogram follows the name; back to the sprout; journals untouched");
 
     // 3. Little Keeper: an invitation while off; then a preview, the mode in one line, details in its sheet.
-    assert.equal(await page.locator('.keeper-card [data-action="keeper-onboard"]').count(), 1);
-    await page.locator('.keeper-card [data-action="keeper-onboard"]').tap();
-    await page.waitForSelector(".keeper-onboard");
-    await page.locator('[data-action="keeper-start"]').tap();
+    // V10.99: the card is one choice — off / quiet / light; choosing light turns Captain on.
+    assert.equal(await page.locator('.keeper-card .s2-comp-opt[data-action="keeper-companion"][data-mode="off"][aria-checked="true"]').count(), 1);
+    await page.locator('.keeper-card .s2-comp-opt[data-mode="light"]').tap();
     await page.waitForFunction(() => JSON.parse(localStorage.getItem("little-days.v1")).keeper?.enabled === true);
     await settings();
     await page.waitForSelector(".s2-keeper");
     assert.equal(await page.locator(".s2-keeper img.bot-captain").count(), 1, "Captain's picture (V10.91: illustrated)");
-    // V10.93: no mode buttons; one hello-first switch (off for someone new) and Turn off.
-    assert.match(await page.locator(".keeper-card").innerText(), /Captain[\s\S]*角色与装扮[\s\S]*允许 Captain 主动打招呼[\s\S]*关闭 Little Keeper/);
+    // V10.99: the card holds Captain 设置 / 找 Captain and the off · quiet · light choice; hello-first is in the sheet.
+    assert.match(await page.locator(".keeper-card").innerText(), /Captain[\s\S]*Captain 设置[\s\S]*找 Captain[\s\S]*关闭陪伴[\s\S]*安静陪伴[\s\S]*轻互动/);
+    assert.equal(await page.locator('.keeper-card .s2-comp-opt[data-mode="light"][aria-checked="true"]').count(), 1);
     assert.equal(await page.locator('.keeper-card [data-action="keeper-set"][data-key="mode"], .keeper-mode').count(), 0, "no Quiet / Gentle / Interactive");
-    assert.equal(await page.locator('.keeper-card [data-action="keeper-toggle"][data-key="proactive"]').getAttribute("aria-checked"), "false");
     assert.equal(await page.locator(".s2 [data-keeper-rename]").count(), 0, "details are not spread on the page");
-    await page.locator('.keeper-card [data-action="keeper-toggle"][data-key="proactive"]').tap();
-    await page.waitForSelector('.keeper-card [data-key="proactive"][aria-checked="true"]');
-    assert.equal((await stored()).keeper.proactive, true);
     const sheet = await SS.settingsSheet(page, "keeper");
+    assert.equal(await sheet.locator('[data-action="keeper-toggle"][data-key="proactive"]').getAttribute("aria-checked"), "false");
+    await sheet.locator('[data-action="keeper-toggle"][data-key="proactive"]').tap();
+    await page.waitForSelector('#choose-dialog[open] [data-key="proactive"][aria-checked="true"]');
+    assert.equal((await stored()).keeper.proactive, true);
     assert.equal(await sheet.locator("[data-keeper-rename]").count(), 1);
     assert.equal(await sheet.locator('[data-action="keeper-toggle"][data-key="allowMemories"]').count(), 0, "earlier pages are not offered");
     await sheet.locator("[data-keeper-rename]").fill("糯米");

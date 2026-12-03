@@ -112,17 +112,24 @@ const LONG = Array.from({ length: 14 }, (_, i) => `第 ${i + 1} 行：今天的�
     assert.equal(await label(), `第 ${total - 2} / ${total} 页`, "swipe right → previous");
     await drag(0.8, 0.2);
     assert.equal(await label(), `第 ${total - 1} / ${total} 页`, "swipe left → next");
-    await drag(0.5, 0.52, 0.2, 0.8);
+    // V10.99: pulling the page down now leaves the book, so the vertical drag is upwards.
+    await drag(0.5, 0.52, 0.8, 0.2);
     assert.equal(await label(), `第 ${total - 1} / ${total} 页`, "a vertical drag does not turn");
     await drag(0.7, 0.62);
     assert.equal(await label(), `第 ${total - 1} / ${total} 页`, "a short drag springs back");
+    // V10.98: with the controls hidden the page grows to the screen (4:5 kept),
+    // and comes back to the same place when they show again.
+    const shown = await page.locator(".reader-page").boundingBox();
     await tapAt(0.5);
     await page.waitForSelector(".reader.chrome-off");
-    const still = await page.locator(".reader-page").boundingBox();
+    await page.waitForTimeout(400);
+    const big = await page.locator(".reader-page").boundingBox();
     await shot("02-chrome-off");
+    assert.ok(big.width >= shown.width - 0.5 && Math.abs(big.width / big.height - 0.8) < 0.01, `the page keeps 4:5 and is not smaller (${JSON.stringify(big)})`);
     await tapAt(0.5);
     await page.waitForSelector(".reader:not(.chrome-off)");
-    assert.deepEqual(await page.locator(".reader-page").boundingBox(), still, "the page does not move when the controls show / hide");
+    await page.waitForTimeout(400);
+    assert.deepEqual(await page.locator(".reader-page").boundingBox(), shown, "the page comes back to the same place when the controls show again");
     passed.push("left / right edge taps and swipes turn; a vertical or short drag does not; the middle shows / hides the controls without moving the page");
 
     // 3. Long text: the paper is unchanged; 阅读全文 shows the real words; back at the same page.
@@ -137,18 +144,15 @@ const LONG = Array.from({ length: 14 }, (_, i) => `第 ${i + 1} 行：今天的�
     assert.equal(await label(), `第 ${total - 1} / ${total} 页`);
     passed.push("a long page keeps its layout; 阅读全文 shows all its words from the journal; closing returns to the same page");
 
-    // 4. Photos: a single tap toggles the controls; a double tap looks closely (zoom, then back as it was).
+    // 4. Photos (V10.100): a single tap opens the photo full screen (edge to
+    // edge); a double tap there zooms; closing returns to the page as it was.
     await tapAt(0.92);
     await page.waitForTimeout(350);
+    const chromeBefore = await page.locator(".reader.chrome-off").count();
     const photo = await page.locator(".reader-page .photo-layer img").first().boundingBox();
     await page.mouse.click(photo.x + photo.width / 2, photo.y + photo.height / 2);
-    await page.waitForTimeout(500);
-    assert.equal(await page.locator(".reader.chrome-off").count(), 1, "single tap on a photo → controls");
-    assert.equal(await page.locator("#lightbox[open]").count(), 0);
-    await page.mouse.click(photo.x + photo.width / 2, photo.y + photo.height / 2);
-    await page.waitForTimeout(80);
-    await page.mouse.click(photo.x + photo.width / 2, photo.y + photo.height / 2);
-    await page.waitForSelector("#lightbox[open].zoomable");
+    await page.waitForSelector("#lightbox[open].zoomable.media-full");
+    assert.equal(await page.locator(".reader.chrome-off").count(), chromeBefore, "a tap on a photo does not toggle the controls");
     const img = await page.locator("#lightbox-image").boundingBox();
     await page.mouse.click(img.x + img.width / 2, img.y + img.height / 2);
     await page.waitForTimeout(60);
@@ -158,9 +162,8 @@ const LONG = Array.from({ length: 14 }, (_, i) => `第 ${i + 1} 行：今天的�
     await page.keyboard.press("Escape");
     await page.waitForSelector("#lightbox:not([open])", { state: "attached" });
     assert.equal(await label(), `第 ${total} / ${total} 页`, "back on the same page");
-    assert.equal(await page.locator(".reader.chrome-off").count(), 1, "the controls are as they were");
-    await tapAt(0.5);
-    passed.push("on a photo: one tap shows / hides the controls; a double tap opens it to look closely (double tap zooms); closing returns to the page as it was");
+    assert.equal(await page.locator(".reader.chrome-off").count(), chromeBefore, "the controls are as they were");
+    passed.push("on a photo: one tap opens it full screen (double tap zooms there); the controls are untouched; closing returns to the same page");
 
     // 5. Pinch the page to read small words; while zoomed a drag moves it instead of turning.
     await page.evaluate(() => {

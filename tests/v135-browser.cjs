@@ -46,7 +46,10 @@ const photo = (n) => ({ name: `LD-photo-${n}.jpg`, mimeType: "image/jpeg", buffe
       };
       const open = async () => {
         await page.locator('.keeper-home [data-action="keeper-tap"]').tap();
-        await page.waitForSelector("#choose-dialog[open] .kp .cp-card");
+        // V10.99: a tap opens Captain's small panel; the card and the chat are in 和 Captain 聊两句.
+        await page.waitForSelector("#choose-dialog[open] .kp.kp-small");
+        await page.locator('.kp [data-action="keeper-view"][data-view="chat"]').tap();
+        await page.waitForSelector('#choose-dialog[open] .kp[data-view="chat"] .cp-card');
         return page.evaluate(() => {
           const card = document.querySelector(".kp .cp-card");
           const sheet = document.querySelector(".kp").getBoundingClientRect();
@@ -197,7 +200,9 @@ const photo = (n) => ({ name: `LD-photo-${n}.jpg`, mimeType: "image/jpeg", buffe
     await page.locator('.keeper-invite [data-action="keeper-start"]').tap(); // V10.93: one decision
     await page.waitForSelector(".keeper-home");
     await page.locator('.keeper-home [data-action="keeper-tap"]').tap();
-    await page.waitForSelector(".kp .cp-card");
+    await page.waitForSelector(".kp.kp-small");
+    await page.locator('.kp [data-action="keeper-view"][data-view="chat"]').tap(); // V10.99: the chat is one tap further
+    await page.waitForSelector('.kp[data-view="chat"] .cp-card');
     assert.equal(await page.locator(".kp .keeper-local").innerText(), I18N["kp.local"].zh, "with the model on, the footer is the model's note");
     await page.locator(".kp [data-keeper-say]").fill("今天有点累");
     await page.locator('.kp [data-action="keeper-say"]').tap();

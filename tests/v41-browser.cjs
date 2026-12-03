@@ -41,7 +41,7 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
     await page.reload();
     // V10.84: Home keeps one main action; the picture of the day is one of the
     // ways in 更多方式 (the record sheet), not a second link on Home.
-    await page.waitForSelector(".hero .stamp-strip");
+    await page.waitForSelector(".home-review .stamp-strip");
     assert.equal(await page.locator(".today-scene").count(), 0);
     await page.locator('.home-small [data-action="quick-open"]').tap();
     await page.waitForSelector("#choose-dialog[open] .quick-sheet");

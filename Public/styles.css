@@ -27689,7 +27689,7 @@ html.kb-open .choose-sheet.sw {
   padding: 2px 6px;
   border-radius: 6px;
   background: rgba(47, 42, 38, 0.82);
-  color: #fffdf8;
+  color: var(--t-fffdf8, #fffdf8);
   font: 11px/1.4 ui-monospace, Menlo, monospace;
   pointer-events: none;
 }
@@ -27788,7 +27788,7 @@ html.kb-open .choose-sheet.sw {
 }
 .mem-bar .text-button {
   font: 600 15px var(--ui-sans);
-  color: var(--sageDeep, #55684a);
+  color: var(--sageDeep, var(--t-55684a, #55684a));
 }
 .mem-hero,
 .mem-wait {
@@ -27816,7 +27816,7 @@ html.kb-open .choose-sheet.sw {
   margin: 4px 0 6px;
   padding: 12px 16px 12px 34px;
   border-radius: 16px;
-  background: var(--paper, #fffdf8);
+  background: var(--paper, var(--c-fffdf8, #fffdf8));
   box-shadow: inset 0 0 0 1px var(--line);
   text-align: left;
   font-size: 14px;
@@ -27858,7 +27858,7 @@ html.kb-open .choose-sheet.sw {
   align-items: center;
   padding: 12px;
   border-radius: 20px;
-  background: var(--paper, #fffdf8);
+  background: var(--paper, var(--c-fffdf8, #fffdf8));
   box-shadow: 0 0 0 1px rgba(120, 95, 60, 0.06), 0 16px 30px -24px rgba(70, 50, 30, 0.55);
 }
 .mem-cover-art .book-cover {
@@ -27894,7 +27894,7 @@ html.kb-open .choose-sheet.sw {
   color: var(--t-6f675d, #6f675d);
 }
 .mem-range {
-  color: var(--cinnabarInk, #a9483a);
+  color: var(--muted);
 }
 .mem-notes {
   margin: 0;
@@ -27924,7 +27924,7 @@ html.kb-open .choose-sheet.sw {
   color: var(--ink);
 }
 .mem-styles button[aria-pressed="true"] {
-  border-color: var(--sageDeep, #55684a);
+  border-color: var(--sageDeep, var(--c-55684a, #55684a));
   background: var(--c-e8eee3, #e8eee3);
 }
 .mem-ask {
@@ -27973,7 +27973,7 @@ html.kb-open .choose-sheet.sw {
   overflow: hidden;
   border: 0;
   border-radius: 10px;
-  background: var(--paper, #fffdf8);
+  background: var(--paper, var(--c-fffdf8, #fffdf8));
   box-shadow: 0 0 0 1px var(--line), 0 8px 16px -14px rgba(47, 42, 38, 0.5);
 }
 .mem-page img {
@@ -27997,7 +27997,7 @@ html.kb-open .choose-sheet.sw {
   padding: 0 6px;
   border-radius: 999px;
   background: rgba(47, 42, 38, 0.66);
-  color: #fffdf8;
+  color: var(--t-fffdf8, #fffdf8);
   font: 600 11px/22px var(--ui-sans);
   font-style: normal;
 }
@@ -28008,7 +28008,7 @@ html.kb-open .choose-sheet.sw {
   bottom: 0;
   padding: 14px 6px 6px;
   background: linear-gradient(transparent, rgba(47, 42, 38, 0.7));
-  color: #fffdf8;
+  color: var(--t-fffdf8, #fffdf8);
   font-size: 11px;
   line-height: 1.3;
   text-align: left;
@@ -28026,7 +28026,7 @@ html.kb-open .choose-sheet.sw {
   gap: 10px;
   padding: 10px 12px;
   border-radius: 18px;
-  background: color-mix(in srgb, var(--paper, #fffdf8) 92%, transparent);
+  background: color-mix(in srgb, var(--paper, var(--c-fffdf8, #fffdf8)) 92%, transparent);
   box-shadow: 0 0 0 1px var(--line), 0 12px 26px -18px rgba(47, 42, 38, 0.55);
   backdrop-filter: blur(10px);
 }
@@ -28079,7 +28079,7 @@ html.kb-open .choose-sheet.sw {
   border: 0;
   background: none;
   font: 500 14px var(--ui-sans);
-  color: var(--sageDeep, #55684a);
+  color: var(--sageDeep, var(--t-55684a, #55684a));
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -28093,4 +28093,1496 @@ html.kb-open .choose-sheet.sw {
 .memory-pill {
   font-size: 13px;
   padding: 0 12px;
+}
+
+/* =====================================================================
+   V10.98 · Home: the Memory Book on the first screen
+   A drawn book (a closed cover and an open spread of pictures, no personal
+   photos) in the brand's cream and sage, the promise in two lines and one
+   button into Memory Studio.
+   ===================================================================== */
+.home-mag .memory-hero {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 14px 18px 18px;
+  border-radius: 22px;
+  background: linear-gradient(165deg, var(--paper) 0%, var(--cream) 52%, var(--bambooWash) 100%);
+  box-shadow: 0 0 0 1px rgba(85, 104, 74, 0.1), 0 18px 34px -28px rgba(70, 50, 30, 0.55);
+  overflow: hidden;
+}
+.mh-art {
+  position: relative;
+  display: block;
+  height: 132px;
+}
+.mh-spread {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 216px;
+  height: 116px;
+  margin-left: -78px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  filter: drop-shadow(0 12px 12px rgba(70, 50, 30, 0.16));
+}
+.mh-leaf {
+  position: relative;
+  display: block;
+  background: var(--paper);
+}
+.mh-leaf.l {
+  border-radius: 7px 2px 2px 7px;
+  background: linear-gradient(90deg, var(--paper) 78%, var(--kraft));
+  transform: perspective(420px) rotateY(9deg);
+  transform-origin: right center;
+}
+.mh-leaf.r {
+  border-radius: 2px 7px 7px 2px;
+  background: linear-gradient(270deg, var(--paper) 78%, var(--kraft));
+  transform: perspective(420px) rotateY(-9deg);
+  transform-origin: left center;
+}
+.mh-ph {
+  position: absolute;
+  display: block;
+  border: 3px solid var(--paper);
+  border-radius: 2px;
+  box-shadow: 0 1px 3px rgba(70, 50, 30, 0.2);
+}
+.mh-ph.a {
+  left: 10px;
+  top: 11px;
+  width: 54px;
+  height: 42px;
+  background: linear-gradient(160deg, var(--butter), var(--bot-fruit));
+  transform: rotate(-4deg);
+}
+.mh-ph.b {
+  left: 46px;
+  top: 50px;
+  width: 44px;
+  height: 46px;
+  background: linear-gradient(180deg, var(--blue), var(--sage));
+  transform: rotate(5deg);
+}
+.mh-ph.c {
+  left: 12px;
+  right: 12px;
+  top: 13px;
+  height: 60px;
+  background: linear-gradient(172deg, var(--moon) 0%, var(--sage) 58%, var(--bot-sage) 100%);
+  transform: rotate(-1.5deg);
+}
+.mh-tape {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 30px;
+  height: 10px;
+  margin-left: -15px;
+  background: var(--butter);
+  opacity: 0.85;
+  transform: rotate(-6deg);
+}
+.mh-line {
+  position: absolute;
+  left: 10px;
+  bottom: 13px;
+  width: 30px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  box-shadow: 0 6px 0 var(--line);
+}
+.mh-line.s {
+  left: 14px;
+  width: 56px;
+  box-shadow: none;
+}
+.mh-cover {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 90px;
+  height: 122px;
+  margin-left: -148px;
+  border-radius: 3px 9px 9px 3px;
+  background: var(--sageDeep);
+  box-shadow: inset 7px 0 0 rgba(0, 0, 0, 0.12), 8px 10px 16px -8px rgba(46, 40, 30, 0.5);
+  transform: rotate(-5deg);
+  overflow: hidden;
+}
+.mh-sun {
+  position: absolute;
+  top: 16px;
+  right: 15px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--butter);
+}
+.mh-hill {
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  bottom: -26px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--sage);
+}
+.mh-cover b {
+  position: absolute;
+  top: 46px;
+  left: 16px;
+  font: 600 13px/1.2 var(--ui-sans);
+  letter-spacing: 0;
+  color: var(--paper);
+}
+.mh-copy {
+  display: grid;
+  gap: 6px;
+}
+.home-mag .memory-hero h2 {
+  margin: 0;
+  font: 600 22px/1.3 var(--ui-sans);
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+html:lang(zh) .home-mag .memory-hero h2 {
+  font-size: 21px;
+  line-height: 1.38;
+  letter-spacing: 0;
+}
+.home-mag .memory-hero p {
+  margin: 0;
+  font: 400 14px/1.55 var(--ui-sans);
+  color: var(--muted);
+}
+.mh-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 6px;
+}
+.home-mag .memory-hero .mh-go {
+  width: auto;
+  min-height: 46px;
+  margin: 0;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sageDeep);
+  color: var(--paper);
+  font: 600 15px var(--ui-sans);
+  letter-spacing: 0;
+}
+.home-mag .memory-hero .mh-shelf {
+  min-height: 44px;
+  padding: 0 2px;
+  font: 500 14px var(--ui-sans);
+  color: var(--sageDeep);
+}
+
+/* Home order (V10.98): greeting → Memory Book → photo journal and quick
+   ways → my journals → today's question → stamps and the week → Captain.
+   Shorter cards and less space between them; no red for days not kept. */
+.home-mag .home-prompt,
+.home-mag .home-review {
+  margin-top: 18px;
+}
+.home-mag .home-prompt .daily-prompt {
+  margin: 0;
+}
+.home-mag .home-review .stamp-strip {
+  margin-top: 0;
+}
+.home-mag .home-books {
+  margin-top: 22px;
+}
+.home-mag .stamp-strip .ss-count,
+.stamp-strip .ss-count {
+  color: var(--muted);
+}
+.home-mag .stamp-strip:has(.stamp.photo, .stamp.mark, .stamp.word, .stamp.empty) .ss-count {
+  color: var(--sageDeep);
+}
+
+/* =====================================================================
+   V10.98 · Typography v3 — the interface speaks in the system faces
+   (PingFang SC for Chinese, SF Pro for English): titles Semibold,
+   secondary titles Medium, body Regular, small text Regular and lighter.
+   No decorative serif / calligraphy in the interface; natural Chinese
+   letter-spacing. Untouched: what people write and the fonts they chose
+   (pages, Journal Studio fonts, covers and their chosen font, stamps'
+   seal faces, personal marks) and the Capiday wordmark.
+   ===================================================================== */
+.desktop-note h1,
+.studio-banner h3,
+.page-title,
+.month-controls h2,
+.cal-card .month-controls .month-title h2,
+dialog h2,
+.media-card-title > span,
+.section-caption,
+.home-quote,
+.home-mag .home-quote.hs-colophon,
+.chapter-strip h2,
+.chapter-index,
+.chapter-no,
+.day-masthead h1,
+.day-masthead h1.day-title,
+#app .day-masthead h1,
+#app .chapter-strip h2,
+.day-detail .day-masthead h1,
+.day-detail .chapter-strip h2,
+.day-contents span,
+.reflection-note b,
+.chapter-chip b span:first-child,
+.journey-cover h2,
+.journey-stat b,
+.journey-date b,
+.journey-page-no,
+.write-head b,
+.work-rank,
+.p-who h2,
+.p-stat b,
+.today-prompt,
+.home-mag .v9-home .today-prompt,
+.studio-bar .date-input,
+.reflection-chip b,
+.collab-page h3,
+.pulled-copy h2,
+.login .login-title,
+.login-tag,
+.tour-card h2,
+.start-ideas button,
+.start-card b,
+.start-continue b,
+.start-sub,
+.today-scene b,
+.start-scene b,
+.cal-wall-head h2,
+.v9-daynum,
+.v9-pol em,
+.home-mag .hs-head h2.hs-title,
+.home-mag .hs-head h2.hs-title.en,
+.home-mag .hs-head h2.hs-title.zh,
+.home-mag .v9-hero-copy h2,
+.ts-meta b,
+.ts-go i,
+.ts-num,
+.lib-count,
+.lib-new,
+.s2-avatar,
+.s2-name,
+.s2 .s2-h h2,
+.s2 .s2-h h2.en,
+.s2-foot,
+.s2-avatars button.letter,
+.pf-card-name,
+.pm-top b,
+.day-story-title,
+.stamp-strip .ss-month,
+.stamps-page .sp-head h1,
+.week-page .sp-head h1,
+.sp-head h1,
+.week-card .wk-line,
+.wp-quote,
+.cal-day .cal-num,
+.reader-name b,
+.reader-title-line,
+.reader-cover h2,
+.mem-bar h1 {
+  font-family: var(--ui-sans) !important;
+  font-style: normal !important;
+}
+/* Titles Semibold, secondary titles Medium — never heavier. */
+.page-title,
+dialog h2,
+.today-prompt,
+.home-mag .v9-home .today-prompt,
+.home-mag .hs-head h2.hs-title,
+.stamp-strip .ss-month,
+.sp-head h1,
+.tour-card h2,
+.login .login-title,
+.s2-name,
+.pf-card-name,
+.day-masthead h1,
+.chapter-strip h2,
+.journey-cover h2,
+.cal-wall-head h2 {
+  font-weight: 600 !important;
+}
+.week-card .wk-line,
+.reader-name b,
+.reader-title-line,
+.start-card b,
+.start-continue b,
+.start-sub,
+.today-scene b,
+.start-scene b,
+.pulled-copy h2,
+.p-who h2,
+.reflection-note b,
+.reflection-chip b,
+.collab-page h3,
+.day-story-title,
+.pm-top b,
+.ts-meta b,
+.lib-count,
+.lib-new {
+  font-weight: 500 !important;
+}
+/* The day number by the greeting: light, not a display serif. */
+.home-mag .v9-daynum {
+  font-weight: 300 !important;
+  letter-spacing: -0.03em;
+}
+/* Small brand line at the end of Home: quiet, not italic. */
+.home-mag .home-quote.hs-colophon {
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+/* Chinese reads best with its natural spacing (no wide tracking). */
+html:lang(zh) .v9-kicker,
+html:lang(zh) .small-label,
+html:lang(zh) .hs-title,
+html:lang(zh) .today-prompt,
+html:lang(zh) .page-title,
+html:lang(zh) .ss-month,
+html:lang(zh) .wk-line,
+html:lang(zh) .reader-name small,
+html:lang(zh) .memory-hero h2,
+html:lang(zh) .mem-bar h1 {
+  letter-spacing: 0 !important;
+}
+/* Captions: Regular, a step lighter than body text. */
+.home-mag .v9-kicker,
+.stamp-strip .ss-note,
+.week-card .wk-meta,
+.reader-name small {
+  font-weight: 500;
+}
+/* The photo journal is the second card now: shorter, one title (the
+   kicker repeated it), no second "paper thickness" sheet under it. */
+.home-mag .v9-home .v9-hero {
+  min-height: 0;
+  padding: 16px 16px 16px 18px;
+  border-radius: 22px;
+  grid-template-columns: minmax(0, 1fr) 100px;
+}
+.home-mag .v9-home .v9-hero::before {
+  content: none;
+}
+.home-mag .v9-hero-copy .v9-kicker {
+  display: none;
+}
+.home-mag .v9-home .v9-hero-copy h2 {
+  font-size: 19px !important;
+  line-height: 1.3;
+}
+.home-mag .v9-home .v9-hero-copy p {
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.home-mag .v9-home .v9-polaroids {
+  width: 100px;
+  height: 122px;
+  margin-top: 0;
+}
+.home-mag .v9-home .v9-pol {
+  border-width: 4px 4px 16px;
+}
+.home-mag .v9-home .v9-pol-back {
+  width: 66px;
+  height: 78px;
+}
+.home-mag .v9-home .v9-pol-front {
+  top: 22px;
+  width: 78px;
+  height: 94px;
+}
+.home-mag .v9-home .v9-pol em {
+  bottom: -15px;
+  font-size: 10px;
+}
+.home-mag .v9-home .v9-tape {
+  left: 16px;
+  top: 16px;
+}
+.home-mag .v9-home .v9-cta {
+  min-height: 44px;
+  margin-top: 10px;
+  font-size: 14px;
+}
+.home-mag .v9-hero-wrap {
+  margin-top: 12px;
+}
+.home-mag .memory-hero .mh-art {
+  height: 124px;
+}
+/* V10.98 · Memory Studio: change the cover to any picture of the book. */
+.mem-cover-art {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.mem-cover-change {
+  min-height: 36px;
+  padding: 0 6px;
+  font: 500 13px var(--ui-sans);
+  color: var(--sageDeep);
+}
+.mem-cover-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 56dvh;
+  overflow-y: auto;
+}
+.mem-cover-pick {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--kraft);
+}
+.mem-cover-pick img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mem-cover-pick[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--sageDeep);
+}
+
+/* =====================================================================
+   V10.98 · Immersive Reader
+   - The page is as large as the screen allows (4:5 kept, never cropped);
+     with the controls hidden it grows to the whole screen.
+   - No date / title line under the page (the page shows its own); only a
+     small sample / draft tag and "read the full text" float on it.
+   - The cover page is the cover, large, with one line under it.
+   - ▶ Auto Play beside the page count; while it plays the controls stay
+     hidden and pages fade from one to the next.
+   ===================================================================== */
+.reader-stage {
+  top: 56px;
+  bottom: 70px;
+  transition: top 220ms ease, bottom 220ms ease;
+}
+.reader.chrome-off .reader-stage {
+  top: 8px;
+  bottom: 12px;
+}
+.reader-page {
+  width: min(calc(100cqw - 16px), calc(100cqh * 0.8));
+}
+.reader-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  z-index: 2;
+  width: auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.reader-caption > * {
+  pointer-events: auto;
+}
+.reader-caption:not(:has(.badge, .draft-tag, .reader-full:not([hidden]))) {
+  display: none;
+}
+.reader-caption .badge,
+.reader-caption .draft-tag {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 252, 246, 0.92);
+  box-shadow: 0 0 0 1px rgba(120, 95, 60, 0.12);
+  font: 500 12px var(--ui-sans);
+}
+.reader-caption .reader-full {
+  min-height: 36px;
+  box-shadow: 0 6px 14px -8px rgba(46, 40, 30, 0.45);
+}
+.reader.chrome-off .reader-caption .reader-full {
+  opacity: 0;
+  pointer-events: none;
+}
+/* The cover page: the cover as big as it fits, one line under it. */
+.reader-cover {
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
+  align-content: stretch;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7% 7% 6%;
+}
+.reader-cover-art {
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  width: 100%;
+}
+.reader-cover .reader-cover-art .book-cover {
+  width: auto;
+  height: min(100cqh, calc(100cqw * 255 / 190));
+  max-width: 100cqw;
+  aspect-ratio: 190 / 255;
+  overflow: hidden;
+}
+.reader-cover p {
+  max-width: 30em;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.reader-cover small {
+  font: 400 13px var(--ui-sans);
+}
+.reader-swipe {
+  margin-top: 0;
+}
+/* Bottom bar: all pages · ‹ n / N › · ▶ · music. */
+.reader-bottom {
+  grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+  gap: 8px;
+}
+.reader-play {
+  color: var(--sageDeep);
+}
+.reader-play svg .fill {
+  fill: currentColor;
+  stroke: none;
+}
+.reader-play.on {
+  border-color: var(--sageDeep);
+  background: var(--sageDeep);
+  color: var(--paper);
+}
+.reader-auto {
+  position: absolute;
+  z-index: 3;
+  right: 14px;
+  bottom: 68px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 252, 246, 0.95);
+  box-shadow: 0 0 0 1px rgba(120, 95, 60, 0.14), 0 10px 20px -14px rgba(46, 40, 30, 0.5);
+  font: 500 12px var(--ui-sans);
+  color: var(--muted);
+  transition: opacity 180ms ease;
+}
+.reader-auto[hidden] {
+  display: none;
+}
+.reader-auto button {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: 500 13px var(--ui-sans);
+  color: var(--ink);
+}
+.reader-auto button[aria-pressed="true"] {
+  background: var(--bambooWash);
+  color: var(--sageDeep);
+  font-weight: 600;
+}
+.reader.chrome-off .reader-auto {
+  opacity: 0;
+  pointer-events: none;
+}
+.reader.chrome-off .reader-progress {
+  opacity: 0.6;
+}
+.reader-page.turn-fade {
+  animation: reader-soft 650ms ease-out;
+}
+@keyframes reader-soft {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-page.turn-fade {
+    animation: reader-fade 300ms ease-out;
+  }
+  .reader-stage {
+    transition: none;
+  }
+}
+@media (max-width: 359px) {
+  .reader-bottom {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .reader-count {
+    min-width: 72px;
+  }
+}
+/* V10.98 · Share sheet: preview, whole book or chosen pages, PDF, the link (not set up yet). */
+.share-sheet {
+  display: grid;
+  gap: 12px;
+}
+.share-preview {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--cream);
+}
+.share-cover .book-cover {
+  width: 64px;
+  height: auto;
+  aspect-ratio: 190 / 255;
+  font-size: 6px;
+}
+.share-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.share-copy b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 600 16px var(--ui-sans);
+}
+.share-copy small {
+  font: 400 12px/1.45 var(--ui-sans);
+  color: var(--muted);
+}
+.share-scope {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--bambooWash);
+}
+.share-scope button {
+  min-height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: 500 14px var(--ui-sans);
+  color: var(--ink);
+}
+.share-scope button[aria-pressed="true"] {
+  background: var(--paper);
+  font-weight: 600;
+  color: var(--sageDeep);
+  box-shadow: 0 1px 3px rgba(46, 40, 30, 0.12);
+}
+.share-pick {
+  min-height: min(260px, 42dvh);
+  max-height: 42dvh;
+  overflow-y: auto;
+  padding: 3px;
+}
+.share-thumb {
+  position: relative;
+}
+.share-thumb .share-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 252, 246, 0.9);
+  box-shadow: 0 0 0 1.5px var(--line);
+  font: 700 13px var(--ui-sans);
+  font-style: normal;
+  color: transparent;
+}
+.share-thumb[aria-pressed="true"] .share-check {
+  background: var(--sageDeep);
+  box-shadow: none;
+  color: var(--paper);
+}
+.share-thumb[aria-pressed="false"] .reader-thumb-paper {
+  opacity: 0.55;
+}
+.share-note {
+  margin: -4px 0 0;
+  font: 400 12px/1.5 var(--ui-sans);
+  color: var(--muted);
+}
+.share-link-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.share-link-card b {
+  font: 600 15px var(--ui-sans);
+}
+.share-link-card small {
+  font: 400 13px/1.5 var(--ui-sans);
+  color: var(--muted);
+}
+.share-link-card .secondary[disabled] {
+  min-height: 42px;
+  margin: 4px 0 0;
+  opacity: 0.55;
+}
+.share-link-card .share-link-why {
+  font-size: 12px;
+}
+.share-manage {
+  justify-self: center;
+  min-height: 40px;
+}
+/* V10.98b · The drawn book shows sample pictures from the app's library. */
+.mh-ph {
+  background-size: cover;
+  background-position: center;
+}
+.mh-cover-ph {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 10px;
+  height: 58px;
+  border: 2px solid var(--paper);
+  border-radius: 2px;
+  background: var(--sage) center / cover no-repeat;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
+}
+.mh-cover b {
+  top: auto;
+  bottom: 26px;
+  left: 14px;
+}
+.mh-cover small {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  font: 500 9px/1 var(--ui-sans);
+  letter-spacing: 0.08em;
+  color: rgba(255, 253, 250, 0.75);
+}
+/* Web link on a phone (incl. inside the Claude app, whose top bar sets a
+   tall safe area): the preview's status row grows with the safe area, has
+   its own background, and the page starts under it — no overlap. */
+@media (max-width: 520px) {
+  html:not([data-shell="ios"]) .phone-status {
+    height: calc(25px + max(10px, env(safe-area-inset-top)));
+    background: var(--cream);
+    position: relative;
+    z-index: 5;
+  }
+  html:not([data-shell="ios"]) .app-scroll {
+    height: calc(100% - 96px - max(10px, env(safe-area-inset-top)) - env(safe-area-inset-bottom));
+  }
+}
+.home-mag .memory-hero .mh-art {
+  height: 146px;
+}
+.mh-spread {
+  width: 236px;
+  height: 130px;
+  margin-left: -70px;
+}
+.mh-ph.a {
+  left: 20px;
+  top: 10px;
+  width: 64px;
+  height: 52px;
+}
+.mh-ph.b {
+  left: 50px;
+  top: 58px;
+  width: 52px;
+  height: 52px;
+}
+.mh-ph.c {
+  height: 74px;
+}
+.mh-cover {
+  width: 96px;
+  height: 132px;
+  margin-left: -150px;
+}
+.mh-cover-ph {
+  height: 64px;
+}
+.mh-ph.c {
+  background-position: center 70%;
+}
+.memory-hero .mh-ph,
+.memory-hero .mh-cover-ph {
+  background-size: cover !important;
+  background-repeat: no-repeat !important;
+  background-position: center !important;
+}
+.memory-hero .mh-ph.c {
+  background-position: center 65% !important;
+}
+.mh-spread {
+  margin-left: -80px;
+}
+.mh-cover {
+  margin-left: -156px;
+}
+
+/* =====================================================================
+   V10.99 · Reader: full screen, immersive by default
+   - One reading canvas for the cover and the pages, as large as the
+     screen allows (≈98% of the width when the shape allows; 4:5 pages and
+     the cover's own shape kept, never cropped or stretched).
+   - The controls float over the page: showing them never makes the page
+     smaller. Opened books start with them hidden; a tap shows them.
+   - The cover is the canvas itself (no paper card around it); its spine,
+     paper and soft shadow stay.
+   ===================================================================== */
+.reader-stage,
+.reader.chrome-off .reader-stage {
+  top: 6px;
+  bottom: 8px;
+  left: 0;
+  right: 0;
+  gap: 0;
+  transition: none;
+}
+.reader-page {
+  width: min(calc(100cqw - 8px), calc(100cqh * 0.8));
+}
+/* The cover: the page takes the cover's own shape and fills the screen. */
+.reader .flip-page.reader-page.is-cover {
+  width: min(calc(100cqw - 16px), calc(100cqh * 190 / 255));
+  aspect-ratio: 190 / 255;
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.reader-page.is-cover .reader-cover-art {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.reader-page.is-cover .reader-cover-art .book-cover {
+  width: 100cqw;
+  height: 100cqh;
+  max-width: none;
+  aspect-ratio: auto;
+  border-radius: 4px 12px 12px 4px;
+  box-shadow:
+    4px 6px 0 var(--c-dcd6cb, #dcd6cb),
+    10px 18px 30px -12px var(--c-46321e59, #46321e59);
+}
+/* A book with no pages yet: its cover, and one way to begin. */
+.reader-first {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: max(28px, 6%);
+  transform: translateX(-50%);
+  margin: 0;
+}
+.reader-first .primary {
+  min-height: 48px;
+  padding: 0 24px;
+  white-space: nowrap;
+  box-shadow: 0 12px 26px -14px rgba(46, 40, 30, 0.6);
+}
+.reader-first.quiet {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 252, 246, 0.94);
+  font: 500 13px var(--ui-sans);
+  color: var(--muted);
+}
+.reader-bottom.empty {
+  grid-template-columns: 1fr 44px;
+}
+.reader-bottom.empty .reader-music-gap {
+  display: none;
+}
+/* The floating bars: a soft veil behind them so they read over any page. */
+.reader-top,
+.reader-bottom {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.reader-top {
+  top: 0;
+  grid-template-columns: 44px minmax(0, 1fr) auto auto 44px;
+  gap: 8px;
+  background: linear-gradient(to bottom, rgba(243, 237, 227, 0.92), rgba(243, 237, 227, 0.55) 70%, rgba(243, 237, 227, 0));
+}
+.reader-bottom {
+  bottom: 0;
+  padding-bottom: 14px;
+  background: linear-gradient(to top, rgba(236, 228, 216, 0.94), rgba(236, 228, 216, 0.6) 70%, rgba(236, 228, 216, 0));
+}
+.reader-share {
+  color: var(--ink);
+}
+.reader-progress {
+  bottom: 3px;
+  transition: opacity 180ms ease;
+}
+.reader.chrome-off .reader-progress {
+  opacity: 0;
+}
+.reader-auto {
+  bottom: 74px;
+}
+.reader-unzoom {
+  top: 64px;
+}
+.reader.chrome-off .reader-unzoom {
+  top: 12px;
+}
+/* The first few times: how to get the controls, and how to leave. */
+.reader-hint {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 18px;
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(46, 40, 30, 0.72);
+  color: var(--t-fffcf6, #fffcf6);
+  font: 500 13px var(--ui-sans);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: reader-hint 3.4s ease forwards;
+}
+@keyframes reader-hint {
+  0%,
+  8% {
+    opacity: 0;
+  }
+  14%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-hint {
+    animation-duration: 4s;
+  }
+}
+.reader-controls-row small {
+  display: block;
+}
+
+/* =====================================================================
+   V10.99 · Captain, the Memory Keeper: a small panel (Captain, one real
+   memory it found, two quiet links) and the off / quiet / light choice.
+   ===================================================================== */
+.kp.kp-small {
+  display: grid;
+  gap: 12px;
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}
+.kp-keeper {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 10px;
+}
+.kp-keeper .keeper {
+  width: 56px;
+  height: 56px;
+}
+.kp-keeper .keeper svg,
+.kp-keeper .keeper img {
+  width: 100%;
+  height: 100%;
+}
+.kp-keeper-name b {
+  display: block;
+  font: 600 17px var(--ui-sans);
+  color: var(--ink);
+}
+.kp-keeper-name small {
+  font: 400 13px var(--ui-sans);
+  color: var(--muted);
+}
+.kp-find {
+  display: grid;
+  gap: 10px;
+}
+.kp-find-line {
+  margin: 0;
+  font: 500 15px/1.55 var(--ui-sans);
+  color: var(--ink);
+}
+.kp-find-line.quiet {
+  padding: 6px 0 4px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.kp-find-card {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 0;
+  padding: 8px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px rgba(120, 95, 60, 0.12);
+  text-align: left;
+  color: inherit;
+}
+.kp-find-photo,
+.kp-find-cover {
+  width: 76px;
+  height: 95px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bambooWash);
+}
+.kp-find-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.kp-find-photo.words {
+  display: grid;
+  align-content: center;
+  gap: 7px;
+  padding: 0 14px;
+}
+.kp-find-photo.words i {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(120, 95, 60, 0.22);
+}
+.kp-find-photo.words i:last-child {
+  width: 60%;
+}
+.kp-find-cover .book-cover {
+  width: 100%;
+  height: 100%;
+  font-size: 7px;
+}
+.kp-find-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.kp-find-copy small {
+  font: 400 12px var(--ui-sans);
+  color: var(--muted);
+}
+.kp-find-copy b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 600 16px var(--ui-sans);
+}
+.kp-find-copy em {
+  font: 500 13px var(--ui-sans);
+  font-style: normal;
+  color: var(--sageDeep);
+}
+.kp-find-acts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.kp-find-acts .primary {
+  min-height: 46px;
+  padding: 0 22px;
+}
+.kp-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(120, 95, 60, 0.1);
+}
+.kp-foot .text-button {
+  min-height: 40px;
+  font: 500 14px var(--ui-sans);
+  color: var(--muted);
+}
+.kp.kp-small .cp-card {
+  margin: 0;
+}
+/* Off / quiet / light. */
+.s2-companion {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+.s2-comp-opt {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-height: 64px;
+  padding: 10px 10px;
+  border: 1px solid rgba(120, 95, 60, 0.16);
+  border-radius: 14px;
+  background: var(--paper);
+  text-align: left;
+  color: var(--ink);
+}
+.s2-comp-opt b {
+  font: 600 14px var(--ui-sans);
+}
+.s2-comp-opt small {
+  font: 400 12px/1.35 var(--ui-sans);
+  color: var(--muted);
+}
+.s2-comp-opt[aria-checked="true"] {
+  border-color: var(--sageDeep);
+  background: var(--bambooWash);
+  box-shadow: inset 0 0 0 1px var(--sageDeep);
+}
+.s2-comp-opt[aria-checked="true"] b {
+  color: var(--sageDeep);
+}
+.s2-sub {
+  margin: 16px 0 4px;
+  font: 600 14px var(--ui-sans);
+  color: var(--ink);
+}
+.mem-cap-line {
+  margin: 0;
+  font: 500 14px var(--ui-sans);
+  color: var(--sageDeep);
+}
+
+/* ---------- V10.99 · Phone pages (9:16) for new memory books ----------
+   The page is as tall as a phone screen; the photos and videos are the page.
+   Older pages keep 4:5. Every place that shows a whole page takes the page's
+   own shape (the thumbnails that are photos stay as they were). */
+.journal-canvas.ratio-916 {
+  aspect-ratio: 9 / 16;
+}
+.journal-canvas.ratio-916 .video-layer.shape-portrait,
+.journal-canvas.ratio-916 .video-layer.shape-square,
+.journal-canvas.ratio-916 .video-layer.shape-landscape {
+  padding: 0;
+}
+.reader .flip-page.reader-page:has(> .ratio-916),
+.reader .flip-page.reader-page:has(.journal-canvas.ratio-916) {
+  width: min(calc(100cqw - 8px), calc(100cqh * 0.5625));
+  aspect-ratio: 9 / 16;
+}
+.reader-thumb-paper:has(.ratio-916) {
+  aspect-ratio: 9 / 16;
+}
+.pw-tile.pw-page:has(.ratio-916) {
+  aspect-ratio: 9 / 16 !important;
+}
+/* The Journal Studio: the paper fits the space by its height (× 9/16). */
+.phone.sv .studio-stage.large .canvas-wrap:has(.ratio-916) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 204px) * 0.5625));
+}
+.phone.sv .studio-stage:not(.large) .canvas-wrap:has(.ratio-916) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 204px - var(--sheet-max)) * 0.5625));
+}
+.phone.sv #app:has(.tool-sheet[data-tool-row="details"]) .studio-stage .canvas-wrap:has(.ratio-916) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 204px - var(--sheet-max-more)) * 0.5625));
+}
+.phone.sv #app:has(.tool-sheet[data-tool-row="textstyle"]) .studio-stage .canvas-wrap:has(.ratio-916) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 204px - 190px) * 0.5625));
+}
+.phone.sv #app:has(.layout-hint) .studio-stage.large .canvas-wrap:has(.ratio-916) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 260px) * 0.5625));
+}
+.phone.sv .studio-stage.large.strip-open .canvas-wrap:has(.ratio-916) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 204px - var(--strip-h, min(210px, 32dvh))) * 0.5625));
+}
+.phone.sv:has(.sv-where) .studio-stage.large .canvas-wrap:has(.ratio-916) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 238px) * 0.5625));
+}
+.mem-ratios {
+  margin-bottom: 4px;
+}
+/* V10.99: the CAPIDAY footer on pages is optional (阅读 ⋯ → 页脚水印). */
+html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
+.journal-canvas.folio-hide .folio-layer {
+  display: none;
+}
+/* V10.99: a video's own full-screen button (when reading). */
+.layer-full {
+  position: absolute;
+  right: 2.4cqw;
+  bottom: 2.4cqw;
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(30, 27, 24, 0.55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: #fff;
+}
+.layer-full span {
+  width: 13px;
+  height: 13px;
+  background:
+    linear-gradient(currentColor, currentColor) 0 0 / 5px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 0 / 2px 5px no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 0 / 5px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 0 / 2px 5px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 100% / 5px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 100% / 2px 5px no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 100% / 5px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 100% / 2px 5px no-repeat;
+}
+/* V10.99: a photo opened from the Reader: edge to edge on black (pinch, double
+   tap to look closer; × or a tap beside it comes back to the page). */
+#lightbox.media-full {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  inset: 0;
+  background: #000;
+}
+#lightbox.media-full[open] {
+  display: grid;
+  place-items: center;
+}
+#lightbox.media-full::backdrop {
+  background: #000;
+}
+#lightbox.media-full img {
+  max-width: 100vw;
+  max-height: 100dvh;
+  border: 0;
+  box-shadow: none;
+}
+#lightbox.media-full .lightbox-close {
+  position: fixed;
+  right: 14px;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  z-index: 2;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+/* V10.100 fix: with the bars showing, 阅读全文 (and the page's badges) sit
+   just above the bottom bar instead of under it, where it could not be tapped. */
+.reader:not(.chrome-off) .reader-caption {
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+}
+/* ---------- V10.101 · Date Tag sheet ---------- */
+.dt-sheet {
+  display: grid;
+  grid-auto-rows: max-content; /* rows never squeezed by the sheet's height */
+  gap: 8px;
+  max-height: 86dvh;
+  overflow-y: auto;
+}
+.dt-sheet .bg-head {
+  display: grid;
+  grid-template-columns: minmax(64px, auto) minmax(0, 1fr) minmax(64px, auto);
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px 4px;
+}
+.dt-sheet .bg-head b {
+  text-align: center;
+  font-size: 17px;
+}
+.dt-sheet .bg-cancel {
+  justify-self: start;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  color: var(--t-6f675d, #6F675D);
+}
+.dt-sheet .bg-head .primary {
+  justify-self: end;
+  min-height: 38px;
+  padding: 0 18px;
+  border-radius: 999px;
+}
+.dt-sheet .small-label {
+  margin-top: 6px;
+}
+.bs-date {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+.dt-preview {
+  margin: 2px 0 4px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--paper, #fffdf8);
+  box-shadow: 0 0 0 1px var(--line);
+  font: 600 17px "PingFang SC", -apple-system, system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+.dt-preview.off {
+  color: var(--muted, #8a8178);
+  font-weight: 500;
+}
+.dt-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dt-seg button {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper, #fffdf8);
+  font: 500 14px var(--ui-sans, system-ui);
+  color: var(--ink);
+}
+.dt-seg button[aria-pressed="true"] {
+  border-color: var(--sageDeep, #5f6f52);
+  background: color-mix(in srgb, var(--sageDeep, #5f6f52) 12%, var(--paper, #fffdf8));
+  font-weight: 600;
+}
+.dt-seg button:disabled {
+  opacity: 0.45;
+}
+.dt-custom input {
+  min-height: 40px;
+}
+/* V10.101 · phone page arrangements (Studio → 排版) */
+.pv-icon {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  width: 22px;
+  height: 38px;
+  padding: 2px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px currentColor;
+}
+.pv-icon i {
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.55;
+}
+.pv-0 { grid-template: 3fr 2fr / 1fr 1fr; }
+.pv-0 i:first-child { grid-column: 1 / -1; }
+.pv-1 { grid-template-rows: repeat(3, 1fr); }
+.pv-2 { grid-template: 1fr 1fr / 1fr 1fr; }
+.pv-2 i:last-child { grid-column: 1 / -1; }
+.pv-3 { grid-template: 3fr 1fr / 1fr 1fr; }
+.pv-3 i:first-child { grid-column: 1 / -1; }
+/* V10.101 · page manager: copy / move to a day / by time taken / new page */
+.pm-foot {
+  flex-wrap: wrap;
+}
+/* The order bar has its own row; 新页面 / 选择 sit under it. */
+.pm-sub {
+  flex-wrap: wrap;
+}
+.pm-sub .pm-order {
+  flex: 1 1 100%;
+}
+.pm-sub .pm-order button {
+  flex: 1 1 auto;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.pm-sub .pm-add {
+  margin-left: auto;
+}
+.pm-redate {
+  display: grid;
+  gap: 8px;
+  margin: 0 12px 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--paper, #fffdf8);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.pm-redate-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.pm-add {
+  white-space: nowrap;
+}
+.book-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0 4px;
+}
+.book-tools button {
+  flex: 1 1 140px;
+}
+
+/* ---------- V10.101 · Book Style sheet ---------- */
+.bs-preview {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.bs-preview .reader-thumb-paper {
+  width: min(46%, 180px);
+}
+.bs-preview small,
+.bs-summary {
+  color: var(--muted, #8a8178);
+  font: 400 13px var(--ui-sans, system-ui);
+  text-align: center;
+}
+.bs-date small {
+  color: var(--ink);
 }

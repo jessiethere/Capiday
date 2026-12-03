@@ -68,7 +68,7 @@ async function home(page) {
   if (await page.locator("#phone.in-reader").count()) await SS.leaveReader(page);
   if (await page.locator("#choose-dialog[open]").count()) await page.evaluate(() => document.querySelector("#choose-dialog").close());
   await page.locator('#navigation [data-page="home"]').click();
-  await page.waitForSelector(".hero .stamp-strip");
+  await page.waitForSelector(".home-review .stamp-strip");
 }
 async function jot(page, text) {
   await page.locator('.home-small [data-action="today-write"]').tap();
@@ -132,7 +132,7 @@ const contrastOf = (page, sel) =>
       const logged = await page.evaluate(() => ({ log: JSON.parse(localStorage.getItem("little-days.captain-stamps") || "{}"), inJournal: (localStorage.getItem("little-days.v1") || "").includes("captain") && /"captain-stamps"|captainStamps/.test(localStorage.getItem("little-days.v1") || "") }));
       check("K 只在本机记 Captain 来过的日期（不写进手帐、不进备份）", Object.keys(logged.log).sort().join() === "2026-11-02,2026-11-04,2026-11-18" && !logged.inJournal, JSON.stringify(logged));
       await page.reload();
-      await page.waitForSelector(".hero .stamp-strip");
+      await page.waitForSelector(".home-review .stamp-strip");
       await page.waitForTimeout(800);
       check("K 重启 / 重新渲染：不再出现", (await moments(page)).length === 0);
       check("I/J/K · 没有页面错误或系统弹窗", errors.length === 0, errors.join(" | "));
@@ -157,7 +157,7 @@ const contrastOf = (page, sel) =>
         localStorage.setItem("little-days.v1", JSON.stringify(s));
       });
       await page.reload();
-      await page.waitForSelector(".hero .stamp-strip");
+      await page.waitForSelector(".home-review .stamp-strip");
       await page.waitForTimeout(2600);
       check("A 中文首页：集章卡 / 十一月 / 已集 3 枚", (await page.locator(".stamp-strip .v9-kicker").textContent()) === "集章卡" && (await page.locator(".ss-month").textContent()) === "十一月" && (await page.locator(".ss-count").textContent()) === "已集 3 枚");
       // V10.93: with 允许 Captain 主动打招呼 on, Captain greets on Home (a line or the quiet tag).
@@ -184,17 +184,21 @@ const contrastOf = (page, sel) =>
       // V10.94: 看整月 opens the Calendar; the month title takes the stamp card's serif.
       await page.waitForSelector(".cal-card .calendar-grid");
       const calHead = await page.evaluate(() => { const h = document.querySelector(".cal-card .month-title h2"); return { text: h.textContent, font: getComputedStyle(h).fontFamily, kept: document.querySelector(".cal-kept").textContent, color: getComputedStyle(document.querySelector(".cal-kept")).color }; });
-      check("D 看整月 → 日历：衬线月份「2026年11月」+ 朱砂小字「这个月留下了 3 天」", calHead.text === "2026年11月" && !/PingFang|-apple-system|system-ui/.test(calHead.font.split(",")[0]) && calHead.kept === "这个月留下了 3 天" && calHead.color === "rgb(169, 72, 58)", JSON.stringify(calHead));
+      // V10.98 (typography v3): no serif in UI chrome — the month title is the system sans.
+      check("D 看整月 → 日历：月份「2026年11月」（系统无衬线，V10.98）+ 朱砂小字「这个月留下了 3 天」", calHead.text === "2026年11月" && /PingFang|-apple-system|system-ui/.test(calHead.font.split(",")[0]) && calHead.kept === "这个月留下了 3 天" && calHead.color === "rgb(169, 72, 58)", JSON.stringify(calHead));
       // H · Captain's panel: today first, chat below.
       await home(page);
       await page.locator(".keeper-home .keeper-tap").tap();
-      await page.waitForSelector("#choose-dialog[open] .kp");
+      // V10.99: the panel opens small (no tabs); the old first page (today, look back, chat) is 和 Captain 聊两句.
+      await page.waitForSelector("#choose-dialog[open] .kp.kp-small");
+      await page.locator('.kp [data-action="keeper-view"][data-view="chat"]').tap();
+      await page.waitForSelector('#choose-dialog[open] .kp[data-view="chat"]');
       const panel = await page.evaluate(() => {
         const d = document.querySelector("#choose-dialog .kp");
         const pos = (sel) => { const el = d.querySelector(sel); return el ? el.getBoundingClientRect().top : -1; };
         return { tab: d.querySelector('.kp-tab[aria-selected="true"]')?.textContent, look: pos(".kp-lookback"), card: pos(".cp-acts, .kp-card, .keeper-acts"), say: pos("[data-keeper-say]"), label: d.querySelector(".kp-chat-label")?.textContent || "" };
       });
-      check("H Captain 面板：第一页是「今天」，先提醒和回看，聊天在下面", panel.tab === "今天" && panel.look > 0 && panel.say > panel.look && /说几句/.test(panel.label), JSON.stringify(panel));
+      check("H Captain 聊天：先提醒和回看，聊天在下面（V10.99：没有标签页）", panel.tab === undefined && panel.look > 0 && panel.say > panel.look && /说几句/.test(panel.label), JSON.stringify(panel));
       check("A/D/E/F/G/H · 没有页面错误或系统弹窗", errors.length === 0, errors.join(" | "));
       await context.close();
     }
@@ -207,7 +211,7 @@ const contrastOf = (page, sel) =>
         localStorage.setItem("little-days.v1", JSON.stringify(s));
       });
       await page.reload();
-      await page.waitForSelector(".hero .stamp-strip");
+      await page.waitForSelector(".home-review .stamp-strip");
       check("C English Home: This month / November / 1 day kept", (await page.locator(".stamp-strip .v9-kicker").textContent()) === "This month" && (await page.locator(".ss-month").textContent()) === "November" && (await page.locator(".ss-count").textContent()) === "1 day kept");
       await page.waitForSelector(".keeper-home .keeper-bubble, .keeper-home .keeper-entry");
       const hiEn = (await page.locator(".keeper-home").innerText()).replace(/\s+/g, " ").trim();

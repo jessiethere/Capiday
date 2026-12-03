@@ -76,6 +76,40 @@ public struct JournalBook: Codable, Identifiable, Equatable {
     /// once (optional; every other book has none). It is an ordinary journal —
     /// its pages are the usual pages with this book's id.
     public var memory: MemoryBookInfo?
+    /// V10.101 · Book Style (整本书风格): the look of the whole book; nil = as each page is.
+    public var bookStyle: BookStyle?
+}
+
+/// V10.101 · Date Tag (日期标签) settings, on a book (its default) or a page
+/// (where it differs). Every field optional; nil = the default (shown, the
+/// app's language, short format, weekday on, no year, the capture date).
+public struct DateTagSettings: Codable, Equatable {
+    public var show: Bool?
+    /// "app", "zh" or "en" — independent of the app's language.
+    public var lang: String?
+    /// "short", "long" or "numeric".
+    public var format: String?
+    public var weekday: Bool?
+    public var year: Bool?
+    /// "capture" (the photos' capture day) or "custom".
+    public var source: String?
+    /// "yyyy-MM-dd" when source is "custom" (only what is shown; media metadata is never changed).
+    public var custom: String?
+}
+
+/// V10.101 · Book Style: "" / nil = each page keeps its own.
+public struct BookStyle: Codable, Equatable {
+    public var dateTag: DateTagSettings?
+    /// A paper template id (features.json "templates").
+    public var paper: String?
+    /// "bare", "border" or "polaroid".
+    public var frame: String?
+    /// A font id for the generated words (titles, captions).
+    public var font: String?
+    /// "on" or "off" (automatic stickers).
+    public var deco: String?
+    /// The CAPIDAY footer: "on" or "off"; nil = the reader's setting.
+    public var folio: String?
 }
 
 /// V10.97 · Memory Studio: where a memory book came from.
@@ -87,6 +121,8 @@ public struct MemoryBookInfo: Codable, Equatable {
     public var state: String?
     /// The look its pages were laid out in ("editorial", "cozy", "playful").
     public var style: String?
+    /// V10.99: the shape of its pages, "9:16" (phone, new books) or "4:5"; nil = 4:5.
+    public var ratio: String?
     public var createdAt: String?
     /// Days that had nothing before the book (removed again if it is discarded while a draft).
     public var newDays: [String]?
@@ -385,6 +421,14 @@ public struct JournalMoment: Codable, Identifiable, Equatable {
     public var layoutVariant: Int?
     /// V6.5: layoutTemplate "scrapbook" (Quick Create V2): editorial / cozy / playful.
     public var layoutStyle: String?
+    /// V10.99: "9:16" for a phone page (new memory books); nil = the 4:5 page.
+    public var pageRatio: String?
+    /// V10.101: the day its photos were taken ("yyyy-MM-dd"), for its date tag.
+    public var captureDate: String?
+    /// V10.101: this page's own date tag settings (only where it differs from its book).
+    public var dateTag: DateTagSettings?
+    /// V10.101: the arrangement chosen for a phone page (0 automatic … 3).
+    public var phoneVariant: Int?
     /// V10.19: quick type for this page (magazine view).
     public var typeStyle: PageTypeStyle?
     /// Page background, e.g. "scene:color-peach" (library.json "scenes").
@@ -557,6 +601,9 @@ public struct KeeperProfile: Codable, Equatable {
     public var name: String?
     /// "quiet" | "gentle" | "interactive"
     public var mode: String?
+    /// V10.99: "quiet" (the drawing only) | "light" (finds earlier memories);
+    /// off is `enabled == false`. nil reads as "light".
+    public var companion: String?
     /// May look at earlier pages (on the device), Interactive mode only.
     public var allowMemories: Bool?
     /// May speak first, Interactive mode only.

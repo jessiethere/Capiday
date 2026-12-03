@@ -131,7 +131,7 @@
     }
   ],
   "typography": {
-    "_note": "V10.86 Typography v2: Editorial Serif for storytelling, Functional Sans for interaction. Generated into Public/tokens.css by tools/sync_tokens.py (English values in :root, Chinese overrides under html:lang(zh)). UI only: user-chosen page / cover fonts are never replaced.",
+    "_note": "V10.98 Typography v3: the interface uses the system faces (PingFang SC for Chinese, SF Pro for English) — titles Semibold, secondary titles Medium, body and captions Regular; no decorative serif or calligraphy in the interface, natural Chinese letter-spacing. Generated into Public/tokens.css by tools/sync_tokens.py (English values in :root, Chinese overrides under html:lang(zh)). UI only: user-chosen page / cover fonts are never replaced (bookCoverTitle keeps the editorial face for Capiday's own covers).",
     "families": {
       "numeral": [
         "LD-elegant",
@@ -193,69 +193,66 @@
     },
     "styles": {
       "displayDate": {
-        "family": "numeral",
-        "size": 78,
-        "weight": 400,
-        "lineHeight": 0.78,
+        "family": "sans",
+        "size": 60,
+        "weight": 300,
+        "lineHeight": 0.9,
         "tracking": -0.02
       },
       "heroTitle": {
-        "family": "editorial",
+        "family": "sans",
         "size": {
-          "en": 28,
-          "zh": 24
+          "en": 24,
+          "zh": 22
         },
         "weight": {
-          "en": 500,
-          "zh": 500
+          "en": 600,
+          "zh": 600
         },
         "lineHeight": {
-          "en": 1.12,
-          "zh": 1.32
+          "en": 1.2,
+          "zh": 1.36
         },
         "tracking": {
-          "en": -0.005,
-          "zh": 0.02
+          "en": -0.01,
+          "zh": 0
         }
       },
       "sectionTitle": {
-        "family": "editorial",
+        "family": "sans",
         "size": {
-          "en": 27,
-          "zh": 22
+          "en": 19,
+          "zh": 18
         },
-        "weight": 500,
-        "lineHeight": 1.2,
+        "weight": 600,
+        "lineHeight": 1.3,
         "tracking": {
-          "en": 0,
-          "zh": 0.04
+          "en": -0.005,
+          "zh": 0
         }
       },
       "monthTitle": {
-        "family": "editorial",
+        "family": "sans",
         "size": {
-          "en": 30,
-          "zh": 24
+          "en": 22,
+          "zh": 20
         },
-        "weight": 500,
-        "lineHeight": 1.1,
+        "weight": 600,
+        "lineHeight": 1.2,
         "tracking": {
-          "en": 0,
-          "zh": 0.06
+          "en": -0.005,
+          "zh": 0
         }
       },
       "journalTitle": {
-        "family": "editorial",
+        "family": "sans",
         "size": {
-          "en": 20,
-          "zh": 17
+          "en": 17,
+          "zh": 16
         },
         "weight": 500,
-        "lineHeight": 1.3,
-        "tracking": {
-          "en": 0,
-          "zh": 0.02
-        }
+        "lineHeight": 1.35,
+        "tracking": 0
       },
       "bookCoverTitle": {
         "family": "editorial",
@@ -265,7 +262,7 @@
         "tracking": 0
       },
       "quote": {
-        "family": "editorialText",
+        "family": "sans",
         "size": 16,
         "weight": 400,
         "lineHeight": 1.6,
@@ -304,7 +301,10 @@
         "size": 12,
         "weight": 500,
         "lineHeight": 1.3,
-        "tracking": 0.12
+        "tracking": {
+          "en": 0.08,
+          "zh": 0
+        }
       },
       "navLabel": {
         "family": "sans",

@@ -113,7 +113,8 @@ const pngSize = (buf) => ({ sig: buf.slice(1, 4).toString(), w: buf.readUInt32BE
 
     // Whole book PDF from the same menu.
     await more();
-    [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), page.locator('#choose-dialog [data-action="book-share"][data-book="exp"]').click()]);
+    await page.locator('#choose-dialog [data-action="book-share"][data-book="exp"]').click();
+    [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), page.locator('#choose-dialog [data-action="share-pdf"]').click()]);
     check("整本书 PDF：从阅读器 ··· 也能做", /\.pdf$/.test(dl.suggestedFilename()));
 
     check("导出前后手帐数据完全一样", (await page.evaluate(() => localStorage.getItem("little-days.v1"))) === before);

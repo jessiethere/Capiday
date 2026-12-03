@@ -61,7 +61,7 @@ import * as CaptainAI from "./js/captain-ai.mjs";
 // the module and its pictures stay in the repo until every capability is replaced.
 import { suggestGroups, oneGroup, movePhotoTo, mergeWithPrevious, movePhoto, splitAt, removePhoto, clockLabel, partOfDay, timelineLayers } from "./js/day-story.mjs";
 import { kitList, findKit, kitForBook, kitName, applyKit, firstLook, decorate } from "./js/story-style.mjs";
-import { STYLES, STYLE_LOOK, styleOf, layoutMoment, layoutDay, heroIndex, fitPhoto, applyType, typeScale, TYPE_SCALES, textBlock, pickFont, PAGE_RATIO, PAIR_KINDS, suggestSplit, suggestTextSplit } from "./js/scrapbook-layout.mjs";
+import { STYLES, STYLE_LOOK, styleOf, layoutMoment, layoutDay, heroIndex, fitPhoto, applyType, typeScale, TYPE_SCALES, textBlock, pickFont, PAGE_RATIO, PAIR_KINDS, suggestSplit, suggestTextSplit, setDateLabelResolver } from "./js/scrapbook-layout.mjs";
 import { createMusicPlayer, musicTracks, findTrack, trackName, trackMood, clock, dayMusic, bookMusic, pageMusic, musicChipHTML, loadVolume, saveVolume } from "./js/music.mjs";
 import {
   backdropOf,
@@ -159,6 +159,8 @@ import * as CaptainStamp from "./js/captain-stamp.mjs";
 import * as Bot from "./js/botanicals.mjs";
 import * as Cap from "./js/captain.mjs";
 import * as Mem from "./js/memory-book.mjs";
+import { layoutPhonePage, PHONE_RATIO, PHONE_VARIANTS, DATE_TAG_SPOT } from "./js/phone-layout.mjs";
+import * as DateTag from "./js/date-tag.mjs";
 import { contentDays as stampContentDays } from "./js/recorded-days.mjs";
 
 // The iOS Swift shell opens index.html?shell=ios (and also injects this marker).
@@ -330,6 +332,8 @@ const ctx = () => ({
   mediaReady: () => readyScopes.has(page),
   // V10.80: the small 每日一问 line on a page that answered one.
   promptText: (pageObj) => Prompts.pagePromptText(pageObj, languageCode()),
+  // V10.101: the CAPIDAY footer for this page's book ("on" / "off"; "" = the reader's ⋯ setting).
+  folioOf: (pageObj) => bookOfPage(pageObj)?.bookStyle?.folio || "",
 });
 let store, features, tokens;
 let page = "home",
@@ -1125,15 +1129,25 @@ function bookLastWritten(bookId) {
   }
   return last;
 }
-// V10.97 · One quiet line on Home into Memory Studio (no new section).
-function memoryLinkHTML() {
-  return `<button class="memory-link" data-action="memory-new">${t("ms.homeLink")} ›</button>`;
+// V10.98 · Memory Book on Home's first screen: a drawn book (a cover and an
+// open spread, no personal photos) and one button into Memory Studio.
+// A saved memory book adds one quiet line back to the shelf.
+function memoryHeroHTML() {
+  const saved = memoryBooks().filter((b) => b.memory.state === "saved").length;
+  // Sample pictures from the app's own photo library (never the person's photos).
+  const pic = (id) => {
+    const src = safePhoto(`photo:${id}`);
+    return src ? ` style="background-image:url('${esc(src)}')"` : "";
+  };
+  const art = `<span class="mh-art" aria-hidden="true"><span class="mh-spread"><span class="mh-leaf l"><i class="mh-ph a"${pic("lake-boat")}></i><i class="mh-ph b"${pic("party-cake")}></i><i class="mh-line"></i></span><span class="mh-leaf r"><i class="mh-ph c"${pic("hot-air-balloons")}></i><i class="mh-tape"></i><i class="mh-line s"></i></span></span><span class="mh-cover"><i class="mh-cover-ph"${pic("green-hills")}></i><b>${languageCode() === "en" ? "Memories" : "回忆"}</b><small>2026</small></span></span>`;
+  const shelf = saved ? `<button class="text-button mh-shelf" data-action="nav" data-page="books">${esc(stampCount("mh.saved", saved))} ›</button>` : "";
+  return `<section class="memory-hero" aria-labelledby="mh-title">${art}<div class="mh-copy"><small class="v9-kicker v9-sage">${t("mh.kicker")}</small><h2 id="mh-title">${t("mh.title")}</h2><p>${t("mh.body")}</p><div class="mh-acts"><button class="primary mh-go" data-action="memory-new">${t("mh.go")}</button>${shelf}</div></div></section>`;
 }
 function homeLibraryHTML() {
   const mine = state().books.filter((bk) => !isOurBook(bk));
   const head = (n) => sectionTitleHTML("lib.title", n ? t("lib.sub", { count: n }) : "", `<button class="hs-aside" data-action="nav" data-page="books">${t("lib.all")} ›</button>`);
   if (!mine.length)
-    return `<section class="home-section home-books hs-collect">${head(0)}<div class="lib-empty"><div class="lib-shelf empty" aria-hidden="true"></div><b>${t("lib.emptyTitle")}</b><button class="ts-start home-book-new" data-action="new-book">${t("lib.emptyGo")} →</button></div>${memoryLinkHTML()}</section>`;
+    return `<section class="home-section home-books hs-collect">${head(0)}<div class="lib-empty"><div class="lib-shelf empty" aria-hidden="true"></div><b>${t("lib.emptyTitle")}</b><button class="ts-start home-book-new" data-action="new-book">${t("lib.emptyGo")} →</button></div></section>`;
   const stamped = mine.map((bk, i) => ({ bk, i, last: bookLastWritten(bk.id) }));
   // V10.77 · CAP-021: the shelf's first journal leads, the others follow in
   // the shelf's order (state.books — the order 书架 shows and drag-reorders).
@@ -1150,7 +1164,7 @@ function homeLibraryHTML() {
   // Its cover opens the reader (an empty journal opens its page instead).
   const mini = (bk) => `<button class="lib-mini home-book-cover" data-action="book" data-book="${esc(bk.id)}" aria-label="${esc(bk.title)}"><span class="lib-cover">${coverHTML(bk, ctx())}</span></button>`;
   const more = rest.length > 2 ? `<button class="lib-count" data-action="nav" data-page="books" aria-label="${t("lib.all")}">+${rest.length - 2}</button>` : "";
-  return `<section class="home-section home-books hs-collect">${head(mine.length)}<div class="lib-compact home-book"><button class="lib-c-cover home-book-cover lib-feature" data-action="home-book-read" data-book="${esc(f.id)}" aria-label="${esc(t("lib.read", { name: f.title }))}"><span class="lib-cover">${coverHTML(f, ctx())}</span></button><div class="lib-c-copy lib-now"><small>${t(first.last ? "lib.now" : "lib.start")}</small><b>${esc(f.title)}</b><span>${[daysPagesLabel(countDays, count), updated].filter(Boolean).join(" · ")}</span><button class="lib-write home-book-write" data-action="book-write" data-book="${esc(f.id)}">${t(count ? "lib.write" : "lib.writeFirst")} →</button></div>${small.length || more ? `<div class="lib-c-others lib-others">${small.map((x) => mini(x.bk)).join("")}${more}</div>` : ""}</div>${memoryLinkHTML()}</section>`;
+  return `<section class="home-section home-books hs-collect">${head(mine.length)}<div class="lib-compact home-book"><button class="lib-c-cover home-book-cover lib-feature" data-action="home-book-read" data-book="${esc(f.id)}" aria-label="${esc(t("lib.read", { name: f.title }))}"><span class="lib-cover">${coverHTML(f, ctx())}</span></button><div class="lib-c-copy lib-now"><small>${t(first.last ? "lib.now" : "lib.start")}</small><b>${esc(f.title)}</b><span>${[daysPagesLabel(countDays, count), updated].filter(Boolean).join(" · ")}</span><button class="lib-write home-book-write" data-action="book-write" data-book="${esc(f.id)}">${t(count ? "lib.write" : "lib.writeFirst")} →</button></div>${small.length || more ? `<div class="lib-c-others lib-others">${small.map((x) => mini(x.bk)).join("")}${more}</div>` : ""}</div></section>`;
 }
 
 function home() {
@@ -1166,8 +1180,8 @@ function home() {
   // today is kept (its page first, then 再加一页).
   const done = hasTodayContent();
   return `<div class="home-mag"><header class="home-top"><div class="masthead"><div class="brand-title${languageCode() === "en" ? "" : " brand-zh"}" lang="${languageCode() === "en" ? "en" : "zh-Hans"}">${t("brand.wordmark")}${BRAND_SPROUT}</div></div><span class="home-actions"><button class="icon-button" data-action="open-search" aria-label="${t("search.open")}">${icon("search")}</button>${bell()}<button class="icon-button settings-gear" data-action="nav" data-page="settings" aria-label="${hasUnseen() ? t("news.dotLabel", { version: LATEST }) : t("settings")}">${icon("gear")}${hasUnseen() ? `<i class="news-dot" aria-hidden="true"></i>` : ""}</button></span></header>
- ${backupNudgeHTML()}<section class="hero today-card v9-home"><div class="story-start-card"><div class="v9-masthead">${homeDecorHTML()}<span class="v9-daynum" aria-hidden="true">${now.getDate()}</span><div class="v9-greet"><small class="v9-kicker">${esc(now.toLocaleDateString(locale(), { month: "long" }))} · ${now.getFullYear()}</small>${greetingHTML(weekday, day)}<h1 class="today-prompt">${t(done ? "home.doneTitle" : "story.prompt")}</h1></div></div>${done ? `<div class="v9-hero-wrap v84-done">${keeperPerchHTML()}${todayStoryHTML()}</div><div class="home-done-acts"><button class="primary home-more" data-action="today-photos">＋ ${t("home.addPage")}</button></div>` : `<div class="v9-hero-wrap">${keeperPerchHTML()}<div class="v9-hero"><div class="v9-hero-copy"><small class="v9-kicker v9-sage">Photo Journal</small><h2>${t("tile.photo")}</h2><p>${t("story.promptHint")}</p></div>${heroPolaroidsHTML(now)}<button class="story-photos v9-cta" data-action="today-photos">${t("v9.pickPhotos")}<span aria-hidden="true">→</span></button></div></div>`}${homeSmallActionsHTML(done)}${done ? "" : dailyPromptHTML()}</div>${stampStripHTML()}${weekCardHTML()}${keeperInviteHTML()}</section>${memoryHTML()}
- ${books}<p class="home-quote hs-colophon">Collect moments, grow gently.</p></div>`;
+ ${backupNudgeHTML()}<section class="hero today-card v9-home"><div class="story-start-card"><div class="v9-masthead">${homeDecorHTML()}<span class="v9-daynum" aria-hidden="true">${now.getDate()}</span><div class="v9-greet"><small class="v9-kicker">${esc(now.toLocaleDateString(locale(), { month: "long" }))} · ${now.getFullYear()}</small>${greetingHTML(weekday, day)}<h1 class="today-prompt">${t(done ? "home.doneTitle" : "story.prompt")}</h1></div></div>${memoryHeroHTML()}${done ? `<div class="v9-hero-wrap v84-done">${keeperPerchHTML()}${todayStoryHTML()}</div><div class="home-done-acts"><button class="primary home-more" data-action="today-photos">＋ ${t("home.addPage")}</button></div>` : `<div class="v9-hero-wrap">${keeperPerchHTML()}<div class="v9-hero"><div class="v9-hero-copy"><small class="v9-kicker v9-sage">Photo Journal</small><h2>${t("tile.photo")}</h2><p>${t("story.promptHint")}</p></div>${heroPolaroidsHTML(now)}<button class="story-photos v9-cta" data-action="today-photos">${t("v9.pickPhotos")}<span aria-hidden="true">→</span></button></div></div>`}${homeSmallActionsHTML(done)}</div></section>
+ ${books}${done ? "" : `<section class="home-section home-prompt">${dailyPromptHTML()}</section>`}<section class="home-section home-review v9-home">${stampStripHTML()}${weekCardHTML()}${memoryHTML()}${keeperInviteHTML()}</section><p class="home-quote hs-colophon">Collect moments, grow gently.</p></div>`;
 }
 // ---------- Today: habits and (Labs) things to do, on Home ----------
 // Growth merged into the day (V6.6): check a habit with one tap here; what
@@ -1417,7 +1431,7 @@ function photoWallHTML() {
       const at = Wall.pageForKey(state(), card.key);
       if (!at) return "";
       const label = t("wall.pageOf", { date: shortDate(card.date) });
-      return `<button class="pw-tile pw-page ready ${picked ? "picked" : ""}" data-action="${wallManage ? "wall-pick" : "wall-page"}" data-key="${esc(card.key)}" aria-pressed="${picked}" style="aspect-ratio:0.8" aria-label="${esc(label)}"><span class="pw-paper" inert>${sharedCanvasHTML(at.moment || at.entry, ctx(), { readOnly: true, dayPage: !at.moment })}</span><i class="pw-badge">${t("wall.pageBadge")}</i>${pick(card)}</button>`;
+      return `<button class="pw-tile pw-page ready ${picked ? "picked" : ""}" data-action="${wallManage ? "wall-pick" : "wall-page"}" data-key="${esc(card.key)}" aria-pressed="${picked}" style="aspect-ratio:${(at.moment || at.entry)?.pageRatio === PHONE_RATIO ? "0.5625" : "0.8"}" aria-label="${esc(label)}"><span class="pw-paper" inert>${sharedCanvasHTML(at.moment || at.entry, ctx(), { readOnly: true, dayPage: !at.moment })}</span><i class="pw-badge">${t("wall.pageBadge")}</i>${pick(card)}</button>`;
     }
     const ratio = wallRatios.get(card.ref);
     const thumb = wallThumbs.get(card.ref);
@@ -2162,7 +2176,7 @@ async function openKeeperFeedback(date, momentId) {
 // here runs on this device: a line that fits the day, a small chat that only
 // knows a few things (and says so), and two real flows — sorting out today's
 // pages and looking back at an earlier page. No AI, nothing sent anywhere.
-let keeperView = "home"; // home | organize | memory
+let keeperView = "home"; // home (V10.99: the Memory Keeper) | chat | organize | memory
 let keeperMemory = null; // the page being shown in the memory view
 let keeperSeen = []; // memory pages shown in this sheet (not repeated)
 const KEEPER_LINES_KEY = "little-days.keeperLines";
@@ -2248,7 +2262,7 @@ function syncKeeperComposer() {
 // New lines without rebuilding the sheet, so the caret (and the keyboard) stay where they are.
 function refreshKeeperChat() {
   const dialog = $("#choose-dialog");
-  const sheet = dialog?.open ? dialog.querySelector('.kp[data-view="home"]') : null;
+  const sheet = dialog?.open ? dialog.querySelector('.kp[data-view="chat"]') : null;
   const box = sheet?.querySelector(".keeper-msgs");
   if (!box) return false;
   box.innerHTML = keeperLinesHTML();
@@ -2407,34 +2421,84 @@ function prPlay() {
   };
   step();
 }
+// V10.99 (Founder) · Captain is the Memory Keeper. Its panel is small: Captain,
+// and — with light company — one real earlier memory it found on the shelf
+// ("一起看看" opens it in the reader; "换一段" finds another). No tabs: the
+// playroom waits (its code and art are kept), the wardrobe is in Captain's
+// settings, chatting is one quiet link. Nothing is made up: with no earlier
+// pages Captain just keeps you company.
+let captainFind = null;
+let captainFindSeen = [];
+function captainCandidates() {
+  const s = state();
+  const mine = s.books.filter((bk) => !isOurBook(bk));
+  const pages = [];
+  for (const bk of mine) {
+    for (const item of bookSharePages(s, bk.id)) {
+      const pg = item.moment || item.entry;
+      pages.push({ bookId: bk.id, date: item.date, momentId: item.moment?.id || "", title: String(pg.title || "").trim(), words: String(PL.pageWords(pg) || "").replace(/\s+/g, " ").trim().slice(0, 80), photo: Keeper.pagePhoto(pg) });
+    }
+  }
+  const books = mine.filter((bk) => bk.memory && bk.memory.state !== "draft").map((bk) => ({ id: bk.id, createdAt: bk.memory.createdAt || "", pages: bookCounts(s, bk.id).pages }));
+  return { pages, books };
+}
+function captainFindHTML(k) {
+  if (!Keeper.modeAllows(k, "recommend")) {
+    const n = (captainSeen.quiet = (captainSeen.quiet || 0) + 1);
+    return `<p class="kp-find-line quiet">${esc(t(`cap.quiet.${(n % 2) + 1}`))}</p>`;
+  }
+  captainFind ||= Keeper.recommendMemory(captainCandidates(), dateKey(), { exclude: captainFindSeen, seed: Math.floor(Math.random() * 1000) });
+  const m = captainFind;
+  if (!m) return `<p class="kp-find-line quiet">${esc(t("cap.none"))}</p>`;
+  const bk = state().books.find((x) => x.id === m.bookId);
+  if (!bk) {
+    captainFind = null;
+    return `<p class="kp-find-line quiet">${esc(t("cap.none"))}</p>`;
+  }
+  const line = m.kind === "onThisDay" ? t(m.years > 1 ? "cap.find.years" : "cap.find.lastYear", { count: m.years }) : t(`cap.find.${m.kind}`);
+  const at = m.kind === "book" ? "cover" : `${m.date}|${m.momentId || ""}`;
+  const open = `data-action="cap-open" data-book="${esc(bk.id)}" data-key="${esc(at)}"`;
+  const art = m.kind === "book" ? `<span class="kp-find-cover">${coverHTML(bk, ctx())}</span>` : m.photo ? `<span class="kp-find-photo"><img src="${esc(safePhoto(m.photo))}" alt="" loading="lazy"></span>` : `<span class="kp-find-photo words" aria-hidden="true"><i></i><i></i><i></i></span>`;
+  const label = m.kind === "book" ? bk.title : m.title || m.words || t("cap.untitled");
+  const when = m.kind === "book" ? t("cap.bookMade", { date: friendlyDate(m.date) }) : friendlyDate(m.date);
+  return `<p class="kp-find-line">${esc(line)}</p><button class="kp-find-card" ${open}>${art}<span class="kp-find-copy"><small>${esc(when)}</small><b>${esc(label)}</b><em>${esc(m.kind === "book" ? t("cap.memoryBook") : bk.title)}</em></span></button><div class="kp-find-acts"><button class="primary" ${open}>${t("cap.look")}</button>${m.more ? `<button class="text-button" data-action="cap-next">${t("cap.another")}</button>` : ""}</div>`;
+}
 function openKeeperPanel(view = keeperView) {
   const k = keeperNow();
   if (!Keeper.modeAllows(k, "invite")) return;
+  // V10.99: the playroom and the wardrobe tab wait; the panel opens small.
+  if (view === "play") view = "home";
+  // A fresh opening (not a redraw) looks for another memory.
+  if (view === "home" && !$("#choose-dialog")?.open) {
+    if (captainFind) captainFindSeen.push(Keeper.memoryKey(captainFind));
+    captainFind = null;
+  }
   keeperView = view;
   const name = Keeper.keeperName(k, languageCode());
   // Opening the panel (not a redraw while it is open) moves that state to its next line.
-  if (view === "home" && !$("#choose-dialog")?.open) {
+  if (view === "chat" && !$("#choose-dialog .kp[data-view=chat]")) {
     const key = captainCardData().key;
     captainSeen[key] = (captainSeen[key] || 0) + 1;
   }
   const top = (title) => `<div class="kp-title"><button class="kp-back" data-action="keeper-view" data-view="home" aria-label="${t("kp.back")}">${icon("back")}</button><b>${title}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>`;
-  const head = `<div class="kp-head">${keeperArt("idle")}<span><b>${esc(name)}</b></span><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>${cornerTabsHTML(view)}`;
+  const head = `<div class="kp-head">${keeperArt("idle")}<span><b>${esc(name)}</b></span><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>`;
   let body;
-  if (view === "looks") body = head + `<div class="kp-scroll"><div class="kp-note">${keeperArt("happy")}<p>${esc(tk("look.say", k))}</p></div>${keeperLooksHTML()}</div>`;
-  else if (view === "play") body = head + keeperPlayHTML();
+  if (view === "home") body = `<div class="kp-keeper">${keeperArt("idle")}<span class="kp-keeper-name"><b>${esc(name)}</b><small>${t("cap.role")}</small></span><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>${Keeper.modeAllows(k, "recommend") && captainCardData().state === "B" ? keeperActsHTML() : ""}<section class="kp-find" aria-label="${esc(t("cap.findLabel"))}">${captainFindHTML(k)}</section><div class="kp-foot"><button class="text-button" data-action="keeper-view" data-view="chat">${esc(tk("cap.chat", k))}</button><button class="text-button" data-action="settings-sheet" data-sheet="keeper">${t("cap.settings")}</button></div>`;
+  else if (view === "looks") body = top(t("corner.look")) + `<div class="kp-scroll"><div class="kp-note">${keeperArt("happy")}<p>${esc(tk("look.say", k))}</p></div>${keeperLooksHTML()}</div>`;
   else if (view === "organize") body = top(t("kp.org.title")) + `<div class="kp-scroll">${keeperOrganizeHTML()}</div>`;
   else if (view === "memory") body = top(t("kp.mem.title")) + `<div class="kp-scroll">${keeperMemoryHTML()}</div>`;
   else {
     const composer = `<div class="keeper-say kp-input"><textarea data-keeper-say rows="1" maxlength="300" enterkeyhint="enter" placeholder="${esc(tk("kp.say", k))}" aria-label="${esc(tk("kp.say", k))}">${esc(keeperUnsent())}</textarea><button class="kp-send" data-action="keeper-say" aria-label="${t("kp.send")}" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M6 11.5l6-6 6 6"/></svg><span>${t("kp.send")}</span><i class="kp-spin" aria-hidden="true"></i></button></div>`;
     // V10.85: Captain is the Little Keeper first — today's reminder and a way
     // to start (the card), then a look back; chatting is the quieter part below.
-    body = `${head}${keeperActsHTML()}${keeperLookBackHTML()}${keeperChat.length ? "" : `<p class="kp-chat-label">${esc(tk("kp.chatLabel", k))}</p>`}<div class="keeper-msgs" aria-live="polite">${keeperLinesHTML()}</div>${composer}<p class="save-help keeper-local">${t(CaptainAI.devSettings() ? "kp.local" : "kp.simple")}</p>`;
+    body = `${top(esc(tk("cap.chat", k)))}${keeperActsHTML()}${keeperLookBackHTML()}${keeperChat.length ? "" : `<p class="kp-chat-label">${esc(tk("kp.chatLabel", k))}</p>`}<div class="keeper-msgs" aria-live="polite">${keeperLinesHTML()}</div>${composer}<p class="save-help keeper-local">${t(CaptainAI.devSettings() ? "kp.local" : "kp.simple")}</p>`;
   }
   const dialog = $("#choose-dialog");
   // Still typing (re-drawn while the field has the caret): keep the typing layout.
-  const composing = dialog.open && view === "home" && document.activeElement?.matches?.("[data-keeper-say]") && dialog.querySelector(".kp.composing");
+  const composing = dialog.open && view === "chat" && document.activeElement?.matches?.("[data-keeper-say]") && dialog.querySelector(".kp.composing");
   // Play takes the full height: the stage is the point of it.
-  dialog.innerHTML = `<div class="choose-sheet keeper-sheet keeper-chat kp corner ${kpTall || view === "play" ? "tall" : ""} ${composing ? "composing" : ""} ${view === "home" && !keeperChat.length && !kpTall ? "quiet" : ""}" data-view="${view}"><button class="choose-grabber kp-grab" data-action="kp-size" aria-label="${t(kpTall ? "corner.shrink" : "corner.expand")}"></button>${body}</div>`;
+  const chatty = view === "chat";
+  dialog.innerHTML = `<div class="choose-sheet keeper-sheet kp ${chatty ? "keeper-chat corner" : "kp-small"} ${chatty && kpTall ? "tall" : ""} ${composing ? "composing" : ""} ${chatty && !keeperChat.length && !kpTall ? "quiet" : ""}" data-view="${view}">${chatty ? `<button class="choose-grabber kp-grab" data-action="kp-size" aria-label="${t(kpTall ? "corner.shrink" : "corner.expand")}"></button>` : `<div class="choose-grabber" aria-hidden="true"></div>`}${body}</div>`;
   if (!dialog.open) dialog.showModal();
   scrollKeeperChat();
   syncKeeperComposer();
@@ -2454,7 +2518,7 @@ function scrollKeeperChat() {
   const box = $("#choose-dialog .kp .keeper-msgs");
   if (box) box.scrollTop = box.scrollHeight;
 }
-const openKeeperChat = () => openKeeperPanel("home");
+const openKeeperChat = () => openKeeperPanel("chat");
 // Sorting out today: the pages in time order with a few plain observations.
 // It only shows them; the journal is not changed.
 function keeperOrganizeHTML() {
@@ -2513,7 +2577,7 @@ function keeperAnswer(intent, said = "") {
     const field = $("[data-keeper-say]");
     if (field) field.value = "";
   }
-  if (!refreshKeeperChat()) openKeeperPanel("home");
+  if (!refreshKeeperChat()) openKeeperPanel("chat");
   // Development only (V10.13): chat lines may go to a model on this Mac
   // (Ollama, 127.0.0.1). Real features and every failure use the rules below.
   const local = said && CaptainAI.wantsModel(intent) ? CaptainAI.devSettings() : null;
@@ -2543,7 +2607,7 @@ async function askLocalModel(settings, said, intent) {
     keeperChat = keeperChat.slice(-12);
     logEvent("keeper_local_ai", { ms: reply.ms });
     const open = Boolean($("#choose-dialog")?.open && $("#choose-dialog .kp"));
-    if (open && !refreshKeeperChat()) openKeeperPanel("home");
+    if (open && !refreshKeeperChat()) openKeeperPanel("chat");
   } catch {
     logEvent("keeper_local_ai_fallback", {});
     keeperReply(intent, true, true);
@@ -2581,7 +2645,7 @@ function keeperReply(intent, typed, fallback = false) {
   keeperChat.push(reply);
   keeperChat = keeperChat.slice(-12);
   // Closed meanwhile: the reply waits in the chat; the sheet is not reopened.
-  if (open && !refreshKeeperChat()) openKeeperPanel("home");
+  if (open && !refreshKeeperChat()) openKeeperPanel("chat");
 }
 // V10.93 (Founder): Captain's first meeting is one decision. No modes, no
 // naming here (Captain by default; renamed later in Settings). Joining makes
@@ -3320,6 +3384,46 @@ function flipPages(bookId) {
 // and the book's music stays silent until asked for.
 let readerBook = null;
 let readerChrome = true;
+// V10.99 · Immersive by default. The controls float over the page (showing
+// them never makes the page smaller); a tap on the page shows / hides them.
+// A short hint the first few times says how to get them, and how to leave.
+const READER_CONTROLS_KEY = "little-days.reader-controls";
+const READER_HINT_KEY = "little-days.reader-hint";
+let readerHint = false;
+// V10.99: the "CAPIDAY · NO. 03" footer on pages is optional (off by
+// default: more room for the photos). Only shown or hidden; pages keep it.
+const FOLIO_KEY = "little-days.folio";
+function folioOn() {
+  try {
+    return localStorage.getItem(FOLIO_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+// A book's own choice (Book Style) wins over the reader's ⋯ setting.
+function folioShown(p) {
+  const own = bookOfPage(p)?.bookStyle?.folio;
+  return own === "on" ? true : own === "off" ? false : folioOn();
+}
+const applyFolio = () => (document.documentElement.dataset.folio = folioOn() ? "on" : "off");
+applyFolio();
+function readerControlsAlways() {
+  try {
+    return localStorage.getItem(READER_CONTROLS_KEY) === "always";
+  } catch {
+    return false;
+  }
+}
+function readerHintDue() {
+  try {
+    const n = Number(localStorage.getItem(READER_HINT_KEY)) || 0;
+    if (n >= 3) return false;
+    localStorage.setItem(READER_HINT_KEY, String(n + 1));
+    return true;
+  } catch {
+    return false;
+  }
+}
 let readerZoom = { scale: 1, x: 0, y: 0 };
 let readerSeenKeys = "";
 function readerPages() {
@@ -3341,12 +3445,18 @@ function openReader(bookId, key = "resume") {
   const wanted = key === "resume" ? Reader.savedPosition(bookId) || Reader.COVER : key;
   flipIndex = Reader.positionOf(pages, wanted);
   flipTurn = 0;
-  readerChrome = true;
+  // V10.99: a book opens immersive — only the page; a tap shows the controls
+  // (unless "Show controls when a book opens" is on, in the ⋯ menu).
+  readerChrome = readerControlsAlways();
+  readerHint = !readerChrome && readerHintDue();
   readerZoom = { scale: 1, x: 0, y: 0 };
+  clearTimeout(readerAuto.timer);
+  readerAuto = { on: false, session: false, ended: false, timer: 0, token: readerAuto.token + 1, el: null };
   page = "reader";
   render();
 }
 function closeReader() {
+  stopReaderAuto({ show: false });
   Reader.savePosition(readerBook, readerKey());
   const at = flipPages(readerBook)[flipIndex];
   if (at?.date) captainRead = { book: readerBook, key: readerKey(), date: at.date, momentId: at.moment?.id || "", at: Date.now() };
@@ -3376,12 +3486,22 @@ function readerHTML() {
   const count = pages.length;
   flipIndex = Math.max(0, Math.min(count, flipIndex));
   const when = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "long", day: "numeric" });
-  const turn = flipTurn > 0 ? "turn-next" : flipTurn < 0 ? "turn-prev" : "";
+  const turn = flipTurn && readerAutoFade ? "turn-fade" : flipTurn > 0 ? "turn-next" : flipTurn < 0 ? "turn-prev" : "";
   flipTurn = 0;
+  readerAutoFade = false;
   let paper, caption, edit;
   if (flipIndex === 0) {
     const range = dateRange(pages);
-    paper = `<article class="flip-page reader-page is-cover ${turn}"><div class="reader-cover">${coverHTML(book, ctx())}<h2>${esc(book.title)}</h2>${book.description ? `<p>${esc(book.description)}</p>` : ""}<small>${range ? `${range.from === range.to ? when(range.from) : `${when(range.from)} – ${when(range.to)}`} · ` : ""}${t("bookShare.pages", { count })}</small>${count ? `<span class="reader-swipe">${t("reader.swipe")}</span>` : `<span class="reader-swipe">${t("reader.empty")}</span>`}</div></article>`;
+    // V10.98: the cover is the page — large, never covering the words; its
+    // title and dates are on the cover itself, so they are not repeated
+    // under it (they stay for screen readers).
+    const span = range ? (range.from === range.to ? when(range.from) : `${when(range.from)} – ${when(range.to)}`) : "";
+    // V10.99: the cover is the reading canvas itself (no paper card around
+    // it), as large as the screen allows. Title, dates and the page count
+    // stay for screen readers. A book with no pages offers its first page.
+    paper = `<article class="flip-page reader-page is-cover ${turn}"><div class="reader-cover-art">${coverHTML(book, ctx())}</div><div class="visually-hidden"><h2>${esc(book.title)}</h2>${book.description && !book.memory ? `<p>${esc(book.description)}</p>` : ""}<small>${esc(span)} · ${t("bookShare.pages", { count })}</small></div></article>`;
+    if (!count && !isOurBook(book)) paper += `<div class="reader-first"><button class="primary" data-action="book-write" data-book="${esc(book.id)}">${t("lib.writeFirst")} →</button></div>`;
+    else if (!count) paper += `<p class="reader-first quiet">${t("reader.empty")}</p>`;
     caption = "";
     edit = `<button class="reader-edit" data-action="edit-book" data-book="${esc(book.id)}">✎ ${t("reader.editBook")}</button>`;
   } else {
@@ -3390,26 +3510,181 @@ function readerHTML() {
     const demo = entry.isDemo || moment?.isDemo;
     paper = `<article class="flip-page reader-page ${turn}"><div class="flip-canvas">${sharedCanvasHTML(pageData, ctx(), { readOnly: true, dayPage: !moment }).replace(/ tabindex="0"/g, ' tabindex="-1"')}</div></article>`;
     const title = pageData.title && !["line", "smart", "text"].includes(pageData.layoutTemplate) && moment ? `<b class="reader-title-line">${esc(pageData.title)}</b>` : "";
-    caption = `<div class="reader-caption flip-head"><span>${esc(when(date))}${moment?.time ? ` · ${esc(moment.time)}` : ""}${demo ? ` <span class="badge">${t("entry.sample")}</span>` : draftTagHTML(date)}</span>${title}<button class="reader-full" data-action="reader-full" hidden>${t("reader.full")} ›</button></div>`;
+    // V10.98: the page shows its own date; outside it only what the page
+    // cannot say (a sample / draft tag, "read the full text"). The date and
+    // title stay for screen readers.
+    caption = `<div class="reader-caption flip-head"><span class="visually-hidden">${esc(when(date))}${moment?.time ? ` · ${esc(moment.time)}` : ""}</span>${demo ? `<span class="badge">${t("entry.sample")}</span>` : draftTagHTML(date)}${title ? title.replace('class="reader-title-line"', 'class="reader-title-line visually-hidden"') : ""}<button class="reader-full" data-action="reader-full" hidden>${t("reader.full")} ›</button></div>`;
     edit = demo ? "" : `<button class="reader-edit flip-edit" data-action="read-edit" data-date="${esc(date)}" data-moment="${esc(moment?.id || "")}">✎ ${t("reader.edit")}</button>`;
   }
   const track = findTrack(catalog, readerMusicId());
   const playing = track && music.current() === track.id && music.playing();
   const musicBtn = track ? `<button class="reader-music ${playing ? "on" : ""}" data-action="reader-music" aria-pressed="${Boolean(playing)}" aria-label="${t(playing ? "reader.musicOff" : "reader.musicOn")}">${READER_ICONS.music}</button>` : `<span class="reader-music-gap" aria-hidden="true"></span>`;
   const segments = Array.from({ length: count + 1 }, (_, i) => `<i class="${i === 0 ? "cover" : ""} ${i <= flipIndex ? "done" : ""}"></i>`).join("");
-  return `<section class="reader ${readerChrome ? "" : "chrome-off"} ${readerZoom.scale > 1 ? "zoomed" : ""}" data-reader aria-roledescription="book" aria-label="${esc(book.title)}">
-<header class="reader-top"><button class="reader-round" data-action="reader-back" aria-label="${t("reader.back")}">${icon("back")}</button><div class="reader-name"><small>MY BOOK</small><b>${esc(book.title)}</b></div>${edit}<button class="reader-round" data-action="reader-more" aria-label="${t("reader.more")}">${READER_ICONS.more}</button></header>
+  return `<section class="reader ${readerChrome ? "" : "chrome-off"} ${readerZoom.scale > 1 ? "zoomed" : ""} ${readerAuto.on ? "auto-on" : ""}" data-reader aria-roledescription="book" aria-label="${esc(book.title)}">
+<header class="reader-top"><button class="reader-round" data-action="reader-back" aria-label="${t("reader.back")}">${icon("back")}</button><div class="reader-name"><b class="visually-hidden">${esc(book.title)}</b></div>${edit}${count ? `<button class="reader-round reader-share" data-action="book-share" data-book="${esc(book.id)}" aria-label="${t("reader.share")}">${READER_ICONS.share}</button>` : ""}<button class="reader-round" data-action="reader-more" aria-label="${t("reader.more")}">${READER_ICONS.more}</button></header>
 <div class="reader-stage" data-flip-stage data-reader-stage>${paper}${caption}</div>
 <button class="reader-unzoom" data-action="reader-unzoom" ${readerZoom.scale > 1 ? "" : "hidden"}>${t("reader.unzoom")}</button>
-<footer class="reader-bottom"><button class="reader-round" data-action="reader-thumbs" aria-label="${t("reader.thumbs")}">${READER_ICONS.grid}</button><nav class="flip-nav reader-nav" aria-label="${t("reader.label")}"><button data-action="flip" data-dir="-1" ${flipIndex === 0 ? "disabled" : ""} aria-label="${t("journey.prev")}">‹</button><span class="reader-count" aria-live="polite">${esc(Reader.positionLabel(flipIndex, count, t))}</span><button data-action="flip" data-dir="1" ${flipIndex >= count ? "disabled" : ""} aria-label="${t("journey.next")}">›</button></nav>${musicBtn}</footer>
-<div class="reader-progress" aria-hidden="true">${segments}</div></section>`;
+<footer class="reader-bottom ${count ? "" : "empty"}">${count ? `<button class="reader-round" data-action="reader-thumbs" aria-label="${t("reader.thumbs")}">${READER_ICONS.grid}</button><nav class="flip-nav reader-nav" aria-label="${t("reader.label")}"><button data-action="flip" data-dir="-1" ${flipIndex === 0 ? "disabled" : ""} aria-label="${t("journey.prev")}">‹</button><span class="reader-count" aria-live="polite">${esc(Reader.positionLabel(flipIndex, count, t))}</span><button data-action="flip" data-dir="1" ${flipIndex >= count ? "disabled" : ""} aria-label="${t("journey.next")}">›</button></nav>${readerPlayHTML()}` : ""}${musicBtn}</footer>${count ? readerAutoHTML() : ""}
+${count ? `<div class="reader-progress" aria-hidden="true">${segments}</div>` : ""}${readerHint ? `<p class="reader-hint" aria-hidden="true">${t("reader.hint")}</p>` : ""}</section>`;
 }
 const READER_ICONS = {
   book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5c2.7-1 5.3-1 8 .8 2.7-1.8 5.3-1.8 8-.8v13c-2.7-1-5.3-1-8 .8-2.7-1.8-5.3-1.8-8-.8Z"/><path d="M12 6.3v13"/></svg>',
   more: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg>',
   grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
   music: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.5v13l10.5-6.5Z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>',
+  replay: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5 12 4l4 3.5"/><path d="M7 11H6a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 18 11h-1"/></svg>',
 };
+// ---------- V10.98 · Auto Play ----------
+// ▶ reads the book by itself: each page stays 3 / 5 / 10 seconds (5 by
+// default, remembered); a page with videos or voices plays them one after
+// another (never two sounds at once) and turns when the last one ends.
+// Any touch, leaving the reader or the app going to the background pauses
+// it — on the same page, ready to read by hand. At the end it stops and
+// offers to play again. Pages turn with a soft fade.
+const READER_SPEEDS = [3, 5, 10];
+const READER_SPEED_KEY = "little-days.reader-speed";
+let readerAuto = { on: false, session: false, ended: false, timer: 0, token: 0, el: null };
+let readerAutoFade = false;
+function readerSpeed() {
+  let n = 5;
+  try {
+    n = Number(localStorage.getItem(READER_SPEED_KEY)) || 5;
+  } catch {}
+  return READER_SPEEDS.includes(n) ? n : 5;
+}
+function readerPlayHTML() {
+  const kind = readerAuto.on ? "pause" : readerAuto.ended ? "replay" : "play";
+  const label = t(kind === "pause" ? "reader.autoPause" : kind === "replay" ? "reader.autoReplay" : "reader.autoPlay");
+  return `<button class="reader-round reader-play ${readerAuto.on ? "on" : ""}" data-action="reader-play" aria-pressed="${readerAuto.on}" aria-label="${esc(label)}">${READER_ICONS[kind]}</button>`;
+}
+function readerAutoHTML() {
+  const speed = readerSpeed();
+  const choices = READER_SPEEDS.map((n) => `<button data-action="reader-speed" data-speed="${n}" aria-pressed="${n === speed}">${esc(t("reader.autoSec", { count: n }))}</button>`).join("");
+  return `<div class="reader-auto" role="group" aria-label="${esc(t("reader.autoSpeed"))}" ${readerAuto.session ? "" : "hidden"}><span>${t(readerAuto.ended ? "reader.autoEnd" : "reader.autoSpeed")}</span>${choices}</div>`;
+}
+// The controls change in place: drawing the page again would stop a video someone just started.
+function refreshReaderAuto() {
+  const root = document.querySelector(".reader");
+  if (!root) return;
+  root.classList.toggle("chrome-off", !readerChrome);
+  root.classList.toggle("auto-on", readerAuto.on);
+  const play = root.querySelector(".reader-play");
+  if (play) play.outerHTML = readerPlayHTML();
+  const pill = root.querySelector(".reader-auto");
+  if (pill) pill.outerHTML = readerAutoHTML();
+}
+function startReaderAuto() {
+  const count = readerPages().length;
+  if (!count) return toast(t("reader.empty"));
+  readerAuto = { ...readerAuto, on: true, session: true, ended: false };
+  readerChrome = false;
+  logEvent("reader_auto", { speed: readerSpeed(), from: flipIndex >= count ? "end" : flipIndex ? "page" : "cover" });
+  if (flipIndex >= count) {
+    // Played to the end before: from the cover again.
+    readerAutoFade = true;
+    return goToPosition(0);
+  }
+  refreshReaderAuto();
+  scheduleReaderAuto();
+}
+function stopReaderAuto({ show = true, ended = false } = {}) {
+  if (!readerAuto.on) return;
+  clearTimeout(readerAuto.timer);
+  readerAuto.token++;
+  readerAuto.on = false;
+  readerAuto.ended = ended;
+  readerAuto.el?.pause?.();
+  readerAuto.el = null;
+  if (show) readerChrome = true;
+  refreshReaderAuto();
+}
+const mediaReady = (el, ms) =>
+  new Promise((resolve, reject) => {
+    const from = performance.now();
+    const tick = () => {
+      if (el.currentSrc || el.getAttribute("src") || el.querySelector?.("source[src]")) return resolve();
+      if (performance.now() - from > ms) return reject(new Error("nosrc"));
+      setTimeout(tick, 200);
+    };
+    tick();
+  });
+function scheduleReaderAuto() {
+  clearTimeout(readerAuto.timer);
+  const token = ++readerAuto.token;
+  const alive = () => readerAuto.on && token === readerAuto.token && page === "reader";
+  const dwell = readerSpeed() * 1000;
+  const next = () => {
+    if (!alive()) return;
+    readerAuto.el = null;
+    if (flipIndex >= readerPages().length) return stopReaderAuto({ ended: true });
+    readerAutoFade = true;
+    turnPage(1);
+  };
+  const players = flipIndex > 0 ? [...document.querySelectorAll(".reader-page .media-layer :is(video, audio)")] : [];
+  if (!players.length) {
+    readerAuto.timer = setTimeout(next, dwell);
+    return;
+  }
+  const playAt = async (i) => {
+    clearTimeout(readerAuto.timer);
+    if (!alive()) return;
+    if (i >= players.length) {
+      readerAuto.timer = setTimeout(next, 1200);
+      return;
+    }
+    const el = players[i];
+    let moved = false;
+    const onward = () => {
+      if (moved) return;
+      moved = true;
+      el.removeEventListener("ended", onward);
+      playAt(i + 1);
+    };
+    try {
+      await mediaReady(el, 4000);
+      if (!alive()) return;
+      readerAuto.el = el;
+      el.addEventListener("ended", onward);
+      if (!recorder) setAudioSession("playback");
+      await el.play();
+      if (!alive()) return el.pause();
+      // A player that never ends (a broken file) does not hold the book.
+      const limit = (Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 180) * 1000 + 4000;
+      readerAuto.timer = setTimeout(() => {
+        if (!alive()) return;
+        el.pause();
+        onward();
+      }, limit);
+    } catch {
+      // It could not play here: the page stays as long as any other page.
+      el.removeEventListener("ended", onward);
+      if (alive()) readerAuto.timer = setTimeout(() => playAt(i + 1), dwell);
+    }
+  };
+  readerAuto.timer = setTimeout(() => playAt(0), 500);
+}
+// A touch anywhere pauses (the tap on the page then shows the controls).
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (page !== "reader" || !readerAuto.on || event.target.closest?.('[data-action="reader-play"], [data-action="reader-speed"]')) return;
+    stopReaderAuto({ show: !event.target.closest?.("[data-reader-stage]") });
+  },
+  true,
+);
+document.addEventListener(
+  "keydown",
+  (event) => {
+    if (page === "reader" && readerAuto.on && ["ArrowLeft", "ArrowRight", "Escape", " "].includes(event.key)) stopReaderAuto();
+  },
+  true,
+);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && readerAuto.on) stopReaderAuto();
+});
 // The music for where the reader is: the page's own piece, else the book's.
 function readerMusicId() {
   const book = state().books.find((b) => b.id === readerBook);
@@ -3420,8 +3695,13 @@ function readerMusicId() {
 // After drawing: remember the place, load this page's (and the next ones')
 // media, and offer "read the full text" where words do not fit the paper.
 function afterReaderRender() {
-  if (page !== "reader") return;
+  if (page !== "reader") {
+    // Leaving the reader (to edit a page, the shelf…) ends Auto Play.
+    if (readerAuto.on) stopReaderAuto({ show: false });
+    return;
+  }
   Reader.savePosition(readerBook, readerKey());
+  readerHint = false; // the hint belongs to the moment the book opened
   const pages = readerPages();
   const near = [flipIndex - 2, flipIndex - 1, flipIndex].map((i) => pages[i]).filter(Boolean);
   const clips = near.flatMap((item) => (item.moment ? item.moment.media || [] : item.entry.media || []));
@@ -3434,6 +3714,7 @@ function afterReaderRender() {
   const full = $(".reader-full");
   if (full && body) full.hidden = !(body.scrollHeight > body.clientHeight + 2);
   applyReaderZoom();
+  if (readerAuto.on) scheduleReaderAuto();
 }
 function turnPage(dir) {
   if (page !== "reader" || !dir) return;
@@ -3500,12 +3781,17 @@ document.addEventListener("pointermove", (event) => {
   if (!g || g.id !== event.pointerId) return;
   const dx = event.clientX - g.x,
     dy = event.clientY - g.y;
-  if (!g.mode && Math.hypot(dx, dy) > 10) g.mode = readerZoom.scale > 1 ? "pan" : Math.abs(dx) > Math.abs(dy) * 1.4 && !g.edge ? "swipe" : "none";
+  if (!g.mode && Math.hypot(dx, dy) > 10) g.mode = readerZoom.scale > 1 ? "pan" : Math.abs(dx) > Math.abs(dy) * 1.4 && !g.edge ? "swipe" : dy > 0 && dy > Math.abs(dx) * 1.4 && !g.control ? "down" : "none";
   const paper = document.querySelector(".reader-page");
   if (g.mode === "pan") {
     readerZoom.x = g.startX + dx;
     readerZoom.y = g.startY + dy;
     applyReaderZoom();
+  } else if (g.mode === "down" && paper) {
+    // V10.99: pull the page down to leave the book (it follows the finger).
+    paper.style.transition = "none";
+    paper.style.transform = `translateY(${Math.max(0, dy) * 0.6}px) scale(${1 - Math.min(0.08, Math.max(0, dy) / 2500)})`;
+    paper.style.opacity = String(1 - Math.min(0.35, Math.max(0, dy) / 600));
   } else if (g.mode === "swipe" && paper) {
     const count = readerPages().length;
     const blocked = (dx > 0 && flipIndex === 0) || (dx < 0 && flipIndex >= count);
@@ -3528,6 +3814,16 @@ const endReaderPointer = (event) => {
   const dx = event.clientX - g.x,
     dt = Math.max(1, performance.now() - g.t);
   const paper = document.querySelector(".reader-page");
+  if (g.mode === "down") {
+    readerClickBlock = performance.now();
+    if (event.clientY - g.y > 110) return closeReader();
+    if (paper) {
+      paper.style.transition = "transform 200ms ease-out, opacity 200ms ease-out";
+      paper.style.transform = "";
+      paper.style.opacity = "";
+    }
+    return;
+  }
   if (g.mode === "swipe") {
     readerClickBlock = performance.now();
     const fast = Math.abs(dx) / dt > 0.5 && Math.abs(dx) > 30;
@@ -3554,8 +3850,27 @@ const endReaderPointer = (event) => {
   const act = () => {
     if (zone < 0.2) turnPage(-1);
     else if (zone > 0.8) turnPage(1);
-    else toggleReaderChrome();
+    else {
+      // V10.98: a double tap in the middle zooms in there (and back out);
+      // the first tap's show / hide is undone.
+      const now = performance.now();
+      if (readerMiddleTap && now - readerMiddleTap < 320) {
+        readerMiddleTap = 0;
+        toggleReaderChrome();
+        return toggleReaderZoomAt(event.clientX, event.clientY);
+      }
+      readerMiddleTap = now;
+      toggleReaderChrome();
+    }
   };
+  // V10.99: a tap on a photo (not at the page's edges, which turn the page)
+  // opens it full screen; closing it comes back to this page.
+  if (photo && photoSrc && zone >= 0.2 && zone <= 0.8) {
+    clearTimeout(readerTapTimer);
+    readerLastTap = null;
+    logEvent("reader_photo_full", {});
+    return openZoomViewer(photoSrc, { full: true });
+  }
   if (photo) {
     const now = performance.now();
     if (readerLastTap && readerLastTap.src === photoSrc && now - readerLastTap.t < 320) {
@@ -3586,6 +3901,22 @@ document.addEventListener(
   },
   true,
 );
+let readerMiddleTap = 0;
+function toggleReaderZoomAt(x, y) {
+  const paper = document.querySelector(".reader-page");
+  if (!paper) return;
+  if (readerZoom.scale > 1) readerZoom = { scale: 1, x: 0, y: 0 };
+  else {
+    // The point tapped stays under the finger (the page scales from its middle).
+    paper.style.transform = "";
+    const box = paper.getBoundingClientRect();
+    const scale = 2;
+    readerZoom = { scale, x: (x - (box.left + box.width / 2)) * (1 - scale), y: (y - (box.top + box.height / 2)) * (1 - scale) };
+  }
+  paper.style.transition = "transform 200ms ease-out";
+  applyReaderZoom();
+  setTimeout(() => (paper.style.transition = ""), 220);
+}
 function toggleReaderChrome() {
   readerChrome = !readerChrome;
   document.querySelector(".reader")?.classList.toggle("chrome-off", !readerChrome);
@@ -3635,7 +3966,7 @@ function openReaderMore() {
   const exportGroup = `<div class="reader-menu-group reader-export">${wallRow}${item ? row('data-action="page-export" data-kind="png"', t("pageExport.png")) + row('data-action="page-export" data-kind="share"', t("pageExport.share")) + row('data-action="page-export" data-kind="pdf"', t("pageExport.pdf")) : ""}${row(`data-action="book-share" data-book="${esc(readerBook)}"`, t("pageExport.book"))}</div>`;
   const coverRow = item && isDayCover(item.entry) ? row(`data-action="day-cover-toggle" data-date="${esc(item.date)}" data-hide="${item.entry.dayCoverHidden ? "" : "1"}"`, t(item.entry.dayCoverHidden ? "cover.show" : "cover.hide")) : "";
   const dialog = $("#choose-dialog");
-  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${item ? esc(Reader.positionLabel(flipIndex, pages.length, t)) : t("reader.more")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>${checklist}<div class="reader-menu-group">${row(`data-action="pm-open" data-book="${esc(readerBook)}"`, t("pm.manage"))}${item ? row(`data-action="open-day" data-date="${esc(item.date)}"`, t("flip.openDay")) : ""}</div><div class="reader-menu-group">${row('data-action="music-sheet" data-target="book"', t("music.bookTitle"), track ? esc(trackName(track, languageCode())) : "")}${flipIndex > 0 ? row('data-action="reader-go" data-at="0"', t("reader.toCover")) : ""}${coverRow}</div>${exportGroup}${item && !demo ? `<div class="reader-menu-group reader-keeper">${keeperAskHTML(item.date, item.moment?.id || "")}</div>` : ""}</div>`;
+  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${item ? esc(Reader.positionLabel(flipIndex, pages.length, t)) : t("reader.more")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>${checklist}<div class="reader-menu-group">${row(`data-action="pm-open" data-book="${esc(readerBook)}"`, t("pm.manage"))}${row(`data-action="book-style-open" data-book="${esc(readerBook)}"`, t("bs.open"))}${item ? row(`data-action="open-day" data-date="${esc(item.date)}"`, t("flip.openDay")) : ""}</div><div class="reader-menu-group">${row('data-action="music-sheet" data-target="book"', t("music.bookTitle"), track ? esc(trackName(track, languageCode())) : "")}${flipIndex > 0 ? row('data-action="reader-go" data-at="0"', t("reader.toCover")) : ""}${coverRow}<button class="privacy-row s2-toggle reader-controls-row" data-action="reader-controls" role="switch" aria-checked="${readerControlsAlways()}"><span><b>${t("reader.controlsAlways")}</b><small>${t("reader.controlsNote")}</small></span><i class="switch ${readerControlsAlways() ? "on" : ""}" aria-hidden="true"></i></button><button class="privacy-row s2-toggle reader-folio-row" data-action="reader-folio" role="switch" aria-checked="${folioOn()}"><span><b>${t("reader.folio")}</b><small>${t("reader.folioNote")}</small></span><i class="switch ${folioOn() ? "on" : ""}" aria-hidden="true"></i></button></div>${exportGroup}${item && !demo ? `<div class="reader-menu-group reader-keeper">${keeperAskHTML(item.date, item.moment?.id || "")}</div>` : ""}</div>`;
   if (!dialog.open) dialog.showModal();
 }
 // V10.78 · CAP-E004 · This one page, on its own: a PNG, the share sheet, or a
@@ -3779,9 +4110,11 @@ function openReaderFullText() {
 }
 // Look at a photo closely: pinch or double-tap to zoom, drag to move; closing returns to the page as it was.
 let zoomView = { scale: 1, x: 0, y: 0 };
-function openZoomViewer(src) {
+function openZoomViewer(src, { full = false } = {}) {
   if (!src) return;
   zoomView = { scale: 1, x: 0, y: 0 };
+  // V10.99: from the Reader the photo is shown edge to edge on black.
+  $("#lightbox").classList.toggle("media-full", full);
   openLightbox(src);
   $("#lightbox").classList.add("zoomable");
   applyZoomView();
@@ -3844,7 +4177,7 @@ $("#lightbox").addEventListener("wheel", (event) => {
   applyZoomView();
 }, { passive: false });
 $("#lightbox").addEventListener("close", () => {
-  $("#lightbox").classList.remove("zoomable");
+  $("#lightbox").classList.remove("zoomable", "media-full");
   zoomView = { scale: 1, x: 0, y: 0 };
   applyZoomView();
 });
@@ -4549,6 +4882,13 @@ function fontName(id) {
 }
 // Template picker: first how many photos (or words only), then a layout.
 function templatePickerHTML(page) {
+  // V10.101: a phone page (9:16) has its own arrangements, each keeping every
+  // photo whole; the words, sounds, stickers and date tag stay.
+  if (page.pageRatio === PHONE_RATIO && !isDayPage()) {
+    const v = page.layoutTemplate === "scrapbook" && !page.layoutEdited ? Number(page.phoneVariant) || 0 : -1;
+    const options = Array.from({ length: PHONE_VARIANTS }, (_, i) => `<button data-action="phone-variant" data-variant="${i}" class="layout-option phone-variant ${v === i ? "selected" : ""}" aria-pressed="${v === i}"><span class="pv-icon pv-${i}" aria-hidden="true"><i></i><i></i><i></i></span>${t("pv." + i)}</button>`).join("");
+    return `<span class="small-label">${t("pv.title")}</span><div class="layout-options">${options}</div><p class="save-help">${t("pv.help")}</p>`;
+  }
   const filled = page.layers.filter((layer) => framedPhoto(layer) && layer.mediaRef).length +
     (isDayPage() && editor.photo ? 1 : 0);
   const slots = page.layers.filter(framedPhoto).length;
@@ -4674,6 +5014,8 @@ function focusInline(field) {
 }
 // Tap a text box twice (or add one) and type into it on the paper.
 function editTextLayer(layerId, selectAll = false) {
+  // A date tag is not typed into: its settings say what it reads.
+  if (activePage()?.layers?.find((l) => l.id === layerId)?.bind === "date") return openDateTagSheet({ scope: "page" });
   const el = document.querySelector(`#journal-canvas [data-inline-layer="${CSS.escape(layerId || "")}"]`);
   if (!el) return;
   try {
@@ -5104,6 +5446,8 @@ function inlineInput(target, event) {
           if (shown.trim()) photo.caption = shown;
           else delete photo.caption;
         }
+      } else if (layer.bind === "date") {
+        return;
       } else if (layer.bind) {
         // Words bound to a Moment: edit the Moment itself (one source of truth).
         const source = layer.of ? findMoment(editor, layer.of) : page;
@@ -5388,7 +5732,7 @@ function moreSheetHTML(tools) {
   const group = (title, tiles, extra = "") => (tiles ? `<section class="more-group"><h4>${title}</h4><div class="more-grid">${tiles}</div>${extra}</section>` : "");
   const sound = soundMenu ? `<div class="sound-menu" role="group" aria-label="${t("add.sound")}"><button data-action="music-sheet">♫ ${t("music.title")}</button><button data-action="add-record">🎙 ${t("add.record")}</button><button data-action="add-audio-file">⤒ ${t("add.audioFile")}</button></div>` : "";
   const mode = isDayPage() ? "" : `<div class="more-mode"><b>${t("more.mode")}</b>${pageModeHTML()}</div>`;
-  const look = toolTile("paper", t("tool.paper")) + toolTile("layout", t("dock.layout")) + toolTile("font", t("more.pageFont"));
+  const look = toolTile("paper", t("tool.paper")) + toolTile("layout", t("dock.layout")) + toolTile("font", t("more.pageFont")) + (isDayPage() ? "" : tile('data-action="date-tag-open" data-scope="page"', "dateTag", t("dt.title")));
   const make =
     tile('data-action="draw-new"', "draw", t("draw.short"), "page-draw accent") +
     tile('data-action="add-video"', "video", t("add.video")) +
@@ -5449,6 +5793,9 @@ function ctxDockHTML(tool) {
       ? // V10.20: shape (the frame) · crop (what shows inside) · adjust · replace.
         // V10.81: 配文 (the photo's own words, V10.19) first — Journal Studio had no way to them.
         tool(`data-action="photo-caption" aria-haspopup="dialog"`, "caption", t("ctx.caption"), PhotoCaption.captionOf(activePage(), layer.id).trim() ? "has-caption" : "") + tool(`data-action="tool" data-tool="shape" aria-expanded="${on("shape")}"`, "shape", t("shape.title"), `dock-btn ${on("shape") ? "open" : ""}`) + tool('data-action="crop-open"', "crop", t("crop.tool")) + tool('data-action="photo-edit"', "adjust", t("ctx.adjust")) + tool('data-action="replace-photo"', "replace", t("photo.replaceShort")) + (activeMomentId && findMoment(editor, activeMomentId) && PageOps.isPhoto(layer) ? tool('data-action="photo-move"', "pages", t("pg.moveTo")) + (PageOps.photoSequence(activePage()).length > 1 ? tool('data-action="photo-order"', "photos", t("pg.order")) : "") : "")
+      : kind === "text" && layer.bind === "date"
+        ? // V10.101: the date tag — its words come from its settings; the look is the person's.
+          tool('data-action="date-tag-open" data-scope="page"', "dateTag", t("dt.settings")) + style("font", "font", "ctx.font") + style("color", "color", "ctx.color") + style("align", "align", "ctx.align")
       : kind === "text"
         ? tool('data-action="ctx-edit-text"', "pen", t("edit")) + style("font", "font", "ctx.font") + style("color", "color", "ctx.color") + style("align", "align", "ctx.align")
         : kind === "video"
@@ -6167,7 +6514,23 @@ function storyMomentsOf(current) {
   return current.cover ? story.made.ids.map((momentId) => findMoment(editor, momentId)).filter(Boolean) : [current.page];
 }
 const visualLayers = (page) => page.layers.filter((l) => !l.gen && !l.deco && !l.drawing && ((l.kind === "photo" && l.mediaRef) || l.kind === "video"));
-const layerAspect = (l) => l.aspect || (l.w && l.h ? (l.w / l.h) * 0.8 : 1);
+// V10.99: a 9:16 page is narrower for its height than a 4:5 one.
+// ---------- V10.101 · Date Tag ----------
+// What a page's date tag reads: the book's settings, the page's own, the
+// app's language unless the tag has its own. Worked out when the page is
+// drawn, so changing a setting (or the app's language) never rewrites pages.
+let buildingBook = null; // the memory book being made (not in the store yet)
+const bookOfPage = (p) => (buildingBook && buildingBook.id === p?.bookId ? buildingBook : state().books.find((b) => b.id === p?.bookId)) || null;
+const tagLang = () => (languageCode() === "en" ? "en" : "zh");
+function pageDateLabel(p, dayDate = "") {
+  return DateTag.dateTagText(bookOfPage(p), p, { appLang: tagLang(), dayDate });
+}
+setDateLabelResolver((p) => pageDateLabel(p));
+// A page with a date tag the layout makes (memory-book pages; any page the
+// person gave one): it keeps the day its photos were taken.
+const hasDateTag = (p) => DateTag.validDate(p?.captureDate);
+const pageRatioOf = (page) => (page?.pageRatio === PHONE_RATIO ? 9 / 16 : PAGE_RATIO);
+const layerAspect = (l, page) => l.aspect || (l.w && l.h ? (l.w / l.h) * pageRatioOf(page) : 1);
 // ---------- V10.33 (L1) · Words measured in their real font ----------
 // The layout engine asks how tall some words will be; they are rendered off
 // screen exactly as the page renders them (same font, size, weight, width
@@ -6265,10 +6628,27 @@ function layoutStoryPage(target, isCover, date = null) {
     const audio = target.layers.filter((l) => l.kind === "audio");
     const day = new Date(`${date || story?.date || editor?.date || dateKey()}T12:00:00`);
     const folio = `CAPIDAY · NO. ${String(day.getDate()).padStart(2, "0")}`;
+    // V10.99: a phone page (9:16, new memory books): the photos and videos are the page.
+    const dated = hasDateTag(target);
+    const dateText = dated ? pageDateLabel(target, date || "") : "";
+    if (target.pageRatio === PHONE_RATIO) result = layoutPhonePage({ visuals: visuals.map((l) => ({ id: l.id, aspect: layerAspect(l, target) })), audio: audio.map((l) => ({ id: l.id })), title: target.title, date: dated ? dateText : target.prompt ? "" : target.time, folio }, style, Number(target.phoneVariant) || 0);
+    else if (dated) {
+      // V10.101: a 4:5 memory-book page: its kicker is the date tag (hidden → no kicker, more room).
+      result = layoutMoment({ visuals: visuals.map((l) => ({ id: l.id, aspect: layerAspect(l, target), caption: l.kind === "photo" ? l.caption || "" : "" })), audio: audio.map((l) => ({ id: l.id })), title: target.title, time: dateText, folio, type: target.typeStyle, measure: measureWords }, style, variant);
+      for (const l of result.layers)
+        if (l.bind === "time") {
+          l.bind = "date";
+          l.dateTag = true;
+          l.fontId = DateTag.DATE_TAG_FONT;
+          delete l.prefix;
+        }
+    } else
     // V10.19: each photo's own words (on the photo layer, by its id) are laid
     // out right by that photo; the page's quick type comes along.
     result = layoutMoment({ visuals: visuals.map((l) => ({ id: l.id, aspect: layerAspect(l), caption: l.kind === "photo" ? l.caption || "" : "" })), audio: audio.map((l) => ({ id: l.id })), title: target.title, time: target.prompt ? "" : target.time, folio, type: target.typeStyle, measure: measureWords }, style, variant);
     target.layers = target.layers.filter((l) => !l.gen && !l.deco);
+    // A date tag the person placed themselves stays; the layout adds no second one.
+    if (target.layers.some((l) => l.bind === "date")) result.layers = result.layers.filter((l) => l.bind !== "date");
     for (const layer of target.layers) if (result.place[layer.id]) Object.assign(layer, result.place[layer.id]);
     target.layers.push(...result.layers.map((l) => ({ id: id(), ...l })));
   }
@@ -6282,7 +6662,11 @@ function layoutStoryPage(target, isCover, date = null) {
     // as chosen
   } else if (result.backdrop) target.backdrop = result.backdrop;
   else if (/^scene:color-/.test(target.backdrop || "")) delete target.backdrop;
-  decorate(target, { stickers: look.stickers }, { seed: variant + (isCover ? 1 : 0), max: look.deco, makeId: id });
+  // Stickers never sit on a phone page: nothing in the photos' way.
+  // V10.101 · Book Style: the book's background, frame, font and "no decorations" follow every new layout.
+  const bs = isCover ? {} : bookOfPage(target)?.bookStyle || {};
+  if (target.pageRatio !== PHONE_RATIO && bs.deco !== "off") decorate(target, { stickers: look.stickers }, { seed: variant + (isCover ? 1 : 0), max: look.deco, makeId: id });
+  if (!isCover) applyBookStyleLook(target, bs, { keepBg });
   target.layoutEdited = false;
   // V10.34: how this page did against the quality rules (kept on the story while it is made, not in the data).
   if (!isCover && story && result.quality && editor && findMoment(editor, target.id) === target) (story.quality ||= {})[target.id] = result.quality;
@@ -6575,7 +6959,7 @@ function storyReplacePhoto(target, item) {
   const keepKind = hand ? "" : storyArrangement(before);
   const fitInto = (layer, aspect) => {
     if (!aspect || layer.shape || layer.drawing) return;
-    const box = fitPhoto(aspect, Number(layer.w) || 42, Number(layer.h) || 34, layer.frame || "bare");
+    const box = fitPhoto(aspect, Number(layer.w) || 42, Number(layer.h) || 34, layer.frame || "bare", pageRatioOf(before));
     layer.w = Math.round(box.w * 100) / 100;
     layer.h = Math.round(box.h * 100) / 100;
   };
@@ -8393,6 +8777,8 @@ function addChoicesHTML(className = "") {
 // more). Everything else opens in the bottom sheet.
 let studioPreview = false;
 const SV_ICONS = {
+  dateTag: '<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16M8 14.5h4"/>',
+  bookStyle: '<path d="M5 4.5h11a3 3 0 0 1 3 3V19a.5.5 0 0 1-.5.5H7.5A2.5 2.5 0 0 1 5 17V4.5Z"/><path d="M5 17a2.5 2.5 0 0 1 2.5-2.5H19"/><path d="M9 8.5h6M9 11h4"/>',
   backArrow: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
   play: '<circle cx="12" cy="12" r="8.5"/><path d="M10 8.8v6.4l5.2-3.2z"/>',
   shape: '<rect x="3.5" y="9" width="10" height="10" rx="2"/><circle cx="15" cy="9" r="5.5"/>',
@@ -8678,10 +9064,33 @@ function openSuggestedBook(preset) {
   bookDraft = { ...bookDraft, title: t(`suggest.${preset}.title`), description: t(`suggest.${preset}.description`), category: s.category, coverTemplate: s.coverTemplate, coverImage: s.coverImage, color: s.color };
   $("#dialog-form").innerHTML = bookDialogHTML(bookDraft, ctx());
 }
-async function shareBook(bookId) {
+// V10.98 · Share a book: one sheet — a preview, the whole book or chosen
+// pages, the PDF (works now, offline), and the interactive link (needs a
+// share server that is not set up yet: nothing is uploaded, it says so).
+let shareSel = null; // { book, mode: "all" | "pick", picked: Set<index> }
+function openShareSheet(bookId, { keep = false } = {}) {
+  const book = state().books.find((b) => b.id === bookId);
+  if (!book) return;
+  const pages = bookSharePages(state(), bookId);
+  if (!pages.length) return toast(t("bookShare.empty"));
+  if (!keep || shareSel?.book !== bookId) shareSel = { book: bookId, mode: "all", picked: new Set(pages.map((_, i) => i)) };
+  const range = dateRange(pages);
+  const when = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "short", day: "numeric" });
+  const span = range ? (range.from === range.to ? when(range.from) : `${when(range.from)} – ${when(range.to)}`) : "";
+  const pick = shareSel.mode === "pick";
+  const short = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { month: "short", day: "numeric" });
+  const grid = pick
+    ? `<div class="reader-thumbs share-pick">${pages.map(({ date, entry, moment }, i) => `<div class="reader-thumb share-thumb" role="button" tabindex="0" data-action="share-page" data-at="${i}" aria-pressed="${shareSel.picked.has(i)}" aria-label="${esc(`${i + 1} · ${short(date)}`)}"><span class="reader-thumb-paper" inert>${sharedCanvasHTML(moment || entry, ctx(), { readOnly: true, dayPage: !moment })}</span><small>${i + 1} · ${esc(short(date))}</small><i class="share-check" aria-hidden="true">✓</i></div>`).join("")}</div>`
+    : "";
+  const label = pick ? t("share.pdfPicked", { count: shareSel.picked.size }) : t("share.pdfAll", { count: pages.length });
+  const dialog = $("#choose-dialog");
+  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet share-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("share.title")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div><div class="share-preview"><span class="share-cover">${coverHTML(book, ctx())}</span><span class="share-copy"><b>${esc(book.title)}</b><small>${esc([span, t("bookShare.pages", { count: pages.length })].filter(Boolean).join(" · "))}</small><small>${t("share.private")}</small></span></div><div class="share-scope" role="group" aria-label="${esc(t("share.scope"))}"><button data-action="share-scope" data-scope="all" aria-pressed="${!pick}">${t("share.all")}</button><button data-action="share-scope" data-scope="pick" aria-pressed="${pick}">${t("share.pick")}</button></div>${grid}<button class="primary full-width" data-action="share-pdf" data-book="${esc(book.id)}">${esc(label)}</button><p class="share-note">${t("share.pdfNote")}</p><div class="share-link-card"><b>${t("share.linkTitle")}</b><small>${t("share.linkBody")}</small><button class="secondary" disabled aria-disabled="true">${t("share.linkSoon")}</button><small class="share-link-why">${t("share.linkWhy")}</small></div><button class="text-button share-manage" data-action="share-manage">${t("share.manage")}</button></div>`;
+  if (!dialog.open) dialog.showModal();
+}
+async function shareBook(bookId, { only = null } = {}) {
   const book = state().books.find((b) => b.id === bookId);
   if (!book || busyMedia) return;
-  const all = bookSharePages(state(), bookId);
+  const all = bookSharePages(state(), bookId).filter((_, i) => !only || only.has(i));
   if (!all.length) {
     toast(t("bookShare.empty"));
     return;
@@ -8898,11 +9307,129 @@ function pmRender() {
     const edit = pm.selecting ? "" : `<button class="pm-edit" data-action="pm-edit" data-key="${esc(key)}" aria-label="${esc(t("pm.edit"))}">✎</button>`;
     return `<div class="pm-card ${on ? "selected" : ""} ${fixed ? "fixed" : ""}" data-key="${esc(key)}"><button class="pm-open" data-action="${pm.selecting ? "pm-pick" : "pm-open"}" data-key="${esc(key)}" aria-pressed="${pm.selecting ? on : "false"}"><span class="pm-thumb ${thumb ? "" : "words"}">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" draggable="false">` : `<span>${esc(String(p.title || p.body || "").slice(0, 40))}</span>`}${pm.selecting ? `<i class="pm-check" aria-hidden="true">${on ? "✓" : ""}</i>` : ""}</span><span class="pm-meta"><b>${fixed ? "" : String(n).padStart(2, "0")}</b><small>${esc(shortDate(item.date))}${item.moment?.time ? ` · ${esc(item.moment.time)}` : ""}</small></span><span class="pm-title">${esc(label)}</span><span class="pm-kinds">${pmKinds(item)}</span></button>${moves}${edit}</div>`;
   };
-  const orderBar = pm.scope === "book" ? `<div class="pm-order" role="group" aria-label="${esc(t("pm.orderLabel"))}">${["date", "date-desc", "custom"].map((o) => `<button data-action="pm-order" data-order="${o}" class="${pm.order === o ? "selected" : ""}" aria-pressed="${pm.order === o}">${t("pm.order." + o)}</button>`).join("")}</div>` : `<div class="pm-order"><button class="text-button" data-action="pm-bytime">${t("pm.byTime")}</button></div>`;
+  const orderBar = pm.scope === "book" ? `<div class="pm-order" role="group" aria-label="${esc(t("pm.orderLabel"))}">${["date", "date-desc", "custom"].map((o) => `<button data-action="pm-order" data-order="${o}" class="${pm.order === o ? "selected" : ""}" aria-pressed="${pm.order === o}">${t("pm.order." + o)}</button>`).join("")}<button data-action="pm-bycapture">${t("pm.byCapture")}</button></div>` : `<div class="pm-order"><button class="text-button" data-action="pm-bytime">${t("pm.byTime")}</button></div>`;
   const grid = pm.keys.length ? `${cover ? `<div class="pm-grid pm-cover-row">${card(cover, 0)}</div>` : ""}<div class="pm-grid" data-pm-grid>${sortable.map((key, i) => card(key, i + 1)).join("")}</div>` : `<p class="pm-empty">${t("pm.empty")}</p>`;
-  const foot = pm.selecting ? `<div class="pm-foot"><button class="secondary" data-action="pm-select">${t("pm.selectDone")}</button><button class="primary danger-fill" data-action="pm-delete" ${pm.selected.size ? "" : "disabled"}>${t("pm.delete", { count: pm.selected.size })}</button></div>` : "";
-  dialog.innerHTML = `<header class="pm-top"><button class="text-button" data-action="pm-cancel">${t("cancel")}</button><b>${esc(title)}</b><button class="primary" data-action="pm-done">${t("pm.done")}</button></header><div class="pm-sub">${orderBar}<button class="text-button pm-select" data-action="pm-select">${pm.selecting ? t("pm.selectDone") : t("pm.select")}</button></div>${pm.notice ? `<p class="pm-notice" role="status">${esc(pm.notice)}</p>` : `<p class="pm-hint">${t(pm.selecting ? "pm.selectHint" : "pm.hint")}</p>`}<div class="pm-body">${grid}</div>${foot}`;
+  // V10.101: 复制 · 移到其他日期 · 删除 for the chosen pages (the day cover is not copied or moved).
+  const movable = [...pm.selected].filter((k) => !k.endsWith("|")).length;
+  const redate = pm.redate ? `<div class="pm-redate" role="group"><label class="field">${t("pm.redateLabel", { count: movable })}<input type="date" data-pm-date value="${esc(pm.redateTo || [...pm.selected][0]?.split("|")[0] || dateKey())}"></label><div class="pm-redate-row"><button class="secondary" data-action="pm-redate-cancel">${t("cancel")}</button><button class="primary" data-action="pm-redate-go">${t("pm.redateGo")}</button></div><p class="save-help">${t("pm.redateNote")}</p></div>` : "";
+  const foot = pm.selecting ? `${redate}<div class="pm-foot"><button class="secondary" data-action="pm-select">${t("pm.selectDone")}</button><button class="secondary" data-action="pm-dup" ${movable ? "" : "disabled"}>${t("pm.dup")}</button><button class="secondary" data-action="pm-redate" ${movable ? "" : "disabled"}>${t("pm.redate")}</button><button class="primary danger-fill" data-action="pm-delete" ${pm.selected.size ? "" : "disabled"}>${t("pm.delete", { count: pm.selected.size })}</button></div>` : "";
+  const add = pm.scope === "book" && !pm.selecting ? `<button class="text-button pm-add" data-action="pm-add">＋ ${t("pm.add")}</button>` : "";
+  dialog.innerHTML = `<header class="pm-top"><button class="text-button" data-action="pm-cancel">${t("cancel")}</button><b>${esc(title)}</b><button class="primary" data-action="pm-done">${t("pm.done")}</button></header><div class="pm-sub">${orderBar}${add}<button class="text-button pm-select" data-action="pm-select">${pm.selecting ? t("pm.selectDone") : t("pm.select")}</button></div>${pm.notice ? `<p class="pm-notice" role="status">${esc(pm.notice)}</p>` : `<p class="pm-hint">${t(pm.selecting ? "pm.selectHint" : "pm.hint")}</p>`}<div class="pm-body">${grid}</div>${foot}`;
+  dialog.querySelector("[data-pm-date]")?.addEventListener("change", (event) => (pm.redateTo = event.target.value));
   if (!dialog.open) dialog.showModal();
+}
+// ---------- V10.101 · 复制 · 移到其他日期 · 按拍摄时间 ----------
+// Copies and moves happen at once (like 删除); the order is still saved with
+// 完成. A copy uses the same photo, video and sound files (nothing is
+// duplicated or deleted). Moving a page to another day moves only the page:
+// its date tag keeps the day the photos were taken.
+function clonePage(m) {
+  const copy = structuredClone(m);
+  copy.id = id();
+  const layerIds = new Map();
+  for (const l of copy.layers || []) {
+    const fresh = id();
+    layerIds.set(l.id, fresh);
+    l.id = fresh;
+  }
+  for (const l of copy.layers || []) if (l.captionOf && layerIds.has(l.captionOf)) l.captionOf = layerIds.get(l.captionOf);
+  copy.createdAt = new Date().toISOString();
+  return copy;
+}
+function pmDuplicate() {
+  const keys = [...pm.selected].filter((k) => !k.endsWith("|"));
+  if (!keys.length) return;
+  flushDraft();
+  const made = [];
+  store.update((next) => {
+    for (const key of keys) {
+      const [date, momentId] = key.split("|");
+      const copies = readCopies(date)(next);
+      const original = copies.map((day) => (day.moments || []).find((m) => m.id === momentId)).find(Boolean);
+      if (!original) continue;
+      const copy = clonePage(original);
+      for (const day of copies) {
+        const at = (day.moments || []).findIndex((m) => m.id === momentId);
+        if (at >= 0) day.moments.splice(at + 1, 0, structuredClone(copy));
+      }
+      made.push({ after: key, key: `${date}|${copy.id}` });
+    }
+  });
+  reloadEditorFor([...new Set(keys.map((k) => k.split("|")[0]))]);
+  for (const { after, key } of made) {
+    const at = pm.keys.indexOf(after);
+    pm.keys.splice(at < 0 ? pm.keys.length : at + 1, 0, key);
+  }
+  pm.selected = new Set();
+  pm.selecting = false;
+  logEvent("pages_copied", { count: made.length });
+  pmRender();
+  render();
+  toast(t("pm.copied", { count: made.length }));
+}
+function pmRedate() {
+  const to = pm.redateTo || $("#page-manager [data-pm-date]")?.value || "";
+  if (!DateTag.validDate(to)) return toast(t("pm.redatePick"));
+  const keys = [...pm.selected].filter((k) => !k.endsWith("|") && k.split("|")[0] !== to);
+  if (!keys.length) {
+    pm.redate = false;
+    return pmRender();
+  }
+  flushDraft();
+  const moved = new Map();
+  store.update((next) => {
+    for (const key of keys) {
+      const [date, momentId] = key.split("|");
+      let page = null;
+      for (const day of readCopies(date)(next)) {
+        const m = (day.moments || []).find((x) => x.id === momentId);
+        if (!m) continue;
+        page ||= structuredClone(m);
+        // The day it leaves keeps its own book for anything it still holds.
+        if (!m.bookId) page.bookId = day.bookId;
+        removeMoment(day, momentId);
+      }
+      if (!page) continue;
+      // Its date tag keeps the day its photos were taken.
+      if (!hasDateTag(page) && page.layers?.some((l) => l.bind === "date")) page.captureDate = date;
+      let entry = next.entries.find((e) => e.date === to && !e.isDemo);
+      if (!entry) {
+        next.entries = next.entries.filter((e) => !(e.date === to && e.isDemo));
+        entry = blankEntry(to, page.bookId || defaultBookId());
+        next.entries.push(entry);
+      }
+      (entry.moments ||= []).push(page);
+      entry.updatedAt = new Date().toISOString();
+      const draft = next.drafts?.[to];
+      if (draft) (draft.moments ||= []).push(structuredClone(page));
+      moved.set(key, `${to}|${momentId}`);
+    }
+  });
+  reloadEditorFor([to, ...keys.map((k) => k.split("|")[0])]);
+  pm.keys = pm.keys.map((k) => moved.get(k) || k);
+  if (Array.isArray(pm.custom)) pm.custom = pm.custom.map((k) => moved.get(k) || k);
+  pm.redate = false;
+  pm.selected = new Set();
+  pm.selecting = false;
+  logEvent("pages_redated", { count: moved.size });
+  pmRender();
+  render();
+  toast(t("pm.redated", { count: moved.size, date: shortDate(to) }));
+}
+// The book in the order its photos were taken (each page by its first capture time).
+function pmByCapture() {
+  const items = new Map(pmItems().map((item) => [pageKey(item), item]));
+  const when = (key) => {
+    const item = items.get(key);
+    const p = item?.moment;
+    const at = p?.capturedAt || (p?.layers || []).find((l) => l.capturedAt && !l.gen)?.capturedAt;
+    return at ? new Date(at).getTime() : new Date(`${(p && DateTag.validDate(p.captureDate) ? p.captureDate : item?.date) || "9999-12-31"}T23:59:59`).getTime();
+  };
+  const ranked = pm.keys.map((key, i) => ({ key, i, t: when(key) }));
+  ranked.sort((a, b) => a.t - b.t || a.i - b.i);
+  pm.keys = ranked.map((r) => r.key);
+  pm.order = "custom";
+  pm.notice = t("pm.byCaptureDone");
 }
 function closePageManager() {
   pm = null;
@@ -9008,11 +9535,29 @@ function pmAction(name, target) {
   } else if (name === "pm-select") {
     pm.selecting = !pm.selecting;
     pm.selected = new Set();
+    pm.redate = false;
   } else if (name === "pm-pick") {
     if (pm.selected.has(key)) pm.selected.delete(key);
     else pm.selected.add(key);
   } else if (name === "pm-delete") {
     pmDelete();
+    return true;
+  } else if (name === "pm-dup") {
+    pmDuplicate();
+    return true;
+  } else if (name === "pm-redate") {
+    pm.redate = true;
+  } else if (name === "pm-redate-cancel") {
+    pm.redate = false;
+  } else if (name === "pm-redate-go") {
+    pmRedate();
+    return true;
+  } else if (name === "pm-bycapture") {
+    pmByCapture();
+  } else if (name === "pm-add") {
+    const bookId = pm.bookId;
+    closePageManager();
+    openQuickRecord({ book: bookId });
     return true;
   } else if (name === "pm-open" || name === "pm-edit") {
     if (Date.now() - pmDragEnded < 450) return true;
@@ -9243,11 +9788,10 @@ function settingsPageHTML() {
   // -- Little Keeper: a preview and the companion mode; the rest is in its sheet.
   const k = keeperNow();
   let keeper;
-  if (!k.enabled) keeper = `<section class="s2-sec keeper-card">${title("s2.keeper")}<div class="s2-row"><span><b>${t("keeper.join.title")}</b><small>${t("keeper.settings.offNote")}</small></span><button class="s2-link" data-action="keeper-onboard">${t("keeper.join.yes")} ›</button></div></section>`;
+  // V10.99: how Captain keeps you company — off / quiet / light (one choice).
+  if (!k.enabled) keeper = `<section class="s2-sec keeper-card">${title("s2.keeper")}${companionPickHTML(k)}</section>`;
   else {
-    const g = keeperGrowth();
-    // V10.93: one switch instead of the three modes; tapping always works.
-    keeper = `<section class="s2-sec keeper-card">${title("s2.keeper", `<small>${esc(t("keeper.settings.days", { count: g.reasons.days }))}</small>`)}<div class="s2-keeper">${keeperArt("idle")}<span><b>${esc(Keeper.keeperName(k, languageCode()))}</b><small>${esc(t("keeper.stage." + g.id))}</small></span><span class="s2-keeper-links"><button class="s2-link" data-action="settings-sheet" data-sheet="keeper">${t("s2.keeperManage")} ›</button><button class="s2-link s2-play" data-action="keeper-panel">${esc(tk("s2.keeperPlay", k))} ›</button></span></div>${toggle('data-action="keeper-toggle" data-key="proactive"', k.proactive === true, t("keeper.settings.greet"), t("keeper.settings.greetHint"))}<p class="s2-hint keeper-mode-hint">${t("keeper.settings.quietNote")} ${t("s2.keeperWhere")}</p><button class="kp-quiet keeper-off" data-action="keeper-disable">${t("keeper.settings.turnOff")}</button></section>`;
+    keeper = `<section class="s2-sec keeper-card">${title("s2.keeper")}<div class="s2-keeper">${keeperArt("idle")}<span><b>${esc(Keeper.keeperName(k, languageCode()))}</b><small>${t("cap.role")}</small></span><span class="s2-keeper-links"><button class="s2-link" data-action="settings-sheet" data-sheet="keeper">${t("cap.settings")} ›</button><button class="s2-link s2-play" data-action="keeper-panel">${esc(tk("cap.open", k))} ›</button></span></div>${companionPickHTML(k)}</section>`;
   }
   // -- Look & preferences.
   const current = loadTheme();
@@ -9265,6 +9809,13 @@ function settingsPageHTML() {
   const samples = state().entries.filter((e) => e.isDemo).length;
   const about = `<section class="s2-sec s2-about">${title("s2.about")}${more('data-action="whats-new"', t("news.title"), `V${esc(LATEST)}`, hasUnseen())}${more('data-action="tour-replay"', t("s2.tour"), t("s2.tourAgain"))}${more('data-action="settings-sheet" data-sheet="licenses"', t("settings.licenses"))}${samples ? more('data-action="settings-sheet" data-sheet="samples"', t("samples.title"), t("s2.sampleDays", { count: samples })) : ""}${more('data-action="settings-sheet" data-sheet="testlog"', t("testlog.title"))}${more('data-action="settings-sheet" data-sheet="labs"', t("labs.title"), t(labsOn() ? "s2.on" : "s2.off"))}${labsOn() && account ? more('data-action="sign-out"', t("s2.welcome"), t("s2.dataKept")) : ""}</section>`;
   return `<div class="s2"><div class="settings-nav s2-nav"><button class="back-button" data-action="settings-back">‹ ${t("settings.back")}</button><span>${t("s2.kicker")}</span><i aria-hidden="true"></i></div><h1 class="page-title visually-hidden">${t("settings.title")}</h1>${me}${keeper}${look}${data}${about}<p class="s2-foot">Capiday<small>V${esc(LATEST)} · ${t("settings.subtitle")}</small></p></div>`;
+}
+// V10.99 · Captain's company: off (Captain hidden) / quiet (the drawing only)
+// / light (finds earlier memories, a short word when a book is done).
+function companionPickHTML(k) {
+  const now = !k.enabled ? "off" : k.companion;
+  const opt = (m) => `<button role="radio" class="s2-comp-opt" data-action="keeper-companion" data-mode="${m}" aria-checked="${m === now}"><b>${t("cap.mode." + m)}</b><small>${t("cap.modeNote." + m)}</small></button>`;
+  return `<div class="s2-companion" role="radiogroup" aria-label="${esc(t("cap.modeTitle"))}">${["off", "quiet", "light"].map(opt).join("")}</div>`;
 }
 // One personal mark (Settings header, the editor, the welcome page).
 function profileMarkHTML(avatar, name, size, label = "") {
@@ -9292,15 +9843,13 @@ function settingsSheetHTML(kind) {
   const head = (key) => `<div class="kp-title"><span></span><b>${t(key)}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>`;
   if (kind === "profile") return profileSheetHTML(head);
   if (kind === "keeper") {
+    // V10.99 · Captain's settings: how Captain keeps you company, its look
+    // (the wardrobe moved here from the panel), its name and hello-first.
+    // No levels or growth shown (the counts stay in the journal, unused).
     const k = keeperNow();
-    if (!k.enabled) return `${head("s2.keeperManage")}<p class="s2-hint">${t("keeper.settings.offNote")}</p>`;
-    const g = keeperGrowth();
-    const config = Keeper.keeperConfig(features);
-    const leaves = config.stages.map((_, i) => `<i class="${i <= g.index ? "on" : ""}"></i>`).join("");
+    if (!k.enabled) return `${head("cap.settings")}${companionPickHTML(k)}<p class="s2-hint">${t("keeper.settings.offNote")}</p>`;
     const row = (key, on, hint, enabled = true) => `<button class="privacy-row s2-toggle" data-action="keeper-toggle" data-key="${key}" role="switch" aria-checked="${on}" ${enabled ? "" : "disabled"}><span><b>${t(key === "proactive" ? "keeper.settings.greet" : "keeper.settings." + key)}</b><small>${hint}</small></span><i class="switch ${on ? "on" : ""}" aria-hidden="true"></i></button>`;
-    // V10.93: no modes; the hello-first switch (also on the Settings card);
-    // reading earlier pages is not offered (later only per page).
-    return `${head("s2.keeperManage")}<div class="keeper-profile">${keeperArt("idle")}<span><b>${esc(Keeper.keeperName(k, languageCode()))}</b><small>${esc(t("keeper.stage." + g.id))} · ${esc(t("keeper.settings.days", { count: g.reasons.days }))}</small><span class="keeper-leaves" aria-hidden="true">${leaves}</span></span></div>${keeperLooksHTML()}<label class="s2-field keeper-name-edit">${t("keeper.onboard.name")}<input data-keeper-rename maxlength="12" value="${esc(k.name)}" placeholder="${esc(Keeper.defaultName(k.animal, languageCode()))}"></label>${row("proactive", k.proactive === true, t("keeper.settings.greetHint"))}<p class="s2-hint">${t("keeper.settings.growthNote")}</p><button class="kp-quiet keeper-off" data-action="keeper-disable">${t("keeper.settings.turnOff")}</button><p class="s2-hint">${t("keeper.settings.offKeeps")}</p>`;
+    return `${head("cap.settings")}<div class="keeper-profile">${keeperArt("idle")}<span><b>${esc(Keeper.keeperName(k, languageCode()))}</b><small>${t("cap.role")}</small></span></div><h3 class="s2-sub">${t("cap.modeTitle")}</h3>${companionPickHTML(k)}<h3 class="s2-sub">${t("corner.look")}</h3>${keeperLooksHTML()}<label class="s2-field keeper-name-edit">${t("keeper.onboard.name")}<input data-keeper-rename maxlength="12" value="${esc(k.name)}" placeholder="${esc(Keeper.defaultName(k.animal, languageCode()))}"></label>${row("proactive", k.proactive === true, t("keeper.settings.greetHint"))}<p class="s2-hint">${t("keeper.settings.offKeeps")}</p>`;
   }
   if (kind === "privacy") return `${head("s2.privacyNotes")}<ul class="privacy-facts"><li>${t("privacy.factDevice")}</li><li>${t("privacy.factPhotos")}</li><li>${t("privacy.factNothingSent")}</li><li>${t("privacy.factDemo")}</li><li>${t("settings.backupNote")}</li><li>${t("privacy.hideTodayHint")}</li><li>${t("privacy.shareListHint")}</li><li>${t("s2.aiNote")}</li></ul>`;
   if (kind === "licenses") return `${head("settings.licenses")}<p class="s2-hint">${t("settings.licensesNote")}</p><p class="s2-hint">${t("settings.systemFonts")}</p><div class="s2-links">${catalog.fonts.map((font) => `<a href="library/fonts/${font.license}" target="_blank" rel="noopener">${esc(font.name)} · SIL OFL 1.1 ↗</a>`).join("")}<a href="library/stickers/LittleDays-Original-Assets.txt" target="_blank" rel="noopener">Capiday Original Artwork ↗</a></div>`;
@@ -9394,7 +9943,7 @@ function openShelfMenu(bookId) {
     : linked
       ? `<div class="shelf-menu-danger"><p>${esc(t("shelf.deleteLinked", { count: linked }))}</p></div>`
       : `<button class="contribute-option danger-option" data-action="shelf-delete" data-book="${esc(bookId)}"><b>${t("shelf.deleteBook")}</b><small>${t("shelf.deleteEmptyHint")}</small></button>`;
-  dialog.innerHTML = `<div class="choose-sheet page-menu-sheet shelf-menu"><div class="choose-grabber" aria-hidden="true"></div><h2>${esc(book.title)}</h2><button class="contribute-option" data-action="edit-book" data-book="${esc(bookId)}"><b>✎ ${t("shelf.editBook")}</b><small>${t("shelf.editBookHint")}</small></button>${pages ? `<button class="contribute-option" data-action="pm-open" data-book="${esc(bookId)}"><b>☰ ${t("pm.manageShelf")}</b><small>${t("pm.manageShelfHint")}</small></button>` : ""}<p class="shelf-menu-note">${t("shelf.moveHint")}</p>${del}<button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
+  dialog.innerHTML = `<div class="choose-sheet page-menu-sheet shelf-menu"><div class="choose-grabber" aria-hidden="true"></div><h2>${esc(book.title)}</h2><button class="contribute-option" data-action="edit-book" data-book="${esc(bookId)}"><b>✎ ${t("shelf.editBook")}</b><small>${t("shelf.editBookHint")}</small></button>${pages ? `<button class="contribute-option" data-action="pm-open" data-book="${esc(bookId)}"><b>☰ ${t("pm.manageShelf")}</b><small>${t("pm.manageShelfHint")}</small></button><button class="contribute-option" data-action="book-style-open" data-book="${esc(bookId)}"><b>✦ ${t("bs.open")}</b><small>${t("bs.hint")}</small></button>` : ""}<p class="shelf-menu-note">${t("shelf.moveHint")}</p>${del}<button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
   if (!dialog.open) dialog.showModal();
 }
 async function deleteEmptyBook(bookId) {
@@ -10484,12 +11033,32 @@ async function action(target) {
     if (draft) toast(t("ms.keptDraft"));
     return;
   }
+  if (actionName === "memory-ratio" && memoryStudio?.bookId) {
+    const ratio = target.dataset.ratio === PHONE_RATIO ? PHONE_RATIO : "4:5";
+    relayoutMemoryBook(memoryStudio.bookId, null, ratio);
+    logEvent("memory_ratio", { ratio });
+    return render();
+  }
   if (actionName === "memory-style" && memoryStudio?.bookId) {
     relayoutMemoryBook(memoryStudio.bookId, target.dataset.style);
     logEvent("memory_style", { style: target.dataset.style });
     return render();
   }
   if (actionName === "memory-page") return memoryPageSheet(target.dataset.date, target.dataset.moment);
+  if (actionName === "memory-cover") return memoryCoverSheet();
+  if (actionName === "memory-cover-pick" && memoryStudio?.bookId) {
+    const ref = target.dataset.ref || "";
+    // Only a picture from this book's own pages can be its cover.
+    if (!memoryCoverChoices(memoryStudio.bookId).includes(ref)) return;
+    store.update((s) => {
+      const book = s.books.find((b) => b.id === memoryStudio.bookId);
+      if (book) book.coverImage = ref;
+    });
+    logEvent("memory_cover", {});
+    $("#choose-dialog").close();
+    render();
+    return toast(t("ms.coverChanged"));
+  }
   if (actionName === "memory-line-save") {
     const text = String($("#choose-dialog [data-mem-line]")?.value || "").trim();
     updateMemoryPage(target.dataset.date, target.dataset.moment, (m, date) => {
@@ -10832,7 +11401,79 @@ async function action(target) {
   }
   if (actionName === "reader-back") return closeReader();
   if (actionName === "reader-thumbs") return openReaderThumbs();
+  if (actionName === "reader-play") return readerAuto.on ? stopReaderAuto() : startReaderAuto();
+  if (actionName === "reader-speed") {
+    const n = Number(target.dataset.speed);
+    if (!READER_SPEEDS.includes(n)) return;
+    try {
+      localStorage.setItem(READER_SPEED_KEY, String(n));
+    } catch {}
+    refreshReaderAuto();
+    if (readerAuto.on) scheduleReaderAuto();
+    return;
+  }
   if (actionName === "reader-more") return openReaderMore();
+  if (actionName === "reader-controls") {
+    const on = !readerControlsAlways();
+    try {
+      if (on) localStorage.setItem(READER_CONTROLS_KEY, "always");
+      else localStorage.removeItem(READER_CONTROLS_KEY);
+    } catch {}
+    target.setAttribute("aria-checked", String(on));
+    target.querySelector(".switch")?.classList.toggle("on", on);
+    return;
+  }
+  if (actionName === "phone-variant" && editor && !isDayPage()) {
+    const variant = Math.max(0, Math.min(PHONE_VARIANTS - 1, Number(target.dataset.variant) || 0));
+    (async () => {
+      if (activePage().layoutEdited && !(await askConfirm(t("pv.confirm"), { ok: t("pv.apply") }))) return;
+      changeTarget((p) => {
+        p.phoneVariant = variant;
+        p.layoutTemplate = "scrapbook";
+        layoutStoryPage(p, false, editor.date);
+      });
+      logEvent("phone_variant", { variant });
+      undoToast("pv.done");
+    })();
+    return;
+  }
+  if (actionName === "book-style-open") return openBookStyle(target.dataset.book || readerBook || selectedBook || memoryStudio?.bookId);
+  if (actionName === "bs-set" && bsSheet) {
+    bsSheet.draft[target.dataset.key] = target.dataset.value;
+    return renderBookStyle();
+  }
+  if (actionName === "bs-include" && bsSheet) {
+    bsSheet.includeEdited = !bsSheet.includeEdited;
+    return renderBookStyle();
+  }
+  if (actionName === "bs-apply" && bsSheet) return applyBookStyle();
+  if (actionName === "date-tag-open") return openDateTagSheet({ scope: target.dataset.scope || "page", bookId: target.dataset.book || "" });
+  if (actionName === "dt-set" && dtSheet) {
+    const { key, value } = target.dataset;
+    dtSheet.draft[key] = value === "true" ? true : value === "false" ? false : value;
+    return renderDateTagSheet();
+  }
+  if (actionName === "dt-toggle" && dtSheet) {
+    dtSheet.draft[target.dataset.key] = !dtSheet.draft[target.dataset.key];
+    return renderDateTagSheet();
+  }
+  if (actionName === "dt-scope" && dtSheet) {
+    dtSheet.scope = target.dataset.scope === "book" ? "book" : "page";
+    return renderDateTagSheet();
+  }
+  if (actionName === "dt-reset-spot" && dtSheet) return resetDateTagSpot();
+  if (actionName === "dt-save" && dtSheet) return saveDateTag();
+  if (actionName === "reader-folio") {
+    const on = !folioOn();
+    try {
+      if (on) localStorage.setItem(FOLIO_KEY, "on");
+      else localStorage.removeItem(FOLIO_KEY);
+    } catch {}
+    applyFolio();
+    target.setAttribute("aria-checked", String(on));
+    target.querySelector(".switch")?.classList.toggle("on", on);
+    return;
+  }
   if (actionName === "reader-full") return openReaderFullText();
   if (actionName === "reader-go") {
     if ($("#choose-dialog")?.open) $("#choose-dialog").close();
@@ -10933,7 +11574,32 @@ async function action(target) {
     logEvent("book_reorder", { kind: "step" });
     render();
   }
-  if (actionName === "book-share") await shareBook(target.dataset.book);
+  if (actionName === "book-share") openShareSheet(target.dataset.book);
+  if (actionName === "share-scope") {
+    if (!shareSel) return;
+    shareSel.mode = target.dataset.scope === "pick" ? "pick" : "all";
+    return openShareSheet(shareSel.book, { keep: true });
+  }
+  if (actionName === "share-page") {
+    if (!shareSel) return;
+    const at = Number(target.dataset.at);
+    if (shareSel.picked.has(at)) shareSel.picked.delete(at);
+    else shareSel.picked.add(at);
+    target.setAttribute("aria-pressed", String(shareSel.picked.has(at)));
+    const go = $("#choose-dialog [data-action='share-pdf']");
+    if (go) go.textContent = t("share.pdfPicked", { count: shareSel.picked.size });
+    return;
+  }
+  if (actionName === "share-pdf") {
+    const sel = shareSel;
+    if (!sel) return;
+    if (sel.mode === "pick" && !sel.picked.size) return toast(t("share.pickSome"));
+    $("#choose-dialog").close();
+    shareSel = null;
+    await shareBook(sel.book, sel.mode === "pick" ? { only: new Set(sel.picked) } : {});
+    return;
+  }
+  if (actionName === "share-manage") return toast(t("share.noLinks"));
   if (actionName === "book-suggest") openSuggestedBook(target.dataset.preset);
   if (actionName === "greeting-name") return openNameSheet();
   if (actionName === "greeting-save") {
@@ -10978,6 +11644,34 @@ async function action(target) {
   if (actionName === "keeper-panel") {
     keeperChat = [];
     return openKeeperPanel("home");
+  }
+  // V10.99 · the memory Captain found: open it in the reader, or find another.
+  if (actionName === "cap-open") {
+    const bookId = target.dataset.book;
+    if (!state().books.some((b) => b.id === bookId)) return;
+    logEvent("captain_memory_open", { kind: captainFind?.kind || "" });
+    $("#choose-dialog").close();
+    return openReader(bookId, target.dataset.key === "cover" ? Reader.COVER : target.dataset.key);
+  }
+  if (actionName === "cap-next") {
+    if (captainFind) captainFindSeen.push(Keeper.memoryKey(captainFind));
+    captainFind = null;
+    return openKeeperPanel("home");
+  }
+  // V10.99 · how Captain keeps you company: off (hidden) / quiet / light.
+  if (actionName === "keeper-companion") {
+    const mode = target.dataset.mode;
+    if (mode === "off") {
+      saveKeeper((k) => Object.assign(k, { enabled: false, invite: "dismissed" }));
+      keeperLine = "";
+      logEvent("keeper_off", {});
+    } else if (Keeper.COMPANION.includes(mode)) {
+      const index = keeperGrowth().index;
+      saveKeeper((k) => Object.assign(k, { enabled: true, companion: mode, invite: "shown", lastStage: k.enabled ? k.lastStage : index, since: k.since || dateKey() }));
+      logEvent("keeper_companion", { mode });
+    } else return;
+    if (settingsSheet) openSettingsSheet(settingsSheet);
+    return render();
   }
   if (actionName === "keeper-view") return openKeeperPanel(target.dataset.view || "home");
   if (actionName === "pr-poke") return prPlay();
@@ -11024,7 +11718,7 @@ async function action(target) {
     }
     if (what === "write") {
       keeperChat.push({ who: "keeper", text: t("kp.writeLater") });
-      return openKeeperPanel("home");
+      return openKeeperPanel("chat");
     }
     $("[data-keeper-say]")?.focus();
     return;
@@ -12254,8 +12948,8 @@ function markSwapTarget(event, layer) {
 }
 function swapPhotos(a, b, from) {
   const fit = (layer, box) => {
-    const aspect = layer.aspect || ((Number(layer.w) || 42) / (Number(layer.h) || 34)) * 0.8;
-    const size = fitPhoto(aspect, box.w, box.h, layer.frame || "border");
+    const aspect = layerAspect({ ...layer, w: Number(layer.w) || 42, h: Number(layer.h) || 34 }, activePage());
+    const size = fitPhoto(aspect, box.w, box.h, layer.frame || "border", pageRatioOf(activePage()));
     return { x: box.x, y: box.y, w: Math.round(size.w * 100) / 100, h: Math.round(size.h * 100) / 100, rotation: box.rotation };
   };
   const spotB = { x: b.x, y: b.y, w: Number(b.w) || 42, h: Number(b.h) || 34, rotation: b.rotation || 0 };
@@ -13131,7 +13825,14 @@ async function saveBookForm() {
     // V10.51: edited from the shelf's ··· → back on the shelf with the card still out.
     const fromShelf = dialogKind === "edit-book" && page === "books" && !selectedBook && pulledBook === book.id;
     try {
-      store.update((next) => saveBook(next, book));
+      // V10.101: what the dialog does not edit (page order, Book Style, the
+      // memory book's own facts) is read from the journal as it is now, so a
+      // change made while the dialog was open (管理页面, 整本书风格) is kept.
+      store.update((next) => {
+        const live = next.books.find((b) => b.id === book.id);
+        if (live) for (const key of ["pageOrder", "customOrder", "bookStyle", "memory"]) key in live ? (book[key] = structuredClone(live[key])) : delete book[key];
+        saveBook(next, book);
+      });
     } catch (error) {
       throw Object.assign(new Error(error?.message || "save"), { code: error?.code === "stale-state" ? "stale-state" : error?.message?.startsWith("error.") ? error.message : "save" });
     }
@@ -13414,7 +14115,7 @@ function studioReplacePhoto(layerId, item) {
     layer.text = item.name || layer.text;
     layer.crop = { x: 50, y: 50, zoom: 1 };
     if (item.aspect && !layer.shape && !layer.drawing) {
-      const box = fitPhoto(item.aspect, Number(layer.w) || 42, Number(layer.h) || 34, layer.frame || "border");
+      const box = fitPhoto(item.aspect, Number(layer.w) || 42, Number(layer.h) || 34, layer.frame || "border", pageRatioOf(entry));
       layer.aspect = Math.round(item.aspect * 1000) / 1000;
       layer.w = Math.round(box.w * 100) / 100;
       layer.h = Math.round(box.h * 100) / 100;
@@ -14046,6 +14747,8 @@ function exportOptionsFor(dayPage, date, suffix = "", withList = false) {
     catalog,
     fontFamily,
     dayPage,
+    hideFolio: !folioOn(),
+    folioFor: (p) => folioShown(p),
     date,
     suffix,
     growthCard: (layer) => {
@@ -14196,6 +14899,27 @@ async function v31Action(target) {
     case "audio-skin-set":
       setAudioSkin(target.dataset.skin);
       return true;
+    case "video-full": {
+      // V10.99: the video full screen (iPhone: the system player); Done comes back to the page.
+      const video = target.closest(".media-layer")?.querySelector("video");
+      if (!video) return true;
+      if (page === "reader" && readerAuto.on) stopReaderAuto({ show: false });
+      if (!recorder) setAudioSession("playback");
+      logEvent("reader_video_full", {});
+      try {
+        if (typeof video.webkitEnterFullscreen === "function") {
+          video.play().catch(() => {});
+          video.webkitEnterFullscreen();
+        } else if (video.requestFullscreen) {
+          video.controls = true;
+          video.requestFullscreen().then(() => video.play().catch(() => {}), () => {});
+          video.onfullscreenchange = () => {
+            if (!document.fullscreenElement) video.controls = false;
+          };
+        }
+      } catch {}
+      return true;
+    }
     case "ctx-play":
     case "layer-play": {
       // From the selected video's tools (V10.23) or the play button on the paper.
@@ -16564,10 +17288,13 @@ function blankEntry(date, bookId) {
   return { id: id(), date, title: "", body: "", mood: "", bookId, photo: "", template: "cute", font: "serif", layers: [], media: [], moments: [], fieldValues: {}, isDemo: false, updatedAt: new Date().toISOString() };
 }
 // One page of the book from planned items (photos, or a video on its own).
-function memoryMoment(entry, items, { bookId, date, first, variant, style }) {
+function memoryMoment(entry, items, { bookId, date, first, variant, style, ratio }) {
   const lead = items.find((i) => i.reliable && Number.isFinite(i.time));
-  const m = createMoment(entry, { time: first ? memoryDayLabel(date) : lead ? clockLabel(lead.time) : "" });
+  // V10.101: the date shown is the date tag (from the photos' capture day); the time stays a time.
+  const m = createMoment(entry, { time: lead ? clockLabel(lead.time) : "" });
   m.bookId = bookId;
+  m.captureDate = lead ? Mem.dayKeyOf(lead.time) : date;
+  if (ratio === PHONE_RATIO) m.pageRatio = PHONE_RATIO;
   m.layoutTemplate = "scrapbook";
   m.layoutStyle = style;
   m.layoutVariant = variant;
@@ -16603,10 +17330,13 @@ function buildMemoryBook(items) {
     coverImage: cover?.ref || "",
     visibility: "private",
     fields: [],
-    memory: { from, to, state: "draft", style, createdAt: new Date().toISOString(), newDays: [] },
+    // V10.99: new memory books are phone pages (9:16); 纸本 4:5 is one tap away.
+    memory: { from, to, state: "draft", style, ratio: PHONE_RATIO, createdAt: new Date().toISOString(), newDays: [] },
   };
   let variant = 0;
   for (const day of plan.days) quietStampDays.add(day.date);
+  buildingBook = book;
+  try {
   store.update((s) => {
     s.books.push(book);
     const target = s.books[s.books.length - 1];
@@ -16620,7 +17350,7 @@ function buildMemoryBook(items) {
         target.memory.newDays.push(day.date);
       }
       entry.moments ||= [];
-      const made = Mem.planPages(day.items, dayIndex).map((pg, i) => memoryMoment(entry, pg.items, { bookId: book.id, date: day.date, first: i === 0, variant: variant++ % 3, style }));
+      const made = Mem.planPages(day.items, dayIndex, { phone: true }).map((pg, i) => memoryMoment(entry, pg.items, { bookId: book.id, date: day.date, first: i === 0, variant: variant++ % 3, style, ratio: PHONE_RATIO }));
       entry.moments.push(...made);
       entry.updatedAt = new Date().toISOString();
       // An unsaved draft of that day gets the same pages (a draft is what
@@ -16632,6 +17362,9 @@ function buildMemoryBook(items) {
       }
     });
   });
+  } finally {
+    buildingBook = null;
+  }
   reloadEditorFor(plan.days.map((d) => d.date));
   if (memoryStudio) memoryStudio.undated = plan.undated;
   return book.id;
@@ -16666,14 +17399,264 @@ function updateMemoryPage(date, momentId, change) {
   });
   reloadEditorFor([date]);
 }
-function relayoutMemoryBook(bookId, style) {
+// ---------- V10.101 · Book Style (整本书风格) ----------
+// One place for the look of a whole book: page shape, date tag, background,
+// photo frame, the font of its generated words, decorations and the CAPIDAY
+// footer. "" means "as each page is". A batch change is previewed first and
+// never touches a page arranged by hand unless the person says so; any page
+// can still be changed on its own in Journal Studio afterwards.
+const BS_FRAMES = ["bare", "border", "polaroid"];
+const BS_FONTS = ["hei", "song", "kai", "zh-wenkai", "handwritten"];
+function applyBookStyleLook(target, bs, { keepBg = false } = {}) {
+  if (bs.paper && !keepBg && !/^(media|photo):/.test(target.backdrop || "")) {
+    target.template = bs.paper;
+    if (/^scene:color-/.test(target.backdrop || "")) delete target.backdrop;
+  }
+  if (BS_FRAMES.includes(bs.frame)) {
+    const ratio = pageRatioOf(target);
+    for (const l of target.layers || [])
+      if (l.kind === "photo" && l.mediaRef && !l.gen && !l.deco && !l.drawing && !l.shape && (l.frame || "bare") !== bs.frame) {
+        const box = fitPhoto(layerAspect(l, target), Number(l.w) || 42, Number(l.h) || 34, bs.frame, ratio);
+        Object.assign(l, { frame: bs.frame, w: Math.round(box.w * 100) / 100, h: Math.round(box.h * 100) / 100 });
+      }
+  }
+  if (bs.font) {
+    target.font = bs.font;
+    for (const l of target.layers || []) if (l.kind === "text" && (l.bind === "title" || l.bind === "caption")) l.fontId = bs.font;
+  }
+  if (bs.deco === "off") target.layers = (target.layers || []).filter((l) => !l.deco);
+}
+let bsSheet = null;
+function openBookStyle(bookId) {
+  const book = state().books.find((b) => b.id === bookId);
+  if (!book) return;
+  if ($("#form-dialog")?.open) $("#form-dialog").close();
+  flushDraft();
+  const st = book.bookStyle || {};
+  bsSheet = { bookId, draft: { ratio: book.memory ? (book.memory.ratio === PHONE_RATIO ? PHONE_RATIO : "4:5") : "", paper: st.paper || "", frame: st.frame || "", font: st.font || "", deco: st.deco || "", folio: st.folio || "" }, includeEdited: false };
+  renderBookStyle();
+  logEvent("book_style_open", {});
+}
+// What a batch change would do: the pages it would change, and those it skips.
+function bookStylePlan(bookId, includeEdited) {
+  const pages = memoryPagesOrBook(bookId);
+  // A page being edited counts as arranged by hand if its draft copy is.
+  const live = new Map(bookMomentsWithDrafts(bookId).map((m) => [m.id, m]));
+  const byHand = (p) => Boolean(p.moment.layoutEdited || live.get(p.moment.id)?.layoutEdited);
+  const edited = pages.filter(byHand);
+  return { pages, edited, changed: includeEdited ? pages : pages.filter((p) => !byHand(p)) };
+}
+// A page with the draft applied (a copy: nothing is saved until 应用).
+function bookStylePreviewPage(page, book, draft, date) {
+  const copy = structuredClone(page);
+  const bs = { ...(book.bookStyle || {}), ...Object.fromEntries(["paper", "frame", "font", "deco", "folio"].map((k) => [k, draft[k]])) };
+  const fake = { ...book, bookStyle: bs, memory: book.memory ? { ...book.memory, ratio: draft.ratio || book.memory.ratio } : book.memory };
+  const before = buildingBook;
+  buildingBook = fake;
+  try {
+    if (draft.ratio && copy.layoutTemplate === "scrapbook") {
+      if (draft.ratio === PHONE_RATIO) copy.pageRatio = PHONE_RATIO;
+      else delete copy.pageRatio;
+    }
+    if (copy.layoutTemplate === "scrapbook" && !copy.layoutEdited) layoutStoryPage(copy, false, date);
+    else applyBookStyleLook(copy, bs);
+  } finally {
+    buildingBook = before;
+  }
+  return copy;
+}
+function renderBookStyle() {
+  const b = bsSheet;
+  const book = state().books.find((x) => x.id === b.bookId);
+  if (!book) return;
+  const d = b.draft;
+  const plan = bookStylePlan(book.id, b.includeEdited);
+  const sample = plan.pages.find((p) => !p.moment.layoutEdited) || plan.pages[0];
+  const seg = (key, values) => `<div class="dt-seg" role="group">${values.map(([v, text]) => `<button data-action="bs-set" data-key="${key}" data-value="${esc(v)}" aria-pressed="${String(d[key]) === String(v)}">${esc(text)}</button>`).join("")}</div>`;
+  const keep = ["", t("bs.keep")];
+  const en = languageCode() === "en";
+  const fontName = (f) => (TYPE_FONTS.find(([id]) => id === f) || [f, f, f])[en ? 2 : 1];
+  const preview = sample ? `<div class="bs-preview"><span class="reader-thumb-paper" inert>${sharedCanvasHTML(bookStylePreviewPage(sample.moment, book, d, sample.date), ctx(), { readOnly: true })}</span><small>${t("bs.previewNote")}</small></div>` : "";
+  const dateRow = `<button class="contribute-option bs-date" data-action="date-tag-open" data-scope="book" data-book="${esc(book.id)}"><b>${t("dt.title")}</b><small>${esc(DateTag.dateTagSettings(book, null).show ? DateTag.formatDateTag(dateKey(), DateTag.dateTagSettings(book, null), tagLang()) : t("dt.hiddenPreview"))} ›</small></button>`;
+  const edited = plan.edited.length ? `<button class="privacy-row s2-toggle" data-action="bs-include" role="switch" aria-checked="${b.includeEdited}"><span><b>${t("bs.includeEdited", { count: plan.edited.length })}</b><small>${t("bs.includeEditedNote")}</small></span><i class="switch ${b.includeEdited ? "on" : ""}" aria-hidden="true"></i></button>` : "";
+  $("#choose-dialog").innerHTML = `<div class="choose-sheet dt-sheet bs-sheet" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="bg-head"><button class="bg-cancel" data-action="choose-close">${t("cancel")}</button><b>${t("bs.open")}</b><button class="primary" data-action="bs-apply" ${plan.pages.length ? "" : "disabled"}>${t("bs.apply")}</button></div>${preview}${book.memory ? `<span class="small-label">${t("ms.ratio")}</span>${seg("ratio", [[PHONE_RATIO, t("ms.ratioPhone")], ["4:5", t("ms.ratioPaper")]])}` : ""}${dateRow}<span class="small-label">${t("bs.paper")}</span>${seg("paper", [keep, ...features.templates.slice(0, 6).map((tp) => [tp.id, t("template." + tp.id)])])}<span class="small-label">${t("bs.frame")}</span>${seg("frame", [keep, ...BS_FRAMES.map((f) => [f, t("bs.frame." + f)])])}<span class="small-label">${t("bs.font")}</span>${seg("font", [keep, ...BS_FONTS.map((f) => [f, fontName(f)])])}<span class="small-label">${t("bs.deco")}</span>${seg("deco", [keep, ["on", t("bs.deco.on")], ["off", t("bs.deco.off")]])}<span class="small-label">${t("bs.folio")}</span>${seg("folio", [["", t("bs.folio.reader")], ["on", t("bs.folio.on")], ["off", t("bs.folio.off")]])}<p class="bs-summary">${esc(t("bs.summary", { count: plan.changed.length }))}</p>${edited}</div>`;
+  if (!$("#choose-dialog").open) $("#choose-dialog").showModal();
+}
+async function applyBookStyle() {
+  const b = bsSheet;
+  const book = state().books.find((x) => x.id === b.bookId);
+  if (!book) return;
+  const d = { ...b.draft };
+  const plan = bookStylePlan(book.id, b.includeEdited);
+  if (b.includeEdited && plan.edited.length) {
+    $("#choose-dialog").close();
+    if (!(await askConfirm(t("bs.confirmEdited", { count: plan.edited.length }), { ok: t("bs.apply") }))) return renderBookStyle();
+  }
+  const touch = new Set(plan.changed.map((p) => p.moment.id));
+  const dates = [...new Set(plan.pages.map((p) => p.date))];
   store.update((s) => {
-    const book = s.books.find((b) => b.id === bookId);
-    if (book?.memory) book.memory.style = style;
+    const bk = s.books.find((x) => x.id === book.id);
+    if (!bk) return;
+    const next = { ...(bk.bookStyle || {}) };
+    for (const key of ["paper", "frame", "font", "deco", "folio"]) d[key] ? (next[key] = d[key]) : delete next[key];
+    bk.bookStyle = next;
+    if (bk.memory && d.ratio) bk.memory.ratio = d.ratio;
+    buildingBook = bk;
     for (const day of [...s.entries, ...Object.values(s.drafts || {})])
       for (const m of day.moments || [])
+        if ((m.bookId || day.bookId) === bk.id && touch.has(m.id)) {
+          if (bk.memory && d.ratio && m.layoutTemplate === "scrapbook") {
+            if (d.ratio === PHONE_RATIO) m.pageRatio = PHONE_RATIO;
+            else delete m.pageRatio;
+          }
+          if (m.layoutTemplate === "scrapbook" && !m.layoutEdited) layoutStoryPage(m, false, day.date);
+          else applyBookStyleLook(m, next);
+        }
+    buildingBook = null;
+  });
+  buildingBook = null;
+  reloadEditorFor(dates);
+  logEvent("book_style_applied", { pages: touch.size, edited: b.includeEdited });
+  bsSheet = null;
+  if ($("#choose-dialog")?.open) $("#choose-dialog").close();
+  render();
+  toast(t("bs.applied", { count: touch.size }));
+}
+// ---------- V10.101 · Date Tag settings ----------
+// One sheet for a page (from Journal Studio) or the whole book (Book Style):
+// shown / hidden, language, format, weekday, year, capture date or a date of
+// the person's own, back to its default place. 应用范围 says whether it is this
+// page only or the book. Only what is shown changes; photos keep their own
+// capture time. Hiding gives the space back on pages laid out automatically.
+let dtSheet = null;
+function openDateTagSheet({ scope = "page", bookId = "" } = {}) {
+  const inStudio = page === "studio" && editor && !isDayPage();
+  const pageNow = inStudio ? activePage() : null;
+  const book = bookId ? state().books.find((b) => b.id === bookId) : bookOfPage(pageNow);
+  if (!book && !pageNow) return;
+  const base = DateTag.dateTagSettings(book, null);
+  dtSheet = { bookId: book?.id || "", momentId: pageNow?.id || "", date: inStudio ? editor.date : "", scope: pageNow ? scope : "book", canPage: Boolean(pageNow), draft: pageNow ? DateTag.dateTagSettings(book, pageNow) : base };
+  renderDateTagSheet();
+  logEvent("date_tag_open", { scope: dtSheet.scope });
+}
+function renderDateTagSheet() {
+  const d = dtSheet.draft;
+  const dialog = $("#choose-dialog");
+  const pageNow = dtSheet.momentId ? activePage() : null;
+  const iso = d.source === "custom" && DateTag.validDate(d.custom) ? d.custom : DateTag.captureDateOf(pageNow, dtSheet.date) || dateKey();
+  const preview = d.show ? DateTag.formatDateTag(iso, d, tagLang()) : t("dt.hiddenPreview");
+  const seg = (key, values, label) => `<div class="dt-seg" role="group">${values.map(([v, text]) => `<button data-action="dt-set" data-key="${key}" data-value="${v}" aria-pressed="${String(d[key]) === String(v)}">${esc(text)}</button>`).join("")}</div>`;
+  const sw = (key, label) => `<button class="privacy-row s2-toggle dt-switch" data-action="dt-toggle" data-key="${key}" role="switch" aria-checked="${Boolean(d[key])}"><span><b>${label}</b></span><i class="switch ${d[key] ? "on" : ""}" aria-hidden="true"></i></button>`;
+  const ex = DateTag.formatExamples(d.lang, tagLang());
+  const body = d.show
+    ? `<span class="small-label">${t("dt.lang")}</span>${seg("lang", [["app", t("dt.lang.app")], ["zh", "中文"], ["en", "English"]])}<span class="small-label">${t("dt.format")}</span>${seg("format", DateTag.FORMATS.map((f) => [f, ex[f]]))}${sw("weekday", t("dt.weekday"))}${sw("year", t("dt.year"))}<span class="small-label">${t("dt.source")}</span>${seg("source", [["capture", t("dt.source.capture")], ["custom", t("dt.source.custom")]])}${d.source === "custom" ? `<label class="field dt-custom">${t("dt.customDate")}<input type="date" data-dt-custom value="${esc(DateTag.validDate(d.custom) ? d.custom : iso)}"></label><p class="save-help">${t("dt.customNote")}</p>` : `<p class="save-help">${t("dt.captureNote")}</p>`}${pageNow && pageNow.layers.some((l) => l.bind === "date") ? `<span class="small-label">${t("dt.position")}</span><div class="dt-seg"><button data-action="dt-reset-spot">${t("dt.position.default")}</button></div><p class="save-help">${t("dt.position.note")}</p>` : ""}`
+    : `<p class="save-help">${t("dt.hiddenNote")}</p>`;
+  const scope = dtSheet.canPage ? `<span class="small-label">${t("dt.scope")}</span><div class="dt-seg" role="group"><button data-action="dt-scope" data-scope="page" aria-pressed="${dtSheet.scope === "page"}">${t("dt.scope.page")}</button><button data-action="dt-scope" data-scope="book" aria-pressed="${dtSheet.scope === "book"}" ${dtSheet.bookId ? "" : "disabled"}>${t("dt.scope.book")}</button></div>` : "";
+  dialog.innerHTML = `<div class="choose-sheet dt-sheet" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="bg-head"><button class="bg-cancel" data-action="choose-close">${t("cancel")}</button><b>${t("dt.title")}</b><button class="primary" data-action="dt-save">${t("pm.done")}</button></div><p class="dt-preview ${d.show ? "" : "off"}" aria-live="polite">${esc(preview)}</p>${sw("show", t("dt.show"))}${body}${scope}</div>`;
+  dialog.querySelector("[data-dt-custom]")?.addEventListener("change", (event) => {
+    if (DateTag.validDate(event.target.value)) dtSheet.draft.custom = event.target.value;
+    renderDateTagSheet();
+  });
+  if (!dialog.open) dialog.showModal();
+}
+// Moves the selected page's date tag back to where the layout puts it.
+function resetDateTagSpot() {
+  changeTarget((target) => {
+    const layer = target.layers.find((l) => l.bind === "date");
+    if (!layer) return;
+    Object.assign(layer, target.pageRatio === PHONE_RATIO ? DATE_TAG_SPOT : { x: 42, y: 4.6, w: 70 }, { rotation: 0, scale: 1 });
+  });
+  toast(t("dt.position.done"));
+}
+// The settings a page keeps for itself: only where it differs from its book.
+function pageDateTagOf(draft, book) {
+  const base = DateTag.dateTagSettings(book, null);
+  const own = {};
+  for (const key of DateTag.DATE_TAG_KEYS) if (draft[key] !== base[key]) own[key] = draft[key];
+  return own;
+}
+// Hidden ⇄ shown changes the page: an automatic page is laid out again (the
+// space is given back or taken); a page arranged by hand only gains or loses
+// the tag itself.
+function applyDateTagChange(target, dayDate, showBefore) {
+  const show = DateTag.dateTagSettings(bookOfPage(target), target).show;
+  if (show === showBefore) return;
+  if (!target.captureDate) target.captureDate = DateTag.captureDateOf(target, dayDate) || dayDate;
+  if (target.layoutTemplate === "scrapbook" && !target.layoutEdited) return layoutStoryPage(target, false, dayDate);
+  if (show && !target.layers.some((l) => l.bind === "date")) target.layers.push({ id: id(), kind: "text", bind: "date", dateTag: true, text: "", fontId: DateTag.DATE_TAG_FONT, fontSize: 6.5, weight: 600, spacing: 0.6, color: "#3F3A34", align: "left", scale: 1, rotation: 0, ...(target.pageRatio === PHONE_RATIO ? DATE_TAG_SPOT : { x: 42, y: 4.6, w: 70 }) });
+}
+async function saveDateTag() {
+  const sheet = dtSheet;
+  const draft = DateTag.cleanDateTag(sheet.draft);
+  const book = state().books.find((b) => b.id === sheet.bookId);
+  if (sheet.scope === "page" && sheet.momentId) {
+    changeTarget((target) => {
+      const before = DateTag.dateTagSettings(book, target).show;
+      const own = pageDateTagOf(draft, book);
+      if (Object.keys(own).length) target.dateTag = own;
+      else delete target.dateTag;
+      applyDateTagChange(target, sheet.date, before);
+    });
+    logEvent("date_tag_saved", { scope: "page", show: draft.show });
+  } else if (book) {
+    // The whole book. Pages with their own date settings keep them unless the
+    // person says so (nothing they set by hand is overwritten without asking).
+    flushDraft();
+    // Pages being edited are in their day's draft: look there too.
+    const own = bookMomentsWithDrafts(book.id).filter((m) => DateTag.pageOverrides(m).length);
+    let resetOwn = false;
+    if (own.length) {
+      $("#choose-dialog").close();
+      resetOwn = await askConfirm(t("dt.bookOwnPages", { count: own.length }), { ok: t("dt.bookOwnReset"), cancel: t("dt.bookOwnKeep") });
+    }
+    const showBefore = new Map();
+    for (const m of bookMomentsWithDrafts(book.id)) showBefore.set(m.id, DateTag.dateTagSettings(book, m).show);
+    store.update((s) => {
+      const b = s.books.find((x) => x.id === book.id);
+      if (!b) return;
+      b.bookStyle = { ...(b.bookStyle || {}), dateTag: draft };
+      buildingBook = b; // pages laid out again read the new settings
+      for (const day of [...s.entries, ...Object.values(s.drafts || {})])
+        for (const m of day.moments || [])
+          if ((m.bookId || day.bookId) === b.id && hasDateTag(m)) {
+            if (resetOwn) delete m.dateTag;
+            applyDateTagChange(m, day.date, showBefore.get(m.id) ?? true);
+          }
+      buildingBook = null;
+    });
+    buildingBook = null;
+    reloadEditorFor(memoryPagesOrBook(book.id).map((p) => p.date));
+    logEvent("date_tag_saved", { scope: "book", show: draft.show, resetOwn });
+  }
+  dtSheet = null;
+  if ($("#choose-dialog")?.open) $("#choose-dialog").close();
+  render();
+  toast(t("dt.saved"));
+}
+const memoryPagesOrBook = (bookId) => visiblePages(state(), { bookId }).filter((p) => p.moment);
+// Every page of a book, its draft copy where the day has one (being edited).
+function bookMomentsWithDrafts(bookId) {
+  const s = state();
+  const out = new Map();
+  for (const day of [...s.entries.filter((e) => !e.isDemo), ...Object.values(s.drafts || {})])
+    for (const m of day.moments || []) if ((m.bookId || day.bookId) === bookId) out.set(m.id, m);
+  return [...out.values()];
+}
+function relayoutMemoryBook(bookId, style, ratio) {
+  store.update((s) => {
+    const book = s.books.find((b) => b.id === bookId);
+    if (book?.memory) {
+      if (style) book.memory.style = style;
+      if (ratio) book.memory.ratio = ratio;
+    }
+    for (const day of [...s.entries, ...Object.values(s.drafts || {})])
+      for (const m of day.moments || [])
+        // A page arranged by hand keeps its shape and places.
         if (m.bookId === bookId && !m.layoutEdited) {
-          m.layoutStyle = style;
+          if (style) m.layoutStyle = style;
+          // V10.99: 手机 9:16 ⇄ 纸本 4:5 (the whole book; only this book's own pages).
+          if (ratio === PHONE_RATIO) m.pageRatio = PHONE_RATIO;
+          else if (ratio) delete m.pageRatio;
           layoutStoryPage(m, false, day.date);
         }
   });
@@ -16690,7 +17673,8 @@ function finishMemoryBook() {
   memoryStudio = null;
   selectedBook = bookId;
   navigate("books");
-  toast(t("ms.saved"));
+  // V10.99: with light company, Captain adds one short, warm line.
+  toast(Keeper.modeAllows(keeperNow(), "celebrate") ? `${t("ms.saved")} · ${tk("cap.bookDone", keeperNow())}` : t("ms.saved"));
 }
 async function discardMemoryBook() {
   const bookId = memoryStudio?.bookId;
@@ -16741,6 +17725,28 @@ function memoryPageSheet(date, momentId) {
   $("#choose-dialog").innerHTML = `<div class="choose-sheet mem-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${esc(t("ms.pageN", { date: memoryDayLabel(date), n: index + 1 }))}</h2><label class="mem-line"><span>${t("ms.addLine")}</span><textarea data-mem-line rows="3" maxlength="400" placeholder="${esc(prompts[index % 2])}">${esc(moment.title || "")}</textarea></label><p class="s2-hint">${t("ms.optional")}</p><button class="primary full-width" data-action="memory-line-save" data-date="${date}" data-moment="${esc(momentId)}">${t("ms.lineSave")}</button><div class="mem-sheet-acts"><button class="secondary" data-action="memory-page-edit" data-date="${date}" data-moment="${esc(momentId)}">${t("ms.editPage")}</button><button class="secondary" data-action="memory-page-read" data-date="${date}" data-moment="${esc(momentId)}">${t("ms.readPage")}</button></div><button class="text-button" data-action="choose-close">${t("cancel")}</button></div>`;
   if (!$("#choose-dialog").open) $("#choose-dialog").showModal();
 }
+// V10.98 · The cover can be any photo (or a video's first frame) of the
+// book's own pages — nothing new is imported, nothing is removed.
+function memoryCoverChoices(bookId) {
+  const refs = [];
+  for (const { moment } of memoryPagesOf(bookId)) {
+    for (const l of moment.layers || []) if (l.kind === "photo" && l.mediaRef && !l.gen && !l.deco) refs.push(l.mediaRef);
+    for (const c of moment.media || []) if (c.kind === "video" && c.poster) refs.push(c.poster);
+  }
+  return [...new Set(refs)];
+}
+function memoryCoverSheet() {
+  const book = state().books.find((b) => b.id === memoryStudio?.bookId);
+  if (!book) return;
+  const picks = memoryCoverChoices(book.id)
+    .map((ref) => {
+      const src = safePhoto(ref);
+      return src ? `<button class="mem-cover-pick" data-action="memory-cover-pick" data-ref="${esc(ref)}" aria-pressed="${ref === book.coverImage}" aria-label="${esc(t("ms.coverUse"))}"><img src="${esc(src)}" alt="" loading="lazy" draggable="false"></button>` : "";
+    })
+    .join("");
+  $("#choose-dialog").innerHTML = `<div class="choose-sheet mem-sheet mem-cover-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("ms.coverTitle")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div><p class="s2-hint">${t("ms.coverNote")}</p><div class="mem-cover-grid">${picks}</div></div>`;
+  if (!$("#choose-dialog").open) $("#choose-dialog").showModal();
+}
 function memoryPageThumb(moment) {
   const photo = (moment.layers || []).find((l) => l.kind === "photo" && l.mediaRef && !l.gen && !l.deco);
   const video = (moment.layers || []).find((l) => l.kind === "video");
@@ -16755,7 +17761,7 @@ function memoryPage() {
   const m = memoryStudio || (memoryStudio = { step: "start" });
   const back = `<button class="studio-back" data-action="memory-close" aria-label="${t("back")}">${icon("back")}</button>`;
   if (m.step === "picking" || m.step === "import") {
-    return `<section class="memory-studio mem-busy"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><div class="mem-wait">${Bot.captainVignette({ pose: "sit", size: 120 })}${memoryProgressHTML()}<p class="s2-hint">${t(m.step === "picking" ? "ms.copyNote" : "ms.importNote")}</p>${m.step === "import" ? `<button class="secondary" data-action="memory-cancel">${t("ms.cancel")}</button>` : ""}</div></section>`;
+    return `<section class="memory-studio mem-busy"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><div class="mem-wait">${Bot.captainVignette({ pose: "sit", size: 120 })}${keeperNow().enabled ? `<p class="mem-cap-line">${esc(tk("cap.making", keeperNow()))}</p>` : ""}${memoryProgressHTML()}<p class="s2-hint">${t(m.step === "picking" ? "ms.copyNote" : "ms.importNote")}</p>${m.step === "import" ? `<button class="secondary" data-action="memory-cancel">${t("ms.cancel")}</button>` : ""}</div></section>`;
   }
   if (m.step === "review") {
     const book = state().books.find((b) => b.id === m.bookId);
@@ -16775,6 +17781,8 @@ function memoryPage() {
     const sk = m.skipped || {};
     const notes = [m.undated ? stampCount("ms.undated", m.undated) : "", sk.dup ? stampCount("ms.skipDup", sk.dup) : "", sk.big ? t("ms.skipBig", { count: sk.big, mb: MEMORY_VIDEO_MB }) : "", sk.failed ? stampCount("ms.skipFailed", sk.failed) : "", sk.missing ? stampCount("ms.skipMissing", sk.missing) : ""].filter(Boolean);
     const styles = STYLES.map((s) => `<button data-action="memory-style" data-style="${s}" aria-pressed="${s === style}">${t("story.style." + s)}</button>`).join("");
+    const ratio = book.memory?.ratio === PHONE_RATIO ? PHONE_RATIO : "4:5";
+    const ratios = [PHONE_RATIO, "4:5"].map((r) => `<button data-action="memory-ratio" data-ratio="${r}" aria-pressed="${r === ratio}">${t(r === PHONE_RATIO ? "ms.ratioPhone" : "ms.ratioPaper")}</button>`).join("");
     const dayHTML = days
       .map(
         (d) =>
@@ -16782,7 +17790,7 @@ function memoryPage() {
       )
       .join("");
     const draft = book.memory?.state !== "saved";
-    return `<section class="memory-studio mem-review"><header class="mem-bar">${back}<h1>${t(draft ? "ms.reviewTitle" : "ms.title")}</h1><button class="text-button" data-action="memory-read">${t("ms.read")}</button></header><div class="mem-cover"><div class="mem-cover-art">${coverHTML(book, ctx())}</div><div class="mem-cover-text"><label><span class="small-label">${t("ms.bookTitle")}</span><input data-memory-title maxlength="40" value="${esc(book.title)}" aria-label="${esc(t("ms.bookTitle"))}"></label><p class="mem-range">${esc(book.description || "")}</p><p class="mem-stats">${esc([stampCount("ms.nDays", days.length), stampCount("ms.nPhotos", photos), videos ? stampCount("ms.nVideos", videos) : "", stampCount("ms.nPages", pages.length)].filter(Boolean).join(" · "))}</p></div></div>${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}<div class="mem-styles" role="group" aria-label="${esc(t("ms.style"))}"><span class="small-label">${t("ms.style")}</span>${styles}</div><div class="mem-ask"><b>${t("ms.prompt1")}</b><small>${t("ms.askNote")}</small></div>${dayHTML}<div class="mem-foot">${draft ? `<button class="text-button danger-text" data-action="memory-discard">${t("ms.discard")}</button>` : ""}<button class="primary" data-action="memory-save">${t(draft ? "ms.save" : "ms.done")}</button></div></section>`;
+    return `<section class="memory-studio mem-review"><header class="mem-bar">${back}<h1>${t(draft ? "ms.reviewTitle" : "ms.title")}</h1><button class="text-button" data-action="memory-read">${t("ms.read")}</button></header><div class="mem-cover"><div class="mem-cover-art">${coverHTML(book, ctx())}<button class="text-button mem-cover-change" data-action="memory-cover">${t("ms.coverChange")}</button></div><div class="mem-cover-text"><label><span class="small-label">${t("ms.bookTitle")}</span><input data-memory-title maxlength="40" value="${esc(book.title)}" aria-label="${esc(t("ms.bookTitle"))}"></label><p class="mem-range">${esc(book.description || "")}</p><p class="mem-stats">${esc([stampCount("ms.nDays", days.length), stampCount("ms.nPhotos", photos), videos ? stampCount("ms.nVideos", videos) : "", stampCount("ms.nPages", pages.length)].filter(Boolean).join(" · "))}</p></div></div>${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}<div class="book-tools mem-tools"><button class="secondary" data-action="pm-open" data-book="${esc(book.id)}">☰ ${t("bs.manage")}</button><button class="secondary" data-action="book-style-open" data-book="${esc(book.id)}">✦ ${t("bs.open")}</button></div><div class="mem-styles mem-ratios" role="group" aria-label="${esc(t("ms.ratio"))}"><span class="small-label">${t("ms.ratio")}</span>${ratios}</div><div class="mem-styles" role="group" aria-label="${esc(t("ms.style"))}"><span class="small-label">${t("ms.style")}</span>${styles}</div><div class="mem-ask"><b>${t("ms.prompt1")}</b><small>${t("ms.askNote")}</small></div>${dayHTML}<div class="mem-foot">${draft ? `<button class="text-button danger-text" data-action="memory-discard">${t("ms.discard")}</button>` : ""}<button class="primary" data-action="memory-save">${t(draft ? "ms.save" : "ms.done")}</button></div></section>`;
   }
   // The start: what it does, one button; unfinished memory books to go back to.
   const drafts = memoryBooks().filter((b) => b.memory.state !== "saved");

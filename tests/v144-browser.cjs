@@ -92,6 +92,7 @@ const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String
       await page.evaluate((k) => { const b = document.createElement("button"); b.dataset.action = "reader-open"; b.dataset.book = "daily"; b.dataset.date = k; b.id = "go-read"; document.body.append(b); }, today);
       await page.locator("#go-read").click();
       await page.waitForSelector(".reader-count");
+      await SS.showReaderControls(page); // V10.99: the book opens immersive (controls hidden)
       await page.locator('[data-action="reader-more"]').tap();
       await page.waitForSelector('[data-action="day-cover-toggle"][data-hide="1"]');
       if (shots) await page.screenshot({ path: `${shots}/v144-${run.lang}-C-menu.png` });

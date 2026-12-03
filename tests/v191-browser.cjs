@@ -1,6 +1,8 @@
-// V10.86 · Typography v2 — Editorial Serif (storytelling) + Functional Sans
-// (interaction). Acceptance A–J in Chromium (not an iPhone; iOS uses its own
-// Songti SC, here the Song face is Noto Serif CJK). Synthetic data only.
+// V10.86 · Typography v2, updated for V10.98 Typography v3: the interface is
+// the system sans (PingFang for Chinese, SF Pro for English); titles Semibold
+// (600), secondary titles Medium (500); no decorative serif in the UI; the
+// person's own fonts on pages are untouched. Acceptance in Chromium (not an
+// iPhone). Synthetic data only.
 const { chromium } = require("playwright");
 const SS = require("./signed-in.cjs");
 SS(chromium);
@@ -46,7 +48,7 @@ async function boot(browser, lang, width = 390) {
     localStorage.setItem("little-days.v1", JSON.stringify(s));
   }, TODAY);
   await page.reload();
-  await page.waitForSelector(".hero .stamp-strip");
+  await page.waitForSelector(".home-review .stamp-strip");
   await page.evaluate(() => document.fonts.ready);
   return { page, context, errors };
 }
@@ -72,11 +74,12 @@ const first = (family) => String(family || "").split(",")[0].replace(/"/g, "").t
       const section = await font(page, ".hs-head h2.hs-title");
       const month = await font(page, ".ss-month");
       const week = await font(page, ".wk-line");
-      check(`A ${L}: Home title is the editorial serif (${first(hero.family)} ${hero.weight})`, first(hero.family) === (zh ? "Songti SC" : "LD-elegant") && hero.weight <= 500, JSON.stringify(hero));
-      check(`B ${L}: the big date is the high-contrast serif and larger than the title`, first(date.family) === "LD-elegant" && date.size >= hero.size * 2.5 && date.weight <= 500, JSON.stringify(date));
-      check(`A ${L}: section / month / week titles are serif, none heavier than 500`, [section, month, week].every((f) => /Songti SC|LD-elegant/.test(first(f.family)) && f.weight <= 500), JSON.stringify([section, month, week].map((f) => `${first(f.family)} ${f.weight}`)));
-      if (zh) check("C 中文：宋体标题字号 ≥ 22px，没有变细到难读（字重 500，不用 300）", hero.size >= 22 && section.size >= 22 && month.size >= 22 && hero.weight >= 400);
-      else check("D English: headings are upright (not italic) Cormorant, not a classical book face", [hero, section, month, week].every((f) => f.style === "normal" && first(f.family) === "LD-elegant"));
+      const sysSans = (f) => first(f.family) === "-apple-system";
+      check(`A ${L}: Home title is the system sans, Semibold (${first(hero.family)} ${hero.weight})`, sysSans(hero) && hero.weight === 600, JSON.stringify(hero));
+      check(`B ${L}: the big date is the system sans, light, and larger than the title`, sysSans(date) && date.size >= hero.size * 2.5 && date.weight <= 400, JSON.stringify(date));
+      check(`A ${L}: section / month titles Semibold, week line Medium, all system sans`, [section, month, week].every(sysSans) && section.weight === 600 && month.weight === 600 && week.weight >= 500 && week.weight <= 600, JSON.stringify([section, month, week].map((f) => `${first(f.family)} ${f.weight}`)));
+      if (zh) check("C 中文：标题字号 ≥ 18px，苹方 Semibold，不是宋体", hero.size >= 18 && section.size >= 18 && month.size >= 18 && hero.weight >= 500 && ![hero, section, month, week].some((f) => /Songti/.test(f.family)));
+      else check("D English: headings are upright SF Pro, no decorative serif", [hero, section, month, week].every((f) => f.style === "normal" && sysSans(f) && !/LD-elegant|Georgia/.test(f.family)));
       // E · interaction layer stays sans.
       const sans = await page.evaluate(() => [".home-more", ".home-small b", ".nav-item span", ".ss-count", ".ss-note", ".stamp-strip .v9-kicker", ".keeper-entry", ".settings-gear"].map((s) => { const el = document.querySelector(s); return el ? [s, getComputedStyle(el).fontFamily.split(",")[0].replace(/"/g, "").trim()] : [s, "-"]; }));
       check(`E ${L}: buttons, tabs, small text, counts and the Captain tag stay sans`, sans.every(([, f]) => f === "-apple-system" || f === "-"), JSON.stringify(sans));
@@ -84,15 +87,16 @@ const first = (family) => String(family || "").split(",")[0].replace(/"/g, "").t
       const roles = [[".today-prompt", "--type-heroTitle-family"], [".hs-head h2.hs-title", "--type-sectionTitle-family"], [".ss-month", "--type-monthTitle-family"], [".wk-line", "--type-journalTitle-family"], [".v9-daynum", "--type-displayDate-family"], [".ss-count", "--type-statLabel-family"], [".ss-note", "--type-caption-family"], [".nav-item span", "--type-navLabel-family"]];
       const mismatch = [];
       for (const [sel, name] of roles) {
-        const f = (await font(page, sel))?.family.replace(/\s+/g, " ");
-        const v = (await token(page, name)).replace(/\s+/g, " ");
+        // Chrome serialises BlinkMacSystemFont as "system-ui": the same face.
+        const norm = (x) => String(x || "").replace(/\s+/g, " ").replace(/BlinkMacSystemFont|"system-ui"/g, "system-ui");
+        const f = norm((await font(page, sel))?.family);
+        const v = norm(await token(page, name));
         if (f !== v) mismatch.push(`${sel}: ${f} ≠ ${v}`);
       }
       check(`J ${L}: each role takes its font from the typography tokens`, mismatch.length === 0, mismatch.join(" | "));
       // H · no brush-font fallback anywhere in the interface (pages excluded).
       const brush = await page.evaluate(() => [...document.querySelectorAll("#app *, #navigation *")].filter((el) => !el.closest(".journal-canvas, .flip-page, .story-canvas, .book-cover, .ts-card") && /LD-chinese/.test(getComputedStyle(el).fontFamily)).map((el) => el.className).slice(0, 5));
       check(`H ${L}: no brush font in the interface`, brush.length === 0, JSON.stringify(brush));
-      check(`H ${L}: the bundled serif loaded (no fallback to a system face for Latin)`, await page.evaluate(() => document.fonts.check('500 20px "LD-elegant"')));
       // G · the person's own fonts are untouched.
       const own = await page.evaluate(() => { const el = document.querySelector(".ts-card .ts-title"); return el ? { inline: el.style.fontFamily, computed: getComputedStyle(el).fontFamily } : null; });
       check(`G ${L}: today's card keeps the page's own title font (not a UI token)`, own && own.inline && own.computed === own.inline, JSON.stringify(own));
@@ -103,7 +107,7 @@ const first = (family) => String(family || "").split(",")[0].replace(/"/g, "").t
       check(`G ${L}: on the page, the handwritten text keeps its font`, /LD-handwritten/.test(layer || ""), layer);
       if (await page.locator("#phone.in-reader").count()) {
         const rt = await font(page, ".reader-name b");
-        check(`A ${L}: the reader's book title is the editorial serif`, /Songti SC|LD-elegant/.test(first(rt.family)), JSON.stringify(rt));
+        check(`A ${L}: the reader's book title is the system sans`, first(rt.family) === "-apple-system", JSON.stringify(rt));
         await SS.leaveReader(page);
       }
       // F · the Journal Studio's tools stay sans.

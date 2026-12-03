@@ -46,15 +46,12 @@ const shots = process.env.SHOTS_DIR || "";
 
     // 3. V10.93 · Onboarding from Settings: one decision — no modes, no naming here.
     await settings();
-    await page.locator('.keeper-card [data-action="keeper-onboard"]').click();
-    await page.waitForSelector(".keeper-onboard");
-    assert.equal(await page.locator('[data-action="keeper-pick-animal"], [data-action="keeper-pick-mode"], .keeper-mode, [data-keeper-name]').count(), 0, "one decision only");
-    assert.equal(await page.locator('.keeper-onboard img.bot-captain[data-asset="captain-sit-up"]').count(), 1, "the no-hat watercolour Captain");
-    const sheetText = await page.locator(".keeper-onboard").innerText();
-    assert.match(sheetText, /要让 Captain 陪你写手帐吗？[\s\S]*一只喜欢待在手帐旁边的小灰猫。[\s\S]*让 Captain 加入[\s\S]*以后再说/);
-    assert.doesNotMatch(sheetText, /柠檬帽|lemon/i);
-    await page.locator('[data-action="keeper-start"]').click();
-    await page.waitForSelector("#choose-dialog:not([open])", { state: "attached" });
+    // V10.99: Settings offers off / quiet / light (the one-decision sheet is not
+    // shown there any more); choosing light turns Captain on, still with no naming.
+    assert.equal(await page.locator('.keeper-card .s2-comp-opt[data-mode="off"][aria-checked="true"]').count(), 1);
+    assert.equal(await page.locator('.keeper-card [data-action="keeper-pick-animal"], .keeper-card [data-action="keeper-pick-mode"], .keeper-card [data-keeper-name]').count(), 0, "one decision only");
+    await page.locator('.keeper-card .s2-comp-opt[data-action="keeper-companion"][data-mode="light"]').click();
+    await page.waitForSelector(".keeper-card .s2-keeper");
     assert.ok(await page.locator(".keeper-card .s2-keeper").count(), "back where I was (Settings), Captain on");
     let k = await keeper();
     assert.deepEqual([k.enabled, k.animal, k.name, k.proactive, k.aiConsent], [true, "cat", "", false, false], "Captain by default; no hello-first");
@@ -74,6 +71,9 @@ const shots = process.env.SHOTS_DIR || "";
     assert.equal(await page.locator(".keeper-home .keeper-img, [data-keeper-follow]").count(), 0);
     // A tap always gets a response: the short eyes-closed smile, then Captain's corner.
     await page.locator('.keeper-home [data-action="keeper-tap"]').click();
+    // V10.99: the tap opens Captain's small panel; the card is in the chat (和 Captain 聊两句).
+    await page.waitForSelector(".kp.kp-small");
+    await page.locator('.kp [data-action="keeper-view"][data-view="chat"]').click();
     await page.waitForSelector(".keeper-chat.kp");
     const bubbleBox = await page.locator(".kp .cp-card p").boundingBox();
     assert.ok(bubbleBox.width > 100 && bubbleBox.height < 120, `bubble ${bubbleBox.width}×${bubbleBox.height}`);
@@ -104,20 +104,26 @@ const shots = process.env.SHOTS_DIR || "";
     // 5. Hello first is the person's own switch (off by default); turning it off keeps the tap response.
     await settings();
     assert.equal(await page.locator('[data-action="keeper-toggle"][data-key="aiConsent"]').isDisabled(), true, "no AI service: the consent can't be switched on");
-    const greet = page.locator('.keeper-card [data-action="keeper-toggle"][data-key="proactive"]');
+    // V10.99: the hello-first switch is in the Captain settings sheet.
+    const greet = (await require("./signed-in.cjs").settingsSheet(page, "keeper")).locator('[data-action="keeper-toggle"][data-key="proactive"]');
     assert.equal(await greet.getAttribute("aria-checked"), "false");
     await greet.click();
-    await page.waitForSelector('.keeper-card [data-key="proactive"][aria-checked="true"]');
+    await page.waitForSelector('#choose-dialog[open] [data-key="proactive"][aria-checked="true"]');
     assert.equal((await keeper()).proactive, true);
+    await require("./signed-in.cjs").closeSheet(page);
     await page.locator('#navigation [data-page="home"]').click();
     await page.waitForSelector(".keeper-home .keeper-bubble, .keeper-home .keeper-entry");
     await settings();
-    await page.locator('.keeper-card [data-action="keeper-toggle"][data-key="proactive"]').click();
-    await page.waitForSelector('.keeper-card [data-key="proactive"][aria-checked="false"]');
+    await (await require("./signed-in.cjs").settingsSheet(page, "keeper")).locator('[data-action="keeper-toggle"][data-key="proactive"]').click();
+    await page.waitForSelector('#choose-dialog[open] [data-key="proactive"][aria-checked="false"]');
+    await require("./signed-in.cjs").closeSheet(page);
     await page.locator('#navigation [data-page="home"]').click();
     await page.waitForSelector(".keeper-home");
     assert.equal(await page.locator(".keeper-home .keeper-bubble, .keeper-home .keeper-entry").count(), 0, "quiet again");
     await page.locator('.keeper-home [data-action="keeper-tap"]').click();
+    // V10.99: the tap opens Captain's small panel; the card is in the chat (和 Captain 聊两句).
+    await page.waitForSelector(".kp.kp-small");
+    await page.locator('.kp [data-action="keeper-view"][data-view="chat"]').click();
     await page.waitForSelector(".keeper-chat.kp");
     passed.push("say hello first: off by default; on → Captain speaks first on Home; off again → quiet, and a tap still opens Captain's corner; AI consent can't be on");
 
@@ -146,7 +152,7 @@ const shots = process.env.SHOTS_DIR || "";
     // 8. Turn off: gone everywhere, nothing deleted, name kept.
     const before = await page.evaluate(() => JSON.parse(localStorage.getItem("little-days.v1")).entries.length);
     await settings();
-    await page.locator('.keeper-card [data-action="keeper-disable"]').click();
+    await page.locator('.keeper-card .s2-comp-opt[data-action="keeper-companion"][data-mode="off"]').click(); // V10.99: 关闭陪伴 (was 关闭 Little Keeper)
     await page.locator('#navigation [data-page="home"]').click();
     assert.equal(await page.locator(".keeper-home, .keeper-invite").count(), 0);
     k = await keeper();

@@ -58,6 +58,8 @@ const lib = path.join(__dirname, "../Packages/LittleDaysCore/Sources/LittleDaysC
           const out = [];
           const pad = 2;
           for (const el of document.querySelectorAll(".story-canvas .photo-layer, .story-canvas .text-layer")) {
+            // V10.100: the CAPIDAY footer is hidden (display: none) unless turned on — nothing to measure.
+            if (getComputedStyle(el).display === "none") continue;
             const r = el.getBoundingClientRect();
             // Rotated frames poke out a hair; anything more is a real overflow.
             if (r.left < canvas.left - pad || r.right > canvas.right + pad || r.top < canvas.top - pad || r.bottom > canvas.bottom + pad) out.push(`${el.className.split(" ").slice(0, 3).join(".")} ${Math.round(r.left - canvas.left)},${Math.round(r.top - canvas.top)} ${Math.round(r.width)}×${Math.round(r.height)} in ${Math.round(canvas.width)}×${Math.round(canvas.height)}`);

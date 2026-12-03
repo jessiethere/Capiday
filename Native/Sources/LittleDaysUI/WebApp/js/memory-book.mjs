@@ -155,7 +155,12 @@ export function planDays(items, today) {
   return { days, undated };
 }
 // A day's pages: [{ items }]. Videos alone; runs of photos in the rhythm.
-export function planPages(items, dayIndex = 0) {
+// V10.99 · phone: on a tall (9:16) page one landscape photo alone, or two
+// portraits side by side, leave much of the page empty, so where more photos
+// follow, a landscape gets a partner and two portraits a third.
+const wide = (item) => Number(item?.aspect) > 1.1;
+const tall = (item) => Number(item?.aspect) > 0 && Number(item.aspect) < 0.9;
+export function planPages(items, dayIndex = 0, { phone = false } = {}) {
   const pages = [];
   let run = [];
   let k = (dayIndex * 3) % RHYTHM.length;
@@ -170,6 +175,13 @@ export function planPages(items, dayIndex = 0) {
         size = Math.min(RHYTHM[k++ % RHYTHM.length], MAX_PER_PAGE, left);
         // No lone photo left over after a small page: it joins this one.
         if (left - size === 1 && size < MAX_PER_PAGE) size += 1;
+      }
+      if (phone) {
+        const group = run.slice(at, at + size);
+        if (size === 1 && wide(group[0]) && left >= 2) size = left === 3 ? 3 : 2;
+        else if (size === 2 && group.every(tall) && left >= 3) size = 3;
+        // Never one photo left alone at the end of the day.
+        if (left - size === 1) size = size < MAX_PER_PAGE ? size + 1 : size - 1;
       }
       first = false;
       pages.push({ items: run.slice(at, at + size) });

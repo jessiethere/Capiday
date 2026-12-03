@@ -54,7 +54,7 @@ const shots = process.env.SHOTS_DIR || "";
     await page.reload();
     // V10.84: one main way to start (the photo card); no second invitation and
     // no sample photo posing as a memory.
-    await page.waitForSelector(".hero .stamp-strip");
+    await page.waitForSelector(".home-review .stamp-strip");
     assert.equal(await page.locator(".home-mag .ts-empty").count(), 0);
     assert.equal(await page.locator('.hero [data-action="today-photos"]').count(), 1);
     assert.equal(await page.locator(".hero .ts-card").count(), 0, "no sample day shown as today");

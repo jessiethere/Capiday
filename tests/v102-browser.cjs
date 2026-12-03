@@ -54,8 +54,8 @@ const shots = process.env.SHOTS || "";
     await page.waitForSelector(".hs-remember .ts-card");
     assert.match(await page.locator(".hs-remember .hs-title").innerText(), /今天的故事[\s\S]*今天留下的 3 页/);
     const zhFont = await page.locator(".hs-remember .hs-title").evaluate((el) => getComputedStyle(el).fontFamily);
-    // V10.86 Typography v2: Chinese section titles are the Song face (Songti SC), which has Chinese glyphs.
-    assert.ok(/^"?Songti SC/.test(zhFont), `the Chinese title uses a face that has Chinese glyphs (${zhFont})`);
+    // V10.98 Typography v3: interface titles use the system faces (PingFang SC for Chinese), which have Chinese glyphs.
+    assert.ok(/PingFang SC/.test(zhFont) && !/Songti/.test(zhFont), `the Chinese title uses a face that has Chinese glyphs (${zhFont})`);
     // The page with the most to show leads; photos come from across the day.
     assert.match(await page.locator(".ts-card .ts-title").innerText(), /下午的咖啡好治愈/);
     assert.match(await page.locator(".ts-card .ts-words").innerText(), /和小林在街角那家店/);
@@ -113,20 +113,20 @@ const shots = process.env.SHOTS || "";
     await setDays((s, today, earlier, photo) => {
       s.entries.push({ id: "e-" + earlier, date: earlier, title: "", body: "", photo: "", bookId: "travel", mood: "", layers: [], media: [], isDemo: false, moments: [{ id: "m-old", time: "10:00", title: "湖边的早晨", body: "风很轻。", tags: [], bookId: "travel", layers: [photo("o1", "photo:holiday-pool")], media: [], layoutTemplate: "scrapbook" }] });
     });
-    await page.waitForSelector(".hero .stamp-strip");
+    await page.waitForSelector(".home-review .stamp-strip");
     assert.equal(await page.locator(".ts-empty").count(), 0, "no second invitation");
     assert.equal(await page.locator('.hero [data-action="today-photos"]').count(), 1, "one main action");
     assert.equal(await page.locator(".ts-recent-head").count(), 0);
     if (earlier.slice(0, 7) === today.slice(0, 7)) assert.match(await page.locator(".stamp-strip .stamp[data-date='" + earlier + "']").getAttribute("class"), /word|photo|mark/, "the latest real day is a stamp");
     // Only sample days in the journal: no stamp at all (a sample is not one of my days).
     await setDays((s) => { s.entries = s.entries.filter((e) => e.isDemo); });
-    await page.waitForSelector(".hero .stamp-strip");
+    await page.waitForSelector(".home-review .stamp-strip");
     assert.equal(await page.locator(".ts-recent-head, .ts-card").count(), 0, "no made-up latest story");
     passed.push("no record today: one main way to start (no second invitation); my kept days are stamps, samples never are");
 
     // 4. V10.84: plans are not on Home; plans kept by an earlier version stay in the journal.
     await setDays((s, today) => { s.plans = { [today]: [{ id: "p1", text: "买咖啡豆", done: true }, { id: "p2", text: "浇花", done: false }] }; });
-    await page.waitForSelector(".hero .stamp-strip");
+    await page.waitForSelector(".home-review .stamp-strip");
     assert.equal(await page.locator(".today-planner, .qu .today-plans li").count(), 0, "not shown on Home");
     await touchStore(page);
     assert.equal(((await stored()).plans[today] || []).length, 2, "kept, nothing cleaned up");
@@ -169,13 +169,13 @@ const shots = process.env.SHOTS || "";
     await page.locator('#navigation [data-page="home"]').tap();
     passed.push("My Library: one compact row — the journal in use (its cover opens the reader, the only write link), two small covers open their journals; All opens the bookshelf, where My / Shared lives");
 
-    // 6. English: translated titles in the Latin serif; the user's words stay as written; no overflow at 375 / 430.
+    // 6. English: translated titles in the system sans (V10.98); the user's words stay as written; no overflow at 375 / 430.
     await page.evaluate(() => localStorage.setItem("little-days.language", "en"));
     await page.reload();
     await page.waitForSelector(".hero");
     assert.match(await page.locator(".hs-remember .hs-title").innerText(), /Today's Story/);
     assert.match(await page.locator(".hs-collect .hs-title").innerText(), /My Library/);
-    assert.match(await page.locator(".hs-remember .hs-title").evaluate((el) => getComputedStyle(el).fontFamily), /LD-elegant/);
+    assert.match(await page.locator(".hs-remember .hs-title").evaluate((el) => getComputedStyle(el).fontFamily), /apple-system|system-ui/, "V10.98: UI titles use the system sans (SF Pro / PingFang)");
     assert.match(await page.locator(".ts-card .ts-title").innerText(), /午饭/, "the page's own words are not translated");
     assert.match(await page.locator(".ts-card .ts-book").innerText(), /In[\s\S]*好好吃饭，好好生活/);
     assert.equal(await page.locator(".qu-row, .today-planner").count(), 0, "no Today's little plans on Home (V10.84)");
@@ -188,7 +188,7 @@ const shots = process.env.SHOTS || "";
       await shot(`v102-en-${w}`);
     }
     await page.evaluate(() => localStorage.setItem("little-days.language", "zh"));
-    passed.push("English: Today's Story / My Library in the Latin serif, user content untranslated; nothing overflows at 375 and 430");
+    passed.push("English: Today's Story / My Library in the system sans, user content untranslated; nothing overflows at 375 and 430");
 
     assert.deepEqual(errors, []);
     console.log(`V10.2 E2E passed (${passed.length} groups):\n - ${passed.join("\n - ")}\nNo page errors.`);

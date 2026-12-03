@@ -73,7 +73,7 @@ async function home(page) {
   if (await page.locator("#phone.in-reader").count()) await SS.leaveReader(page);
   if (await page.locator("#choose-dialog[open]").count()) await page.evaluate(() => document.querySelector("#choose-dialog").close());
   await page.locator('#navigation [data-page="home"]').click();
-  await page.waitForSelector(".hero .stamp-strip");
+  await page.waitForSelector(".home-review .stamp-strip");
 }
 async function jot(page, text) {
   await page.locator('.home-small [data-action="today-write"]').tap();
@@ -141,7 +141,7 @@ function seedDays(list) {
       check("S9 首页重新显示 / 翻月份：不再播放（首页的章只在第一次显示时落下）", (await moments(page)).length === 1 && (await page.locator(".stamp-strip .stamp.ink-in").count()) === 0, `ink-in first=${inked}`);
       // S8 · restart.
       await page.reload();
-      await page.waitForSelector(".hero .stamp-strip");
+      await page.waitForSelector(".home-review .stamp-strip");
       await settle(page);
       check("S8 重启 App：不重新播放", (await moments(page)).length === 0);
       check("S1/S3/S4/S8/S9 · 没有页面错误或系统弹窗", errors.length === 0, errors.join(" | "));
@@ -166,7 +166,7 @@ function seedDays(list) {
       // Switch to Chinese: the same Home in Chinese.
       await page.evaluate(() => localStorage.setItem("little-days.language", "zh-CN"));
       await page.reload();
-      await page.waitForSelector(".hero .stamp-strip");
+      await page.waitForSelector(".home-review .stamp-strip");
       check("S14 切换中文：今天已经记下来了 / 集章卡 / 这一周…。 / 再加一页", (await page.locator(".today-prompt").innerText()) === "今天已经记下来了" && (await page.locator(".stamp-strip .v9-kicker").textContent()) === "集章卡" && (await page.locator(".week-card").innerText()).includes("这一周，你留下了 1 个小日子。") && (await page.locator(".home-more").innerText()).includes("再加一页"));
       check("S2/S14 · no page errors", errors.length === 0, errors.join(" | "));
       await context.close();

@@ -26,7 +26,7 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
     // 1. Page by page: the cover, then each page.
     await page.locator(".reader-start").tap();
     await page.waitForSelector(".flip-page.is-cover");
-    assert.match(await page.locator(".reader-cover").innerText(), /好好吃饭/);
+    assert.match(await page.locator(".reader-page.is-cover").innerText(), /好好吃饭/); // V10.99: the cover is the page (no .reader-cover)
     const total = Number((await page.locator(".reader-count").innerText()).match(/共 (\d+) 页/)[1]);
     assert.ok(total >= 2, `pages (${total})`);
     assert.equal(await page.locator('[data-action="flip"][data-dir="-1"]').isDisabled(), true);

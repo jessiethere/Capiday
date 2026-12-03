@@ -17,6 +17,9 @@ function seedAccount() {
     // V10.32: the record sheet opens on 照片 + 一句话 the first time. Older
     // suites were written when it opened on 随手写 (tests/v132 checks the new default).
     if (localStorage.getItem("little-days.quick-way") === null) localStorage.setItem("little-days.quick-way", "write");
+    // V10.99: books open immersive (controls hidden until a tap). Older
+    // suites were written with the controls showing (tests/v203 checks the new default).
+    if (localStorage.getItem("little-days.reader-controls") === null) localStorage.setItem("little-days.reader-controls", "always");
     // The Studio guide (V10.12) is tested in v112; older suites have seen it.
     if (localStorage.getItem("little-days.studio-guide") === null)
       localStorage.setItem("little-days.studio-guide", JSON.stringify({ tour: "skipped", tips: { dblTap: true } }));
@@ -156,10 +159,32 @@ module.exports.seenOnboarding = seenOnboarding;
 async function leaveReader(page) {
   if (!(await page.locator("#phone.in-reader").count())) return;
   if (await page.locator("#choose-dialog[open]").count()) await page.evaluate(() => document.querySelector("#choose-dialog").close());
+  await showReaderControls(page);
   await page.locator('[data-action="reader-back"]').click();
   await page.waitForSelector("#phone:not(.in-reader)");
 }
 module.exports.leaveReader = leaveReader;
+// V10.99: a book opens immersive (controls hidden) unless the reader-controls
+// preference is "always" (seedAccount sets it). Suites with a real first start
+// show the controls as a person would: one tap on the page (middle zone,
+// upper part: an empty book's 写下第一页 sits lower).
+async function showReaderControls(page) {
+  if (!(await page.locator(".reader.chrome-off").count())) return;
+  // V10.100: a tap on a photo opens it full screen, so tap a bare spot.
+  const spot = await page.evaluate(() => {
+    const r = document.querySelector(".reader-stage").getBoundingClientRect();
+    for (let y = r.top + r.height * 0.3; y > r.top + 4; y -= 8)
+      for (const fx of [0.5, 0.35, 0.65]) {
+        const x = r.left + r.width * fx;
+        if (!document.elementFromPoint(x, y)?.closest(".photo-layer, .media-layer, .canvas-photo, button, a, [data-action]")) return [x, y];
+      }
+    return [r.left + r.width / 2, r.top + r.height * 0.3];
+  });
+  await page.mouse.click(spot[0], spot[1]);
+  await page.waitForSelector(".reader:not(.chrome-off)");
+  await page.waitForTimeout(250); // the bars fade in
+}
+module.exports.showReaderControls = showReaderControls;
 module.exports.goTab = async (page, tab) => {
   // Studio is full-screen: leave it with its own ‹ before using the menu.
   if (await page.locator("#phone.in-studio").count()) {

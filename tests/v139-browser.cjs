@@ -4,7 +4,9 @@
 //     already has samples keeps them (nothing deleted) and gets no new ones.
 //  B2 the first start follows the device language; someone already using
 //     the app keeps Chinese even on an English device.
-//  B3 375×667: 选今天的照片 is fully in the first screen; the Keeper
+//  B3 375×667: the first screen's main way to start is fully visible —
+//     since V10.98 that is 创建回忆书 (Memory Book sits above the photo
+//     card by the product order), and 选今天的照片 follows it; the Keeper
 //     invitation waits for the first page and sits under the photo card.
 //  B4 no streak stamp pops up after the first page; no streak line on Home.
 //  B5 成长轨迹 / 我的习惯 / habits on Home are behind Labs (data kept).
@@ -54,11 +56,13 @@ const ACCOUNT = JSON.stringify({ version: 1, method: "local", name: "", avatar: 
       assert.equal(await page.evaluate(() => document.documentElement.lang), run.zh ? "zh-CN" : "en", `${where}: the first start follows the device language`);
       // B3: the main way to start is fully visible above the tab bar.
       const fit = await page.evaluate(() => {
-        const cta = document.querySelector('[data-action="today-photos"]').getBoundingClientRect();
+        const cta = document.querySelector('.memory-hero [data-action="memory-new"]').getBoundingClientRect();
+        const photo = document.querySelector('[data-action="today-photos"]');
         const nav = document.querySelector("#navigation").getBoundingClientRect();
-        return { bottom: cta.bottom, navTop: nav.top, invite: !!document.querySelector(".keeper-invite"), streak: !!document.querySelector(".streak-chip"), habits: !!document.querySelector(".today-habits-link"), text: document.querySelector("#app").innerText };
+        return { bottom: cta.bottom, navTop: nav.top, photoAfter: !!photo && photo.getBoundingClientRect().top >= cta.bottom, invite: !!document.querySelector(".keeper-invite"), streak: !!document.querySelector(".streak-chip"), habits: !!document.querySelector(".today-habits-link"), text: document.querySelector("#app").innerText };
       });
-      assert.ok(fit.bottom <= fit.navTop, `${where}: 选今天的照片 is in the first screen (${fit.bottom.toFixed(0)} ≤ ${fit.navTop.toFixed(0)})`);
+      assert.ok(fit.bottom <= fit.navTop, `${where}: 创建回忆书 is in the first screen (${fit.bottom.toFixed(0)} ≤ ${fit.navTop.toFixed(0)})`);
+      assert.ok(fit.photoAfter, `${where}: 选今天的照片 follows the Memory Book card`);
       assert.equal(fit.invite, false, `${where}: no Keeper invitation before the first page`);
       assert.equal(fit.streak, false, `${where}: no streak line on Home`);
       assert.equal(fit.habits, false, `${where}: no habits on Home`);

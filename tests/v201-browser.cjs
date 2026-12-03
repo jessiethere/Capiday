@@ -64,7 +64,9 @@ const check = (name, ok, detail = "") => {
       const photos = book.pages.flatMap((p) => p.photos);
       check("A 20 张当天照片 → 一本回忆书，20 张全部在书里（没有删掉任何一张）", photos.length === 20 && new Set(photos).size === 20, `${photos.length} photos on ${book.pages.length} pages`);
       check("A 每页 1–4 张照片，不拥挤", book.pages.every((p) => p.photos.length >= 1 && p.photos.length <= 4), book.pages.map((p) => p.photos.length).join(","));
-      check("A 第一页是这一天的开篇（一张大图）", book.pages[0].photos.length === 1);
+      // V10.100: on a 9:16 phone page a landscape opener takes one partner (stacked), so it does not float in empty space.
+      const opener = JSON.parse(book.pages[0].json).layers.filter((l) => l.kind === "photo" && l.mediaRef && !l.gen && !l.deco);
+      check("A 第一页是这一天的开篇（一张大图；手机页横图开篇时两张上下叠放）", opener.length === 1 || (book.memory.ratio === "9:16" && opener.length === 2 && opener[0].aspect > 1.1 && Math.abs(opener[0].x - opener[1].x) < 1), opener.map((l) => l.aspect?.toFixed(2)).join(","));
       check("A 默认书名、日期、封面照片都有，不用填表", book.title === "十一月的回忆" && book.description === "2026年11月20日" && /^media:/.test(book.coverImage || ""), JSON.stringify([book.title, book.description]));
       check("A 回忆书是一本普通手帐（在 books 里，页面就是普通页面）", book.memory.state === "draft" && book.pages.every((p) => p.date === "2026-11-20"));
       check("A 页面自动排好版（没有手动排版）", book.pages.every((p) => !p.edited) && (await page.locator(".mem-page").count()) === book.pages.length);

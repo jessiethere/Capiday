@@ -5,7 +5,7 @@ import { escapeHTML as esc } from "./personal-ui.mjs";
 import { isShape } from "./shapes.mjs";
 import { cropView } from "./crop.mjs";
 import { captionFit } from "./story-style.mjs";
-import { boundText, boundMarks } from "./scrapbook-layout.mjs";
+import { boundText, boundMarks, isFolio } from "./scrapbook-layout.mjs";
 import { richHTML } from "./rich-text.mjs";
 import { skinOf, peaksOf, clock } from "./voice-skin.mjs";
 // Words with their formatting (bold / italic / underline / strikethrough on
@@ -141,7 +141,8 @@ export function layerHTML(layer, ctx, options = {}) {
       : `<span class="layer-loading">${t("media.loading")}</span>`;
     inner =
       layer.kind === "video"
-        ? `<span class="video-frame">${src ? `<video src="${esc(src)}" ${poster ? `poster="${esc(poster)}"` : ""} playsinline preload="metadata"></video>` : ""}${play}</span>`
+        ? // V10.99: when reading, a video also has its own full-screen button.
+          `<span class="video-frame">${src ? `<video src="${esc(src)}" ${poster ? `poster="${esc(poster)}"` : ""} playsinline preload="metadata"></video>` : ""}${play}${src && readOnly ? `<button type="button" class="layer-full" data-action="video-full" aria-label="${t("reader.fullVideo")}"><span aria-hidden="true"></span></button>` : ""}</span>`
         : // V10.66: a voice note is small — load it whole ahead of the tap, so the first play starts at once.
           audioSkinHTML(skinOf(layer), clip, play, src ? `<audio src="${esc(src)}" preload="auto"></audio>` : "");
     if (layer.kind === "audio") classes += ` skin-${skinOf(layer)}`;
@@ -161,8 +162,8 @@ export function layerHTML(layer, ctx, options = {}) {
       // A text bound to a Moment's own words (Quick Create V2) shows them, so
       // editing the words anywhere updates the page; empty ones hide when reading.
       const words = layer.bind ? boundText(layer, options.page) : layer.text;
-      if (layer.bind && !words && readOnly) return "";
-      classes += ` text-layer${layer.bind ? " bound-text" : ""}${layer.chip ? " chip-text" : ""}`;
+      if (layer.bind && !words && (readOnly || layer.bind === "date")) return "";
+      classes += ` text-layer${layer.bind ? " bound-text" : ""}${layer.chip ? " chip-text" : ""}${isFolio(layer) ? " folio-layer" : ""}`;
       extraStyle = `;${textCSS({ size: layer.fontSize, color: layer.color, weight: layer.weight, spacing: layer.spacing }, layer.fontId || defaultFont, 16, catalog)};text-align:${["left", "center", "right"].includes(layer.align) ? layer.align : "left"}${/^#[0-9a-f]{6}$/i.test(layer.chip || "") ? `;--chip:${layer.chip}` : ""}`;
       // V10.51: an empty box being written shows a soft hint (a new box starts empty).
       const hint = !words ? (layer.bind ? t("story.linePlaceholder") : readOnly ? "" : t("layer.placeholder")) : "";
@@ -243,6 +244,10 @@ export function canvasHTML(page, ctx, options = {}) {
     dayPage ? "day-canvas" : "moment-canvas",
     dayPage && page.layoutTemplate === "timeline" ? "timeline-cover" : "",
     page.layoutTemplate === "scrapbook" ? `scrapbook-page style-${page.layoutStyle || "editorial"}` : "",
+    // V10.99: a phone page (new memory books) is 9:16.
+    page.pageRatio === "9:16" ? "ratio-916" : "",
+    // V10.101: the book's own CAPIDAY footer choice (Book Style).
+    typeof ctx.folioOf === "function" && ctx.folioOf(page) ? `folio-${ctx.folioOf(page) === "on" ? "show" : "hide"}` : "",
     page.layoutTemplate === "text" ? "text-only" : "",
     !dayPage && page.layoutTemplate === "line" ? "line-page" : "",
     !dayPage && page.layoutTemplate === "smart" ? "smart-page" : "",

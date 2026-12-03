@@ -193,7 +193,7 @@ async function seed(page, fill) {
       await page.waitForFunction(() => !document.querySelector("#form-dialog[open]"), null, { timeout: 10000 });
       await page.waitForTimeout(400);
       check("CAP-026 · 在阅读器封面上编辑保存后，仍在阅读器", (await page.locator("#phone.in-reader .reader").count()) === 1);
-      check("CAP-026 · 阅读器封面显示新名字", /B再改/.test(await page.locator(".reader-cover h2").innerText()));
+      check("CAP-026 · 阅读器封面显示新名字", /B再改/.test(await page.locator(".reader-page.is-cover h2").textContent() /* V10.99: no .reader-cover; the title is visually hidden */));
       check("CAP-026 · 没有页面错误", !errors.length, errors.join(" | "));
       await context.close();
     }

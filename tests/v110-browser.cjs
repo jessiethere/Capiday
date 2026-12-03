@@ -62,17 +62,21 @@ const shots = process.env.SHOTS || "";
     assert.ok(art.width >= 88, `Captain is larger (${art.width}px)`);
     assert.equal(await page.locator('.s2-keeper [data-sheet="keeper"]').count(), 1, "角色与装扮 stays");
     const play = page.locator(".s2-keeper .s2-play");
-    assert.match(await play.innerText(), /和 Captain 玩一会儿/);
+    assert.match(await play.innerText(), /找 Captain/); // V10.99: was 和 Captain 玩一会儿
     assert.equal(await page.locator(".s2 [data-keeper-say], .s2 .keeper-msgs").count(), 0, "no chat inside Settings");
     await play.tap();
-    await page.waitForSelector('#choose-dialog[open] .kp.corner[data-view="home"]');
-    assert.equal(await page.locator(".kp-tabs [role=tab]").count(), 3, "it is Captain's Corner");
+    // V10.99: it opens Captain's small panel (no tabs any more).
+    await page.waitForSelector('#choose-dialog[open] .kp.kp-small[data-view="home"]');
+    assert.equal(await page.locator(".kp-tabs [role=tab]").count(), 0, "Captain's small panel, no tabs");
     await page.locator(".kp .kp-x").first().tap();
     await page.waitForSelector("#choose-dialog:not([open])", { state: "attached" });
     await shot(page, "02-keeper");
     // V10.93: no modes — the play entry is always there; one hello-first switch.
     assert.equal(await page.locator(".keeper-card .s2-seg").count(), 0, "no mode buttons");
-    assert.equal(await page.locator('.keeper-card [data-action="keeper-toggle"][data-key="proactive"]').count(), 1);
+    // V10.99: the card offers off / quiet / light; hello-first moved to the Captain settings sheet.
+    assert.equal(await page.locator('.keeper-card .s2-comp-opt[data-action="keeper-companion"]').count(), 3);
+    assert.equal(await (await SS.settingsSheet(page, "keeper")).locator('[data-action="keeper-toggle"][data-key="proactive"]').count(), 1);
+    await SS.closeSheet(page);
     passed.push("Little Keeper: Captain at about 92px; 角色与装扮 stays; 和 Captain 玩一会儿 opens Captain's Corner (no chat in Settings); one hello-first switch instead of modes");
 
     // 3. Data & Privacy: backup first and easy to find; short lines; full facts in 隐私说明.

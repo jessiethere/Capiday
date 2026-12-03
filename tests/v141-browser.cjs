@@ -135,8 +135,10 @@ const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String
         await page.evaluate(() => document.querySelector('.pulled-book [data-action="book"]')?.click());
         await page.waitForTimeout(400);
         await page.evaluate(() => document.querySelector('[data-action="reader-open"]')?.click());
-        await page.waitForSelector(".reader-count");
-        assert.match(await page.locator(".reader-count").innerText(), zh ? /共 0 页/ : /0 pages/, `${where} C: the Reader has no sample pages`);
+        // V10.99: a book with no pages shows its first-page offer instead of a page count.
+        await page.waitForSelector(".reader-first");
+        assert.equal(await page.locator(".reader-count, .reader-nav").count(), 0, `${where} C: the Reader has no sample pages`);
+        assert.match(await page.locator(".reader .visually-hidden small").innerText(), zh ? /0 页/ : /0 pages/, `${where} C: the Reader has no sample pages`);
         await require("./signed-in.cjs").leaveReader(page);
         // Settings → 示例内容 → the samples, marked.
         await page.locator('#navigation [data-page="home"]').tap().catch(() => {});

@@ -23,7 +23,13 @@ const shots = process.env.SHOTS || "";
     const field = page.locator("[data-keeper-say]");
     const send = page.locator(".kp-send");
     const mine = () => page.locator(".kp .keeper-msg.me").count();
-    const openPanel = async () => { await page.locator('.keeper-perch [data-action="keeper-tap"]').tap(); await page.waitForSelector('#choose-dialog[open] .kp[data-view="home"]'); };
+    // V10.99: a tap opens Captain's small panel; the composer is in the chat (和 Captain 聊两句).
+    const openPanel = async () => {
+      await page.locator('.keeper-perch [data-action="keeper-tap"]').tap();
+      await page.waitForSelector('#choose-dialog[open] .kp[data-view="home"]');
+      await page.locator('.kp [data-action="keeper-view"][data-view="chat"]').tap();
+      await page.waitForSelector('#choose-dialog[open] .kp[data-view="chat"]');
+    };
     const closed = () => page.waitForSelector("#choose-dialog:not([open])", { state: "attached" });
     const draft = () => page.evaluate(() => localStorage.getItem("little-days.keeperDraft"));
 
@@ -118,8 +124,8 @@ const shots = process.env.SHOTS || "";
     assert.equal(await field.inputValue(), "还没想好要不要说", "restored after ×");
     assert.equal(await send.isDisabled(), false);
     assert.equal(await mine(), 0, "closing did not send (a fresh chat, no line of mine)");
-    // Pull the sheet down by its header.
-    const head = await page.locator(".kp .kp-head b").boundingBox();
+    // Pull the sheet down by its header. (V10.99: the chat's header is the .kp-title row.)
+    const head = await page.locator(".kp .kp-title b").boundingBox();
     await page.mouse.move(head.x + 10, head.y + 5);
     await page.mouse.down();
     await page.mouse.move(head.x + 10, head.y + 60, { steps: 4 });
@@ -180,6 +186,8 @@ const shots = process.env.SHOTS || "";
       }
       await p.locator('.keeper-perch [data-action="keeper-tap"]').tap();
       await p.waitForSelector(".kp");
+      await p.locator('.kp [data-action="keeper-view"][data-view="chat"]').tap(); // V10.99: the chat is one tap further
+      await p.waitForSelector('.kp[data-view="chat"]');
       await p.locator("[data-keeper-say]").fill("A fairly long line to see that the field and the Send button still fit side by side");
       const fit = await p.evaluate(() => { const sheet = document.querySelector(".kp").getBoundingClientRect(); const s = document.querySelector(".kp-send").getBoundingClientRect(); return { inside: s.right <= sheet.right && s.bottom <= innerHeight, text: document.querySelector(".kp-send").innerText.trim(), sw: document.documentElement.scrollWidth <= innerWidth + 1 }; });
       assert.ok(fit.inside && fit.sw, `${w}px: ${JSON.stringify(fit)}`);

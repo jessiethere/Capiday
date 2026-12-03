@@ -1,6 +1,6 @@
 import { MASK_SHAPES, shapePath } from "./shapes.mjs";
 import { captionFit } from "./story-style.mjs";
-import { boundText, boundMarks } from "./scrapbook-layout.mjs";
+import { boundText, boundMarks, isFolio } from "./scrapbook-layout.mjs";
 import { cropView } from "./crop.mjs";
 import { runsOf } from "./rich-text.mjs";
 const safePhoto = (photo) =>
@@ -119,7 +119,7 @@ function drawCover(ctx, source, sw, sh, x, y, w, h, px = 0.5, py = 0.5, zoom = 1
 }
 function drawPhotoLayer(ctx, image, layer) {
   const w = ((Number(layer.w) || 42) / 100) * 1080,
-    h = ((Number(layer.h) || 34) / 100) * 1350;
+    h = ((Number(layer.h) || 34) / 100) * PH;
   if (MASK_SHAPES.includes(layer.shape)) {
     const crop = cropView(layer);
     drawMasked(ctx, layer.shape, w, h, (x, y, dw, dh) =>
@@ -177,11 +177,11 @@ function drawPaper(ctx, template) {
   const lines = (color, step, vertical) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
-    for (let p = step; p < (vertical ? 1080 : 1350); p += step) {
+    for (let p = step; p < (vertical ? 1080 : PH); p += step) {
       ctx.beginPath();
       if (vertical) {
         ctx.moveTo(p, 0);
-        ctx.lineTo(p, 1350);
+        ctx.lineTo(p, PH);
       } else {
         ctx.moveTo(0, p);
         ctx.lineTo(1080, p);
@@ -197,20 +197,20 @@ function drawPaper(ctx, template) {
     ctx.strokeStyle = "#EBC4BE";
     ctx.beginPath();
     ctx.moveTo(110, 0);
-    ctx.lineTo(110, 1350);
+    ctx.lineTo(110, PH);
     ctx.stroke();
   } else if (template === "kraft") {
     ctx.fillStyle = "rgba(120,90,50,.08)";
     for (let i = 0; i < 2600; i++)
-      ctx.fillRect((i * 397) % 1080, (i * 613) % 1350, 3, 2);
+      ctx.fillRect((i * 397) % 1080, (i * 613) % PH, 3, 2);
   } else if (template === "gingham") {
     ctx.fillStyle = "rgba(232,180,170,.22)";
-    for (let p = 0; p < 1350; p += 90) ctx.fillRect(0, p, 1080, 45);
-    for (let p = 0; p < 1080; p += 90) ctx.fillRect(p, 0, 45, 1350);
+    for (let p = 0; p < PH; p += 90) ctx.fillRect(0, p, 1080, 45);
+    for (let p = 0; p < 1080; p += 90) ctx.fillRect(p, 0, 45, PH);
   } else if (template === "berry") {
     ctx.fillStyle = "#F0C9C9";
     for (let x = 30; x < 1080; x += 90)
-      for (let y = 30; y < 1350; y += 90) {
+      for (let y = 30; y < PH; y += 90) {
         ctx.beginPath();
         ctx.arc(x + ((y / 90) % 2) * 45, y, 6, 0, Math.PI * 2);
         ctx.fill();
@@ -225,11 +225,17 @@ function drawPaper(ctx, template) {
       g.addColorStop(0, c);
       g.addColorStop(1, "rgba(255,255,255,0)");
       ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 1080, 1350);
+      ctx.fillRect(0, 0, 1080, PH);
     }
   }
 }
+// V10.99 · A page is 1080 wide; its height is 1350 (4:5, paper) or 1920
+// (9:16, a phone memory book page: `pageRatio: "9:16"`). Set at the start of
+// each page drawing (pages are drawn one at a time).
+let PH = 1350;
+export const pageHeightOf = (page) => (page?.pageRatio === "9:16" ? 1920 : 1350);
 export async function renderJournalCanvas(editor, options = {}) {
+  PH = pageHeightOf(editor);
   const resolvePhoto = options.resolvePhoto || safePhoto;
   const dayPage = options.dayPage !== false;
   const canvas = document.createElement("canvas");
@@ -237,7 +243,7 @@ export async function renderJournalCanvas(editor, options = {}) {
   // definition for a single page). Everything below is in 1080 × 1350 units.
   const scale = options.scale === 2 ? 2 : 1;
   canvas.width = 1080 * scale;
-  canvas.height = 1350 * scale;
+  canvas.height = PH * scale;
   const ctx = canvas.getContext("2d");
   if (scale !== 1) ctx.scale(scale, scale);
   ctx.fillStyle =
@@ -251,11 +257,11 @@ export async function renderJournalCanvas(editor, options = {}) {
       berry: "#FFF7F5",
       watercolor: "#FBF8F4",
     }[editor.template] || "#FFFDFA";
-  ctx.fillRect(0, 0, 1080, 1350);
+  ctx.fillRect(0, 0, 1080, PH);
   if (editor.template === "cute") {
     ctx.fillStyle = "#E4D5BB";
     for (let x = 0; x < 1080; x += 40)
-      for (let y = 0; y < 1350; y += 40) {
+      for (let y = 0; y < PH; y += 40) {
         ctx.beginPath();
         ctx.arc(x, y, 1.5, 0, Math.PI * 2);
         ctx.fill();
@@ -263,7 +269,7 @@ export async function renderJournalCanvas(editor, options = {}) {
   }
   if (editor.template === "vintage") {
     ctx.strokeStyle = "#D8CEB9";
-    for (let y = 0; y < 1350; y += 75) {
+    for (let y = 0; y < PH; y += 75) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(1080, y);
@@ -280,18 +286,18 @@ export async function renderJournalCanvas(editor, options = {}) {
   if (backdrop) {
     try {
       const image = await loadImage(resolvePhoto(editor.backdrop));
-      const ratio = Math.max(1080 / image.width, 1350 / image.height);
+      const ratio = Math.max(1080 / image.width, PH / image.height);
       if (backdropMatch[1] === "media") {
         // My own photo: whole, over a soft blurred copy (as on screen).
         ctx.save();
         if ("filter" in ctx) ctx.filter = "blur(36px) saturate(1.1)";
-        ctx.drawImage(image, (1080 - image.width * ratio) / 2 - 40, (1350 - image.height * ratio) / 2 - 40, image.width * ratio + 80, image.height * ratio + 80);
+        ctx.drawImage(image, (1080 - image.width * ratio) / 2 - 40, (PH - image.height * ratio) / 2 - 40, image.width * ratio + 80, image.height * ratio + 80);
         ctx.restore();
         ctx.fillStyle = "rgba(255,253,248,.35)";
-        ctx.fillRect(0, 0, 1080, 1350);
-        const fit = Math.min(1080 / image.width, 1350 / image.height);
-        ctx.drawImage(image, (1080 - image.width * fit) / 2, (1350 - image.height * fit) / 2, image.width * fit, image.height * fit);
-      } else ctx.drawImage(image, (1080 - image.width * ratio) / 2, (1350 - image.height * ratio) / 2, image.width * ratio, image.height * ratio);
+        ctx.fillRect(0, 0, 1080, PH);
+        const fit = Math.min(1080 / image.width, PH / image.height);
+        ctx.drawImage(image, (1080 - image.width * fit) / 2, (PH - image.height * fit) / 2, image.width * fit, image.height * fit);
+      } else ctx.drawImage(image, (1080 - image.width * ratio) / 2, (PH - image.height * ratio) / 2, image.width * ratio, image.height * ratio);
     } catch {
       // Keep the plain paper if the background cannot load.
     }
@@ -382,8 +388,9 @@ export async function renderJournalCanvas(editor, options = {}) {
   }
   for (const layer of editor.layers) {
     if (layer.kind === "photo" && !layer.mediaRef) continue; // empty template frame
+    if (isFolio(layer) && (typeof options.folioFor === "function" ? !options.folioFor(editor) : options.hideFolio)) continue; // V10.99/V10.101: the CAPIDAY footer is optional (per book)
     ctx.save();
-    ctx.translate((layer.x / 100) * 1080, (layer.y / 100) * 1350);
+    ctx.translate((layer.x / 100) * 1080, (layer.y / 100) * PH);
     ctx.rotate((layer.rotation * Math.PI) / 180);
     ctx.scale(layer.scale, layer.scale);
     if (layer.kind === "video" || layer.kind === "audio") {
@@ -750,7 +757,7 @@ async function videoStill(src, poster) {
 }
 function drawVideoLayer(ctx, source, layer) {
   const w = ((Number(layer.w) || 58) / 100) * 1080,
-    h = ((Number(layer.h) || 30) / 100) * 1350,
+    h = ((Number(layer.h) || 30) / 100) * PH,
     pad = 10;
   const sw0 = source?.videoWidth || source?.width || 0,
     sh0 = source?.videoHeight || source?.height || 0;
@@ -846,7 +853,7 @@ export async function exportJournalVideo(editor, options = {}) {
   const resolve = options.resolvePhoto || safePhoto;
   const base = await renderJournalCanvas(editor, { ...options, skipVideo: true });
   const W = 720,
-    H = 900,
+    H = Math.round((W * pageHeightOf(editor)) / 1080),
     scale = W / 1080;
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -929,7 +936,7 @@ export async function exportJournalVideo(editor, options = {}) {
     for (const { layer, el } of elements) {
       if (layer.kind !== "video") continue;
       ctx.save();
-      ctx.translate((layer.x / 100) * 1080, (layer.y / 100) * 1350);
+      ctx.translate((layer.x / 100) * 1080, (layer.y / 100) * PH);
       ctx.rotate((layer.rotation * Math.PI) / 180);
       ctx.scale(layer.scale, layer.scale);
       drawVideoLayer(ctx, el.readyState >= 2 ? el : null, layer);

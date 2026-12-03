@@ -23,15 +23,22 @@ const transcript = [];
     await page.waitForSelector(".hero");
     const shot = async (name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
     const height = () => page.locator(".kp.corner").evaluate((el) => Math.round(el.getBoundingClientRect().height));
-    const openCorner = async () => { await page.locator('.keeper-perch [data-action="keeper-tap"]').tap(); await page.waitForSelector('.kp.corner[data-view="home"]'); };
+    // V10.99: a tap opens Captain's small panel (a memory); the chat — the
+    // old first page, card above — is one tap further: 和 Captain 聊两句.
+    const toChat = async () => {
+      if (!(await page.locator('.kp[data-view="home"]').count())) { await page.locator('.kp [data-action="keeper-view"][data-view="home"]').first().tap(); await page.waitForSelector('.kp.kp-small[data-view="home"]'); }
+      await page.locator('.kp [data-action="keeper-view"][data-view="chat"]').tap();
+      await page.waitForSelector('.kp.corner[data-view="chat"]');
+    };
+    const openCorner = async () => { await page.locator('.keeper-perch [data-action="keeper-tap"]').tap(); await page.waitForSelector('.kp.kp-small[data-view="home"]'); await toChat(); };
     const close = async () => { await page.locator(".kp .kp-x").first().tap(); await page.waitForSelector("#choose-dialog:not([open])", { state: "attached" }); };
     const say = async (text) => {
-      if (!(await page.locator('.kp[data-view="home"]').count())) { await page.locator('.kp [data-action="keeper-view"][data-view="home"]').first().tap(); await page.waitForSelector('.kp[data-view="home"]'); }
+      if (!(await page.locator('.kp[data-view="chat"]').count())) await toChat();
       await page.locator("[data-keeper-say]").fill(text);
       await page.locator(".kp-send").tap();
       await page.waitForFunction(() => !document.querySelector(".kp .keeper-msg.pending"));
       const view = await page.locator(".kp").getAttribute("data-view");
-      const reply = view === "home" ? await page.locator(".kp .keeper-msg.them").last().innerText() : `→ ${view}`;
+      const reply = view === "chat" ? await page.locator(".kp .keeper-msg.them").last().innerText() : `→ ${view}`;
       transcript.push([text, reply]);
       return reply;
     };
@@ -104,8 +111,7 @@ const transcript = [];
     await shot("01-chat");
     const reply8 = await say("帮我整理今天的故事");
     assert.equal(reply8, "→ organize", "a request still opens its flow");
-    await page.locator('.kp [data-action="keeper-view"][data-view="home"]').first().tap();
-    await page.waitForSelector('.kp[data-view="home"]');
+    await toChat(); // V10.99: back (to the small panel), then the chat
     // V10.18: the weather has its own reply now; an odd sound is still honestly not understood.
     assert.match(await say("今天天气不错"), /天气|走走|打盹/);
     const unknown = await say("嗷呜");
@@ -146,24 +152,16 @@ const transcript = [];
     passed.push("two steady heights: tap or pull the grabber up to expand, down to medium, down again to close; unsent words kept");
 
     // 4. Chat / Play / Look tabs. Play is honestly on its way (no stand-in interaction).
-    await openCorner();
-    assert.deepEqual(await page.$$eval(".kp-tabs [role=tab]", (els) => els.map((el) => [el.dataset.view, el.textContent, el.getAttribute("aria-selected")])), [["home", "今天", "true"], ["play", "玩耍", "false"], ["looks", "装扮", "false"]]);
-    const tabH = await page.locator(".kp-tabs [role=tab]").first().evaluate((el) => el.getBoundingClientRect().height);
-    assert.ok(tabH >= 38);
-    await page.locator('.kp-tabs [data-view="play"]').tap();
-    // V10.17: Play is the Playroom (tests/v117-browser.cjs): it opens at full
-    // height for its stage, with no "coming soon" rows for unfinished play.
-    await page.waitForSelector('.kp.corner[data-view="play"] .pr-stage');
-    assert.ok((await height()) > h0, "Play takes the full height");
-    assert.doesNotMatch(await page.locator(".kp.corner").innerText(), /准备中|还在画|摸摸头|挠肚皮/);
-    await shot("02-play");
-    await page.locator('.kp-tabs [data-view="looks"]').tap();
-    await page.waitForSelector('.kp.corner[data-view="looks"] .look-chip');
+    // V10.99: no tabs and no playroom entry any more (play redirects to the
+    // small panel); the wardrobe (Look) moved to the Captain settings sheet.
+    await page.locator('.keeper-perch [data-action="keeper-tap"]').tap();
+    await page.waitForSelector('.kp.kp-small[data-view="home"]');
+    assert.equal(await page.locator(".kp-tabs, .kp-tab, .kp .pr-stage").count(), 0, "no tabs, no playroom");
+    await page.locator('.kp [data-action="settings-sheet"][data-sheet="keeper"]').tap();
+    await page.waitForSelector('#choose-dialog[open] .s2-sheet[data-sheet="keeper"] .look-chip');
     await shot("03-look");
-    await page.locator('.kp-tabs [data-view="home"]').tap();
-    await page.waitForSelector('.kp.corner[data-view="home"]');
     await close();
-    passed.push("Chat / Play / Look tabs (Chat and Look at one height, Play full height for its stage, no coming-soon rows); Look is the wardrobe");
+    passed.push("no tabs / playroom in the panel (V10.99); Look (the wardrobe) is in the Captain settings sheet");
 
     // 5. With permission switched on, Captain may mention the page by name.
     await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("little-days.v1")); s.keeper.allowMemories = true; localStorage.setItem("little-days.v1", JSON.stringify(s)); localStorage.removeItem("little-days.keeperLines"); });
@@ -189,6 +187,8 @@ const transcript = [];
     await ep.locator('.keeper-invite [data-action="keeper-start"]').tap(); // V10.93: one decision
     await ep.waitForSelector(".keeper-home");
     await ep.locator('.keeper-perch [data-action="keeper-tap"]').tap();
+    await ep.waitForSelector(".kp.kp-small");
+    await ep.locator('.kp [data-action="keeper-view"][data-view="chat"]').tap(); // V10.99
     await ep.waitForSelector(".kp.corner");
     for (const [text, pattern] of [["Hello, you’re adorable!", /noticed|happy a little longer|pat my head/], ["I’m tired, but I finished a journal page.", /finished a page|It's written|page is kept/], ["what can you do", /sort out today's pages/]]) {
       await ep.locator("[data-keeper-say]").fill(text);
@@ -198,7 +198,7 @@ const transcript = [];
       transcript.push([`(EN) ${text}`, reply]);
       assert.match(reply, pattern, `${text} → ${reply}`);
     }
-    assert.match(await ep.locator(".kp-tabs").innerText(), /Today[\s\S]*Play[\s\S]*Look/); // V10.85: the first tab is Today (chat lives there, below)
+    assert.match(await ep.locator(".kp .kp-title").innerText(), /Chat with/); // V10.99: no tabs; the chat has its own title
     if (shots) await ep.screenshot({ path: `${shots}/04-en.png` });
     await en.close();
     passed.push("English interface: compliment, tired-but-done and “what can you do” answered in English");

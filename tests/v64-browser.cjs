@@ -40,7 +40,9 @@ const lib = path.join(__dirname, "../Packages/LittleDaysCore/Sources/LittleDaysC
     await page.locator('.story-tabs [data-action="story-page"]').nth(1).tap();
     const text = await page.locator(".story-canvas").innerText();
     assert.match(text, /— 08:10 · MORNING/, "a magazine kicker");
-    assert.match(text, /CAPIDAY · NO\. \d\d/, "a folio");
+    // V10.100: the folio is still on every page, hidden unless the reader's ⋯ (or the book's style) turns it on.
+    assert.match(await page.locator(".story-canvas").evaluate((el) => el.textContent), /CAPIDAY · NO\. \d\d/, "a folio");
+    assert.equal(await page.locator(".story-canvas .folio-layer").first().evaluate((el) => getComputedStyle(el).display), "none", "hidden by default");
     if (shots) await page.screenshot({ path: `${shots}/v64-editorial.png` });
     passed.push("Editorial: masthead on the spread, kicker and folio on each page");
 

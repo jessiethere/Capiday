@@ -4,6 +4,108 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.101",
+    date: "2026-12-03",
+    zh: {
+      title: "回忆书：日期标签、管理页面和整本书风格",
+      items: [
+        "每页顶部的日期标签默认使用照片的拍摄日期（不是导入日期），字体是自然的黑体。可以隐藏（自动排版的页面会把空出的位置留给照片），也可以设置日期语言（跟随 App / 中文 / 英文，和 App 的语言无关）、格式（11月28日 / Nov 28 / November 28, 2026 / 11.28）、是否显示星期和年份，或改用自定义日期；照片本身的拍摄信息不会被改动。",
+        "日期标签可以只改当前页面，也可以改整本书；整本书修改时，如果某些页面有自己的日期设置，会先问你要保留还是一起改。在编辑页面时选中日期，可以像文字一样移动、缩放和换样式，也可以一键回到默认位置。",
+        "管理页面：缩略图网格里长按拖动排序（也可以用 ↑↓），还可以新增页面、复制页面、把页面移到另一天、按拍摄时间排序、删除页面。自定义顺序会保存，重新打开后不变；阅读、自动播放和导出 PDF 都按这个顺序。",
+        "编辑手机页面时，「排版」里有 4 种排列可以切换（自动 / 一列 / 两两并排 / 一张大图在上），照片都保持完整；如果这一页你手动调整过，切换前会先问你。",
+        "整本书风格（在「编辑书本」、书架菜单、回忆书预览和阅读器 ⋯ 里）：一次设置页面比例、日期标签、页面背景、照片边框、默认字体、装饰和 CAPIDAY 页脚；应用前先看预览，手动调整过的页面默认不改，要一起改时会先问你。之后每一页仍然可以单独修改。",
+      ],
+    },
+    en: {
+      title: "Memory books: date tags, page manager and book style",
+      items: [
+        "The date tag at the top of each page uses the day the photos were taken (not the day they were imported), in a plain sans font. Hide it (pages laid out automatically give the space back to the photos), or choose its language (same as the app / Chinese / English, independent of the app), format (11月28日 / Nov 28 / November 28, 2026 / 11/28), weekday and year, or a date of your own. The photos' own capture details are never changed.",
+        "Change the date tag for this page only or for the whole book. If some pages have their own date settings, a book-wide change asks whether to keep them. While editing a page, select the date to move, resize or restyle it like any text, or put it back in its default place.",
+        "Manage pages: long-press a thumbnail and drag to reorder (or use ↑↓); add, duplicate, move a page to another day, sort by time taken, or delete. Your own order is saved and stays after reopening; reading, auto play and PDF export all follow it.",
+        "When editing a phone page, Layout offers 4 arrangements (automatic / one column / two side by side / one large on top), every photo kept whole; if you arranged the page by hand you're asked first.",
+        "Book style (in Edit book, the shelf menu, the memory book preview and the reader's ⋯): set the page shape, date tag, background, photo frame, default font, decorations and CAPIDAY footer for the whole book at once. You see a preview first; pages you arranged by hand are left alone unless you include them, and you're asked before they change. Any page can still be changed on its own afterwards.",
+      ],
+    },
+  },
+  {
+    version: "10.100",
+    date: "2026-12-03",
+    zh: {
+      title: "回忆书改用手机竖版 9:16，照片更大",
+      items: [
+        "新做的回忆书默认是手机竖版（9:16）页面，阅读时几乎铺满整个屏幕；以前的手帐和回忆书保持原来的比例和排版，不会被改动。",
+        "照片按形状自动排版：一张竖图占满大半页，两张竖图左右并排，两张横图上下排，竖版视频接近全屏，三四张做成杂志拼贴。照片不裁剪、不变形，周围留白更少；一张横图后面还有照片时会和它放在同一页。",
+        "手机页面上不放装饰贴纸，日期是顶部一行小字，你写的一句话在照片下面。",
+        "回忆工坊的预览页可以切换「手机 9:16 / 纸本 4:5」（你手动调整过的页面保持原样）。",
+        "阅读时轻点照片即可全屏查看（可以双指放大），点 × 回到原来那一页；点页面左右两边仍然是翻页。视频右下角有全屏按钮。",
+        "页面底部的「CAPIDAY · NO.」水印改为可选，默认不显示；在阅读器的 ⋯ 里可以打开，导出的图片和 PDF 也跟着这个设置。",
+      ],
+    },
+    en: {
+      title: "Memory books in phone shape (9:16), bigger photos",
+      items: [
+        "New memory books use tall phone pages (9:16) that fill almost the whole screen when you read. Your earlier journals and memory books keep their own shape and layout.",
+        "Photos are arranged by their shape: one portrait photo fills most of the page, two portraits sit side by side, two landscapes stack, a portrait video is nearly full screen, three or four make a magazine collage. Nothing is cropped or stretched, with less empty space; a landscape photo shares its page when more photos follow.",
+        "Phone pages have no decorative stickers; the date is one small line at the top, and your line sits under the photos.",
+        "In Memory Studio's preview you can switch between “Phone 9:16” and “Print 4:5” (pages you arranged by hand stay as they are).",
+        "While reading, tap a photo to see it full screen (pinch to zoom); × takes you back to the same page. Tapping the left or right edge still turns the page. Videos have their own full-screen button.",
+        "The “CAPIDAY · NO.” footer on pages is now optional and off by default; turn it on in the reader's ⋯ menu. Exported images and PDFs follow the same setting.",
+      ],
+    },
+  },
+  {
+    version: "10.99",
+    date: "2026-12-03",
+    zh: {
+      title: "全屏阅读，Captain 成为回忆管理员",
+      items: [
+        "打开手帐或回忆书时只显示页面：封面和内页用同一块阅读画布，尽量铺满屏幕宽度，保持原来的比例，不裁剪。",
+        "工具栏默认隐藏：轻点页面显示，再点一下隐藏；工具栏浮在页面上，不会把页面挤小。往下拉页面可以退出阅读。顶部新增「分享」按钮，书名不再在页面外重复显示。",
+        "还没有内页的手帐：直接显示封面和「写下第一页」，不再显示自动播放和翻页按钮。",
+        "想一直显示工具栏？在阅读器的 ⋯ 里打开「打开书时显示工具栏」。",
+        "Captain 现在是回忆管理员：面板变小了，不再分「今天 / 玩耍 / 装扮」。Captain 会从你的书架里找一段真实的旧回忆（历史上的今天、一周前、一个月前、最近做好的回忆书），点「一起看看」直接翻到那一页。",
+        "设置里可以选择陪伴方式：关闭陪伴 / 安静陪伴（只有插画）/ 轻互动（帮你找旧回忆、做好回忆书时说一句）。装扮移到了「Captain 设置」。",
+      ],
+    },
+    en: {
+      title: "Full-screen reading; Captain becomes your Memory Keeper",
+      items: [
+        "Books open to just the page: the cover and the pages share one reading canvas, as wide as the screen allows, in their own shape and never cropped.",
+        "The controls are hidden at first: tap the page to show them, tap again to hide. They float over the page, so it never shrinks. Pull the page down to close the book. Share is now in the top bar, and the title is no longer repeated outside the page.",
+        "A journal with no pages yet shows its cover and “Write the first page” — no Auto Play or page-turn buttons.",
+        "Prefer the controls always showing? Turn on “Show controls when a book opens” in the reader's ⋯ menu.",
+        "Captain is now your Memory Keeper: a smaller panel without the Today / Play / Look tabs. Captain finds a real memory from your shelf (this day in an earlier year, a week or a month ago, a memory book you just made) — tap “Let's look” to open that page.",
+        "Choose how Captain keeps you company in Settings: Off, Quiet (just the drawing) or Light (finds earlier memories, a short word when a memory book is done). The wardrobe moved to Captain settings.",
+      ],
+    },
+  },
+  {
+    version: "10.98",
+    date: "2026-12-03",
+    zh: {
+      title: "回忆书放上首页，阅读更沉浸，还能自动播放",
+      items: [
+        "首页第一屏就是「把照片变成一本回忆书」：选照片和视频，剩下的交给开铺手帐。首页顺序调整为：日期问候 → 回忆书 → 照片手帐和快捷记录 → 我的手帐 → 每日一问 → 集章卡和这一周 → Captain，卡片更短，没记录的日子不再用红字。",
+        "界面文字统一用系统字体（中文苹方、英文 SF Pro），标题更清爽，不再用装饰宋体；你给手帐、封面和正文选的字体不受影响。",
+        "阅读器：页面更大，点一下隐藏所有按钮时页面铺满屏幕；页面外不再重复显示日期；修好了封面页书名被封面挡住的问题；双击空白处可以放大。",
+        "新增自动播放：点 ▶ 每页停留 3 / 5 / 10 秒（默认 5 秒），视频和录音会按顺序播完再翻页；碰一下屏幕就暂停并停在当前页，读完可以从头重播。",
+        "回忆书整理页可以「换封面」，从这本书里的照片或视频画面中选。",
+        "分享改成一个面板：预览、整本或选择页面、导出 PDF。「互动链接」需要分享服务器，目前还没开通，不会上传任何内容。",
+      ],
+    },
+    en: {
+      title: "Memory books on Home, a more immersive reader, and Auto Play",
+      items: [
+        "Home's first screen now offers “Turn your moments into a memory book”. The order is: date and greeting → Memory Book → photo journal and quick ways → my journals → today's question → stamps and the week → Captain. Cards are shorter, and days not kept are never shown in red.",
+        "The interface uses the system fonts (SF Pro and PingFang) with cleaner titles — no decorative serif. Fonts you chose for journals, covers and pages are unchanged.",
+        "Reader: bigger pages that fill the screen when you hide the controls; no repeated date outside the page; the cover no longer covers the title; double-tap to zoom.",
+        "New Auto Play: tap ▶ and each page stays 3 / 5 / 10 seconds (5 by default); videos and voice notes play in order before the page turns. A touch pauses on the same page; at the end, replay from the start.",
+        "Memory Studio: Change cover — any photo or video frame from the book.",
+        "Sharing is one sheet: preview, the whole book or chosen pages, Export PDF. The interactive link needs a share server that isn't set up yet — nothing is uploaded.",
+      ],
+    },
+  },
+  {
     version: "10.97",
     date: "2026-12-03",
     zh: {

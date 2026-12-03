@@ -5,6 +5,8 @@
 //     company (no hello first), named Captain, no hat; a tap still responds.
 //  2. "Maybe later", then turned on from Settings: the same one-decision sheet
 //     (no modes, no name field, no lemon hat), back to Settings afterwards.
+//     (V10.99: Settings now offers off / quiet / light instead of that sheet;
+//     hello-first moved into the Captain settings sheet.)
 //  3. The hello-first switch (off for someone new): on → Captain speaks first
 //     on Home; off → quiet again, and a tap still opens Captain's corner.
 //  4. Upgrades keep what was saved: on/off, name, look, an explicit
@@ -67,6 +69,18 @@ const MODE_WORDS = { zh: /^(安静|温柔|互动)$/m, en: /^(Quiet|Gentle|Intera
     await page.locator('.kp [data-action="choose-close"]').first().tap();
     await page.waitForSelector("#choose-dialog:not([open])", { state: "attached" });
   };
+  // V10.99: hello-first lives in the Captain settings sheet (Settings → Captain 设置).
+  const greetRow = async (page) => {
+    if (!(await page.locator('#choose-dialog[open] .s2-sheet[data-sheet="keeper"]').count())) {
+      await page.locator('.keeper-card [data-action="settings-sheet"][data-sheet="keeper"]').tap();
+      await page.waitForSelector('#choose-dialog[open] .s2-sheet[data-sheet="keeper"]');
+    }
+    return page.locator('#choose-dialog[open] [data-action="keeper-toggle"][data-key="proactive"]');
+  };
+  const closeSheet = async (page) => {
+    await page.locator('#choose-dialog[open] [data-action="choose-close"]').first().tap();
+    await page.waitForSelector("#choose-dialog:not([open])", { state: "attached" });
+  };
   const quietHome = (page) => page.locator(".keeper-home .keeper-bubble, .keeper-home .keeper-entry").count();
   try {
     // ---------------------------------------------- 1 · new user joins from Home
@@ -97,31 +111,28 @@ const MODE_WORDS = { zh: /^(安静|温柔|互动)$/m, en: /^(Quiet|Gentle|Intera
       await page.waitForSelector(".hero");
       assert.equal(await page.locator(".keeper-invite").count(), 0, "not asked again on Home");
       await settings(page);
-      await page.locator('.keeper-card [data-action="keeper-onboard"]').tap();
-      await page.waitForSelector("#choose-dialog[open] .keeper-onboard");
-      const sheet = page.locator(".keeper-onboard");
-      assert.match(await sheet.innerText(), /要让 Captain 陪你写手帐吗？[\s\S]*一只喜欢待在手帐旁边的小灰猫。[\s\S]*让 Captain 加入[\s\S]*以后再说/);
-      assert.equal(await sheet.locator('.keeper-mode, [data-action="keeper-pick-mode"], [data-keeper-name]').count(), 0, "no mode cards, no name field");
-      assert.doesNotMatch(await sheet.innerText(), MODE_WORDS.zh);
-      assert.equal(await sheet.locator('img[data-asset="captain-sit-up"]').count(), 1, "the no-hat watercolour Captain");
-      await sheet.locator('[data-action="keeper-start"]').tap();
-      await page.waitForSelector("#choose-dialog:not([open])", { state: "attached" });
+      // V10.99: Settings offers off / quiet / light (no one-decision sheet any more); light turns Captain on.
+      assert.equal(await page.locator('.keeper-card .s2-comp-opt[data-mode="off"][aria-checked="true"]').count(), 1);
+      await page.locator('.keeper-card .s2-comp-opt[data-action="keeper-companion"][data-mode="light"]').tap();
       await page.waitForSelector(".keeper-card .s2-keeper");
       const card = page.locator(".keeper-card");
-      assert.doesNotMatch(await card.innerText(), MODE_WORDS.zh, "no modes in Settings");
+      assert.doesNotMatch(await card.innerText(), MODE_WORDS.zh, "no old modes in Settings");
       assert.equal(await card.locator('[data-action="keeper-set"][data-key="mode"]').count(), 0);
-      const greet = card.locator('[data-action="keeper-toggle"][data-key="proactive"]');
+      assert.deepEqual([(await keeper(page)).enabled, (await keeper(page)).name, (await keeper(page)).outfit], [true, "", ""], "Captain, no hat");
+      const greet = await greetRow(page);
       assert.match(await greet.innerText(), /允许 Captain 主动打招呼/);
       assert.equal(await greet.getAttribute("aria-checked"), "false", "off for someone new");
-      passed.push("Maybe later → not asked again on Home; Settings opens the same one-decision sheet (no modes, no name, no hat) and comes back to Settings; one hello-first switch, off");
+      passed.push("Maybe later → not asked again on Home; Settings turns Captain on with one choice (V10.99: off / quiet / light; no name, no hat); one hello-first switch, off");
 
       await greet.tap();
-      await page.waitForSelector('.keeper-card [data-key="proactive"][aria-checked="true"]');
+      await page.waitForSelector('#choose-dialog[open] [data-key="proactive"][aria-checked="true"]');
+      await closeSheet(page);
       await home(page);
       await page.waitForSelector(".keeper-home .keeper-bubble, .keeper-home .keeper-entry");
       await settings(page);
-      await page.locator('.keeper-card [data-action="keeper-toggle"][data-key="proactive"]').tap();
-      await page.waitForSelector('.keeper-card [data-key="proactive"][aria-checked="false"]');
+      await (await greetRow(page)).tap();
+      await page.waitForSelector('#choose-dialog[open] [data-key="proactive"][aria-checked="false"]');
+      await closeSheet(page);
       await home(page);
       assert.equal(await quietHome(page), 0, "quiet again");
       await tapResponds(page);
@@ -149,6 +160,7 @@ const MODE_WORDS = { zh: /^(安静|温柔|互动)$/m, en: /^(Quiet|Gentle|Intera
         await tapResponds(page);
         // Earlier pages are not read, whatever was saved before.
         await page.locator('.keeper-perch [data-action="keeper-tap"]').tap();
+        await page.locator('.kp [data-action="keeper-view"][data-view="chat"]').tap(); // V10.99: the chat is one tap further
         await page.waitForSelector("#choose-dialog[open] [data-keeper-say]");
         await page.locator("[data-keeper-say]").fill("看看以前的回忆");
         await page.locator(".kp-send").tap();
@@ -156,7 +168,8 @@ const MODE_WORDS = { zh: /^(安静|温柔|互动)$/m, en: /^(Quiet|Gentle|Intera
         assert.doesNotMatch(await page.locator(".keeper-msgs").innerText(), /湖边的早晨/);
         await page.locator('.kp [data-action="choose-close"]').first().tap();
         await settings(page);
-        assert.equal(await page.locator('.keeper-card [data-key="proactive"]').getAttribute("aria-checked"), String(expect.greet));
+        assert.equal(await (await greetRow(page)).getAttribute("aria-checked"), String(expect.greet));
+        await closeSheet(page);
         if (saved.name) assert.match(await page.locator(".keeper-card .s2-keeper").innerText(), new RegExp(saved.name));
       }
       passed.push(`upgrade (${label}): on/off, name, look and hello-first kept; ${expect.off ? "stays off" : expect.greet ? "says hello first (it was switched on)" : "quiet (mode alone grants nothing)"}; earlier pages not read`);
@@ -170,18 +183,15 @@ const MODE_WORDS = { zh: /^(安静|温柔|互动)$/m, en: /^(Quiet|Gentle|Intera
       assert.match(await invite.innerText(), /Want Captain to keep you company\?[\s\S]*A little grey cat who likes to sit beside your journal\.[\s\S]*Welcome Captain[\s\S]*Maybe later/);
       assert.doesNotMatch(await invite.innerText(), /lemon/i);
       await settings(page);
-      await page.locator('.keeper-card [data-action="keeper-onboard"]').tap();
-      await page.waitForSelector("#choose-dialog[open] .keeper-onboard");
-      const text = await page.locator(".keeper-onboard").innerText();
-      assert.match(text, /Want Captain to keep you company\?[\s\S]*Welcome Captain[\s\S]*Maybe later/);
-      assert.doesNotMatch(text, MODE_WORDS.en);
-      assert.doesNotMatch(text, /lemon/i);
-      await page.locator('.keeper-onboard [data-action="keeper-start"]').tap();
+      // V10.99: Settings offers Off / Quiet / Light (the companion choice) instead of the one-decision sheet.
+      assert.match(await page.locator(".keeper-card").innerText(), /Off[\s\S]*Quiet[\s\S]*Light/);
+      await page.locator('.keeper-card .s2-comp-opt[data-mode="light"]').tap();
       await page.waitForSelector(".keeper-card .s2-keeper");
       const card = await page.locator(".keeper-card").innerText();
-      assert.match(card, /Let Captain say hello first/);
-      assert.doesNotMatch(card, MODE_WORDS.en);
-      passed.push("English: Want Captain to keep you company? · Welcome Captain / Maybe later; Let Captain say hello first; no Quiet / Gentle / Interactive");
+      assert.doesNotMatch(card, /^(Gentle|Interactive)$/m, "no old Gentle / Interactive modes");
+      assert.doesNotMatch(card, /lemon/i);
+      assert.match(await (await greetRow(page)).innerText(), /Let Captain say hello first/);
+      passed.push("English: Want Captain to keep you company? · Welcome Captain / Maybe later; Settings: Off / Quiet / Light (V10.99), Let Captain say hello first; no Gentle / Interactive");
       assert.deepEqual(errors, []);
       await context.close();
     }

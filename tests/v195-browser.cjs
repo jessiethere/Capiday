@@ -8,7 +8,8 @@
 //  4. Playroom (option B): one tap plays one round and stays on the last frame,
 //     another tap replays. No hat → hug; lemon hat → yarn with the hat; yarn
 //     → yarn (v1). Four 768×512 frames each at the Founder's timings. Reduced
-//     motion → the last frame at once.
+//     motion → the last frame at once. (V10.99: the Playroom has no entry any
+//     more, so 4 is not reached; the Looks are in the Captain settings sheet.)
 //  5. Weekly recap: reading-journal on the week card, weekly-recap on the page.
 //  6. Replaying the guide with Captain on: the Captain behind the shade is the
 //     illustrated one too.
@@ -52,15 +53,6 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
   };
   const keeper = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("little-days.v1")).keeper);
   const threeD = (page) => page.locator(".keeper-img, [data-keeper-follow], img[src*='library/keepers']").count();
-  const playView = async (page) => {
-    if (!(await page.locator(".kp").count())) {
-      await page.locator('.keeper-perch [data-action="keeper-tap"]').tap();
-      await page.waitForSelector(".kp");
-    }
-    await page.locator('.kp [data-action="keeper-view"][data-view="play"]').first().tap();
-    await page.waitForSelector(".pr .pr-frames");
-    await page.waitForFunction(() => [...document.querySelectorAll(".pr-frame")].every((i) => i.complete && i.naturalWidth > 0));
-  };
   try {
     // ---------------------------------------------- Home, panel, Looks, Playroom
     {
@@ -85,88 +77,37 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
       passed.push("Home: expr-calm over the card's edge, no eye-follow; tap → expr-happy for a moment → the panel");
 
       assert.equal(await threeD(page), 0, "no 3D in the panel");
-      assert.equal(await page.locator('.kp-head img.bot-captain[data-asset="captain-face"]').count(), 1);
-      await page.locator('.kp [data-action="keeper-view"][data-view="looks"]').first().tap();
-      await page.waitForSelector(".keeper-looks");
+      // V10.99: the small panel's Captain (.kp-keeper); no Looks tab — the wardrobe is in the Captain settings sheet.
+      assert.equal(await page.locator('.kp-keeper img.bot-captain[data-asset="captain-face"]').count(), 1);
+      await page.locator('.kp [data-action="settings-sheet"][data-sheet="keeper"]').first().tap();
+      await page.waitForSelector('#choose-dialog[open] .s2-sheet[data-sheet="keeper"] .look-chip');
       const chips = await page.locator(".look-chip").evaluateAll((els) => els.map((b) => [b.dataset.look, b.getAttribute("aria-pressed"), b.querySelector("img")?.dataset.asset]));
       assert.deepEqual(chips, [["none", "true", "captain-face"], ["lemon", "false", "acc-lemon-hat"], ["yarn", "false", "acc-yarn"]]);
-      passed.push("panel + Looks: illustrated; no hat (default) · lemon hat · yarn ball");
+      passed.push("panel + Looks: illustrated; no hat (default) · lemon hat · yarn ball (V10.99: in Captain settings)");
 
-      // Playroom, no hat: the hug.
-      await playView(page);
-      const pr = page.locator(".pr");
-      assert.equal(await pr.getAttribute("data-play"), "hug");
-      const frames = await page.locator(".pr-frame").evaluateAll((els) => els.map((i) => [i.dataset.asset, i.naturalWidth, i.naturalHeight]));
-      assert.deepEqual(frames, [["hug-1", 768, 512], ["hug-2", 768, 512], ["hug-3", 768, 512], ["hug-4", 768, 512]]);
-      assert.equal(await page.locator(".pr-frames").getAttribute("data-ms"), "180,150,220,420");
-      const box = await page.locator(".pr-frames").boundingBox();
-      assert.ok(box.width <= 256.5 && Math.abs(box.width / box.height - 1.5) < 0.02, `one fixed 3:2 box ≤ 256pt (${box.width}×${box.height})`);
-      const on = () => page.locator(".pr-frame.on").getAttribute("data-asset");
-      assert.equal(await on(), "hug-1");
-      const seen = [];
-      const watch = page.evaluate(() => new Promise((resolve) => {
-        const got = [];
-        const box = document.querySelector(".pr-frames");
-        const obs = new MutationObserver(() => {
-          const now = box.querySelector(".pr-frame.on")?.dataset.asset;
-          if (now && got[got.length - 1] !== now) got.push(now);
-        });
-        obs.observe(box, { subtree: true, attributes: true, attributeFilter: ["class"] });
-        setTimeout(() => { obs.disconnect(); resolve(got); }, 1400);
-      }));
-      await page.locator(".pr .pr-body").tap();
-      seen.push(...(await watch));
-      assert.deepEqual(seen.slice(-3), ["hug-2", "hug-3", "hug-4"], `one round in order (${seen})`);
-      await page.waitForTimeout(500);
-      assert.equal(await on(), "hug-4", "stays on the last frame");
-      assert.equal(await pr.getAttribute("data-frame"), "4");
-      await page.locator(".pr .pr-body").tap();
-      await page.waitForTimeout(60);
-      assert.notEqual(await on(), "hug-4", "another tap plays it again");
-      await page.waitForTimeout(1200);
-      assert.equal(await on(), "hug-4");
-      passed.push("Playroom, no hat: tap → hug-1…4 at 180/150/220/420 ms, stays on hug-4; tap again replays");
-
-      // Put on the lemon hat → the yarn with the hat.
-      await page.locator('.kp [data-action="keeper-view"][data-view="looks"]').first().tap();
+      // V10.99: the Playroom has no entry any more (play redirects to the small
+      // panel), so its frames / timings are not reached here; the looks still
+      // store what they did.
       await page.locator('.look-chip[data-look="lemon"]').tap();
       await page.waitForSelector('.look-chip[data-look="lemon"][aria-pressed="true"]');
       const after = await keeper(page);
       assert.equal(after.outfit, "lemon");
-      await playView(page);
-      assert.equal(await pr.getAttribute("data-play"), "yarn-hat");
-      assert.deepEqual(await page.locator(".pr-frame").evaluateAll((els) => els.map((i) => i.dataset.asset)), ["play-hat-1", "play-hat-2", "play-hat-3", "play-hat-4"]);
-      assert.equal(await page.locator(".pr-frames").getAttribute("data-ms"), "160,130,130,360");
-      await page.locator(".pr .pr-body").tap();
-      await page.waitForTimeout(1100);
-      assert.equal(await on(), "play-hat-4");
-      // The yarn ball look → v1 yarn frames; back to no hat stores "".
-      await page.locator('.kp [data-action="keeper-view"][data-view="looks"]').first().tap();
       await page.locator('.look-chip[data-look="yarn"]').tap();
       await page.waitForSelector('.look-chip[data-look="yarn"][aria-pressed="true"]');
       const yarn = await keeper(page);
       assert.equal(yarn.outfit, "yarn");
       assert.deepEqual({ ...yarn, outfit: "" }, { ...after, outfit: "" }, "changing the look changes nothing else in keeper");
-      await playView(page);
-      assert.equal(await pr.getAttribute("data-play"), "yarn");
-      assert.deepEqual(await page.locator(".pr-frame").evaluateAll((els) => els.map((i) => i.dataset.asset)), ["play-watch", "play-reach", "play-bat", "play-rolled"]);
-      await page.locator('.kp [data-action="keeper-view"][data-view="looks"]').first().tap();
       await page.locator('.look-chip[data-look="none"]').tap();
       await page.waitForSelector('.look-chip[data-look="none"][aria-pressed="true"]');
       assert.equal((await keeper(page)).outfit, "");
-      passed.push("Looks → Playroom: lemon hat → play-hat-1…4 (160/130/130/360 ms); yarn ball → v1 yarn frames; no hat stored as \"\"; nothing else in keeper changes");
+      passed.push("Looks: lemon hat → yarn ball → no hat stored as \"\"; nothing else in keeper changes (Playroom not reachable since V10.99)");
       assert.deepEqual(errors, []);
       await context.close();
     }
     // ---------------------------------------------- reduced motion; shelf, Settings, weekly recap, guide replay
     {
       const { context, page, errors } = await open({ reducedMotion: "reduce", outfit: "lemon" });
-      await playView(page);
-      await page.locator(".pr .pr-body").tap();
-      await page.waitForTimeout(80);
-      assert.equal(await page.locator(".pr-frame.on").getAttribute("data-asset"), "play-hat-4", "reduced motion: the last frame at once");
-      await page.keyboard.press("Escape");
-      passed.push("reduced motion: straight to the last frame");
+      // V10.99: the Playroom (and its reduced-motion last frame) is not reachable any more.
 
       await page.locator('#navigation [data-page="books"]').tap();
       await page.waitForSelector(".keeper-shelf img.bot");

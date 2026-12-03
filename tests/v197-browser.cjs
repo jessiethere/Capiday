@@ -79,7 +79,7 @@ const home = async (page) => {
   if (await page.locator("#phone.in-reader").count()) await SS.leaveReader(page);
   if (await page.locator("#choose-dialog[open]").count()) await page.evaluate(() => document.querySelector("#choose-dialog").close());
   await page.locator('#navigation [data-page="home"]').click();
-  await page.waitForSelector(".hero .stamp-strip");
+  await page.waitForSelector(".home-review .stamp-strip");
 };
 const toCalendar = async (page) => {
   await home(page);
