@@ -425,6 +425,26 @@
 
 **上传（成功）**：Founder 在 Xcode → Settings → Accounts 重新登录（不退出 Xcode）后，2026-12-03 **13:55 EST** 用同一个归档「Capiday 0.2.0 (7)」和 `ExportOptions-internal.plist` 运行 `xcodebuild -exportArchive … -allowProvisioningUpdates`：`Upload succeeded`、`Uploaded package is processing`、**EXPORT SUCCEEDED**。分发日志（`LittleDays_2026-12-03_13-54-35.876.xcdistributionlogs`）：BundleVersion 7、0.2.0、`testFlightInternalTestingOnly: true`（只限内部测试）、发布描述文件里有 `iCloud.com.capiday.app`。下午这次会话里先失败了 3 次（13:49、13:51、13:52，其中一次在命令沙盒外运行，排除沙盒原因），原因与上午相同（Xcode 账号列表为空）；Founder 重新登录后第 4 次成功。**Apple 处理完成 TBD；发给测试者 TBD。**
 
+### Gate 检查：0.3.0 (10)（2026-12-04，V10.103–V10.109，提交 99afb03；**未上传**）
+
+| # | 结果 |
+|---|---|
+| 1 | ✅ BUG_BACKLOG 没有 P0 |
+| 2 | ✅ 没有未修的 P1；CAP-037–043 都是 Fixed — Pending Device Verification；真机 TBD |
+| 3 | ⚠️ 网页：146 个浏览器测试全部通过。第二次全量并行跑时 142 个直接通过；另外 4 个是 v35、v184（重录时长按整秒比较）、v210、v212（卡住、日志为空），都发生在同一时间 Xcode Release 归档和两个模拟器构建在跑的时候，第一次全量时都通过，单独重跑也都通过（v184 62/62、v210 83/83、v212 71/71）。第一次全量 138/146：另外 8 个在 V10.108 上同样失败，已查明是 Mac 测试环境差异并改了测试（CAP-044）。Debug 模拟器编译 BUILD SUCCEEDED；模拟器里草稿迁移、每日一问三选一、首页「继续创作」、提示条位置通过；**录音没在模拟器测；真机 TBD** |
+| 4 | ✅ 模拟器升级测试 `run-upgrade.sh e9d8397 99afb03`，即 0.3.0 (9) → 0.3.0 (10)，跑了两次（合成数据，专用模拟器测完已删除）：<br>• 第一次和第二次启动读到的手帐与旧版完全相同：书、页、正文、日草稿、计划、打卡、Captain、媒体全部可读、schemaVersion 1、没有救援页。<br>• 第二次加了旧版「写一句」草稿（带照片和声音）：新版把它从 `little-days.jot` 搬进 `little-days.jot-drafts`（1 份）；文字、问题、手帐本、最后编辑时间一字不差，2 个文件都可读，首页出现「继续创作」。<br>**真机 TBD** |
+| 5 | ✅ 网页回归里 v161、v163 通过；真机 TBD |
+| 6 | ✅ `npm test` 446/446；Python 外壳测试 25/25；`sync_native_web.py --check` 一致；LittleDaysCore `swift test` 9/9；新测试 v214 浏览器 58 项、v214 单元 6 项 |
+| 7 | ✅ 从干净副本（`git archive` 99afb03）Release 归档：ARCHIVE SUCCEEDED（`~/Library/Developer/Xcode/Archives/2026-12-04/Capiday 0.3.0 (10).xcarchive`）。<br>`com.capiday.app`、Capiday、0.3.0 (10)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`；包内网页含 `jot-drafts.mjs`（10.109） |
+| 8 | ⚠️ 已知问题见下面的发布记录；真机人工验收清单见上面「0.3.0 (10) 真机人工验收清单」；测试者说明仍是草稿 |
+| 9 | ✅ 构建号 10 > 9（最后一次上传）；Bundle ID、存储键不变；数据模型没有变，只新增了本机键 `little-days.jot-drafts` |
+
+**上传：没有做**，等 Founder 同意。同意后在项目目录运行：
+
+`xcodebuild -exportArchive -archivePath "$HOME/Library/Developer/Xcode/Archives/2026-12-04/Capiday 0.3.0 (10).xcarchive" -exportOptionsPlist tools/mac/testflight/ExportOptions-internal.plist -exportPath /tmp/capiday-rel10/export -allowProvisioningUpdates`
+
+（只限内部测试。）
+
 ### Gate 检查：0.3.0 (9)（2026-12-03，V10.102 Capiday V2 Personal Memory Studio，提交 e9d8397）
 
 | # | 结果 |
@@ -530,6 +550,30 @@
 ## 5. 发布记录
 
 每个 Build 一条，追加在最上面。
+
+### 0.3.0 (10)
+
+- **Version / Build Number**：0.3.0 (10)
+- **Release Date**：
+  - 上传：**还没有**（Release 归档已做好，等 Founder 同意）；
+  - Apple 处理：TBD；
+  - 发给测试者：TBD。
+- **代码**：99afb03（网页 V10.109）。包含 V10.103–V10.109：
+  - 正式 Logo；
+  - 原生 Live Photo、Live / 静态选择与预览；
+  - 删除与最近删除；
+  - 写一句打字顺畅；
+  - 多份草稿与「继续创作」、录音状态、提示条避让。
+- **Known Issues**：
+  - **真机全部 TBD**，CAP-037–043 等真机确认。重点：
+    - 中文拼音输入；
+    - iPhone SE；
+    - 录音和播放（麦克风、扬声器、静音键）；
+    - 灵动岛下的提示条；
+    - Live Photo 原生选取。
+  - 录音状态没在模拟器里测。
+- **Regression Test Results**：见上面 Gate 0.3.0 (10)。
+- **TestFlight Status**：未上传。
 
 ### 0.3.0 (9)
 

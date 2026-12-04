@@ -39,8 +39,9 @@ const work = (async () => {
   const day = (date, moments) => ({ id: "up-" + date, date, title: "", body: "", photo: "", bookId: "up-book", mood: "", layers: [], media: [], isDemo: false, moments });
   const base = s.books[0];
   s.books = [...s.books.filter((b) => b.id !== "up-book"), { ...base, id: "up-book", title: "升级测试本", category: base.category || "daily", coverImage: "media:" + ids.cover }];
+  // Safe to run twice (a slow first start can run it again after the reload).
   s.entries = [
-    ...s.entries,
+    ...s.entries.filter((e) => !String(e.id).startsWith("up-")),
     day("2026-11-10", [pg("u1", "早餐", "合成正文一", [photo("l1", ids.p1), photo("l2", ids.p2)]), pg("u2", "散步", "合成正文二", [photo("l3", ids.p3)])]),
     day("2026-11-11", [pg("u3", "海边", "合成正文三", [], [{ id: "clip-u", kind: "audio", name: "风声", mime: "audio/mp4", source: "media:" + ids.voice }])]),
     day("2026-11-12", [pg("u4", "晚上", "合成正文四", [photo("l4", ids.p1)]), pg("u5", "", "只有字的一页", [])]),
@@ -50,6 +51,11 @@ const work = (async () => {
   s.habits = [...(s.habits || []).filter((h) => h.id !== "up-habit"), { id: "up-habit", title: "喝水", theme: "sage", kind: "completion", target: 7, minutes: 0 }];
   s.checks = [...(s.checks || []), { habitId: "up-habit", date: "2026-11-11", minutes: 0, note: "合成打卡" }];
   s.keeper = { ...(s.keeper || {}), name: "升级队长", notes: ["合成记忆"] };
+  // V10.109: an unfinished 写一句 draft in the old single-draft key, with a
+  // photo and a voice note, the way 0.3.0 (9) keeps it. The new app moves it
+  // into little-days.jot-drafts; its words and files must come through whole.
+  ids.jotVoice = await m.put(new Blob([new Uint8Array(4000).map((_, i) => (i * 7) & 255)], { type: "audio/mp4" }), { kind: "audio", name: "synthetic jot voice", duration: 2 }, null);
+  localStorage.setItem("little-days.jot", JSON.stringify({ from: "prompt", date: "2026-11-13", prompt: { id: "q-up", text: "合成问题" }, text: "合成草稿：还没写完的一句", voice: { mediaId: ids.jotVoice, name: "声音", mime: "audio/mp4", size: 4000, duration: 2 }, photos: [{ reference: "media:" + ids.p3, name: "synthetic p3" }], book: "up-book", at: "2026-11-13T09:30:00.000Z" }));
   stage = "journal built";
   const raw = JSON.stringify(s);
   localStorage.setItem("little-days.v1", raw);

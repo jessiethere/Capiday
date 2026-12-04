@@ -14,6 +14,12 @@ const own = s.entries.filter((e) => e.isDemo !== true);
 const up = own.filter((e) => e.id.startsWith("up-"));
 const pages = up.reduce((n, e) => n + (e.moments || []).length, 0);
 const kvKeys = await new Promise((res) => { const q = indexedDB.open("little-days-meta"); q.onsuccess = () => { const g = q.result.transaction("kv").objectStore("kv").getAllKeys(); g.onsuccess = () => { res(g.result); q.result.close(); }; }; q.onerror = () => res([]); });
+// 写一句 drafts: the old single key (0.3.0 (9)) or the list (V10.109 on).
+const legacyJot = JSON.parse(localStorage.getItem("little-days.jot") || "null");
+const jotList = JSON.parse(localStorage.getItem("little-days.jot-drafts") || "null");
+const jot = legacyJot || jotList?.[0] || null;
+const jotIds = jot ? [jot.voice?.mediaId, ...(jot.photos || []).map((p) => String(p.reference || "").replace(/^media:/, ""))].filter(Boolean) : [];
+const jotReadable = await new Promise((res) => { const q = indexedDB.open("little-days-media"); q.onsuccess = () => { const st = q.result.transaction("media").objectStore("media"); let ok = 0, pending = jotIds.length; if (!pending) res(0); for (const id of jotIds) { const g = st.get(id); g.onsuccess = () => { const r = g.result; if ((r?.bytes?.byteLength ?? r?.blob?.size ?? 0) > 0) ok++; if (--pending === 0) res(ok); }; } }; q.onerror = () => res(-1); });
 const text = [...document.querySelectorAll("#app")].map((e) => e.innerText).join(" ");
 return JSON.stringify({
   books: s.books.map((b) => b.title).sort(),
@@ -22,6 +28,15 @@ return JSON.stringify({
   pages,
   bodies: up.flatMap((e) => e.moments.map((m) => m.body)).sort(),
   draft: s.drafts?.["2026-11-13"]?.moments?.[0]?.body || "",
+  jotWhere: legacyJot ? "little-days.jot" : jotList ? "little-days.jot-drafts" : "none",
+  jotDrafts: jotList ? jotList.length : null,
+  jotText: jot?.text || "",
+  jotPrompt: jot?.prompt?.text || "",
+  jotBook: jot?.book || "",
+  jotAt: jot?.at || "",
+  jotFiles: jotIds.length,
+  jotFilesReadable: jotReadable,
+  homeContinue: Boolean(document.querySelector(".home-drafts")),
   plan: s.plans?.["2026-11-12"]?.[0]?.text || "",
   habit: (s.habits || []).some((h) => h.id === "up-habit"),
   check: (s.checks || []).find((c) => c.habitId === "up-habit")?.note || "",

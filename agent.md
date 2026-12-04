@@ -122,7 +122,25 @@
   - 媒体：任何清理都不会删草稿在用的文件，只有在最近删除里永久删除或到期后才清（单元测试）。
   - 录音回归：v214 D 段在阅读器、Studio、刷新后都真的播放（currentTime 前进）。
   - 升级测试见下。
-- **运行 / 测试**：（结果见下一条「测试结果」）
+- **运行 / 测试**：
+  - 新测试：`tests/v214-browser.cjs` **58/58**（中英文；402×874 / 375×667 / 430×932）、`tests/v214-drafts.test.mjs` 6/6。
+  - `npm test` **446/446**；Python 外壳 **25/25**（用带 Pillow 的 Python；系统 Python 3.9 没有 PIL，test_captain_pack 导入失败）；`sync_native_web.py --check` 一致；LittleDaysCore `swift test` **9/9**。
+  - 网页全量回归：146 个浏览器测试全部通过。第二次全量并行跑时 142 个直接通过；另外 4 个是 v35、v184（重录时长按整秒比较）、v210、v212（卡住、日志为空），都发生在同一时间 Xcode Release 归档和两个模拟器构建在跑的时候，第一次全量时都通过，单独重跑也都通过（v184 62/62、v210 83/83、v212 71/71）。第一次全量 138/146：另外 8 个在 V10.108 上同样失败，已查明是 Mac 测试环境差异并改了测试（CAP-044）。
+  - Xcode 模拟器：Debug 构建 BUILD SUCCEEDED，在「Capiday Memory Check」上：
+    - V10.108 的旧草稿「Line one」搬进列表；
+    - 三选一弹层；
+    - 首页「继续创作」（「还没选手帐本 · 9小时前编辑」）；
+    - 两份草稿按最近编辑排序；
+    - 首页提示条在底部导航上方；
+    - Studio 提示条在「放进」下面（修了 `.sv-where` 后复查）。
+    - **录音没在模拟器测。**
+  - Release：从干净副本（`git archive` 99afb03）归档 ARCHIVE SUCCEEDED：`com.capiday.app`、0.3.0 (10)、iOS 17.0。
+  - 升级测试 0.3.0 (9) e9d8397 → (10) 99afb03，跑两次，数据完全一致：
+    - 旧「写一句」草稿（带照片和声音）搬进 `little-days.jot-drafts`，文字、问题、手帐本、时间不变，2 个文件可读；
+    - 媒体 9/9；
+    - 测试脚本的种子数据在慢机器上会写两次，已改为可重复运行；
+    - `read.js` 增加了草稿字段。
+  - 固定链接：https://claude.ai/artifact/VYUJ38K5TBqcZPB8VzJS7A 第 152 版（`1796399299-3dd0`，label「V10.109 草稿、继续创作、录音状态」）。只替换 index.html、app.js、styles.css、js/whats-new.mjs、js/jot-drafts.mjs（新）、js/trash.mjs、js/media.mjs、js/personal-ui.mjs、shared/i18n.json。
 - **已知问题 / 未完成**：
   - 所有修复都是 **Browser Tested**。模拟器只测了草稿、首页入口和提示条（**Simulator Tested**）；**录音没在模拟器里测**（会弹系统麦克风权限）。
   - **Real Device Tested 全部没有** → CAP-039–043 保持 Pending Verification。
