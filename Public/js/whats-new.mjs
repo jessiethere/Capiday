@@ -4,6 +4,30 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.107",
+    date: "2026-12-04",
+    zh: {
+      title: "Live Photo 可以先预览再选，几张 Live、几张静态",
+      items: [
+        "选到 Live Photo 后，弹出的窗口会把照片放大显示，第一张会先自己动一下；点「▶ 预览动态」可以带声音再看一遍。",
+        "一次选了好几张时，下面有一排小图：点小图就换成预览那一张，点小图下面的 LIVE / 静态 直接切换那一张。",
+        "每张都有自己的「Live（保留动态）/ 静态照片」，会显示「2 张里 1 张保留 Live」；也可以一键「全部 Live」或「全部静态」。",
+        "「分享与创作」里一次导入很多照片时，同样可以一张张预览、一张张选（以前只能整批一起选）。",
+        "读不出动态的照片会写「这张的动态暂时读不出来」，不会出错。",
+      ],
+    },
+    en: {
+      title: "Preview Live Photos first, and choose Live or still for each",
+      items: [
+        "After you pick Live Photos, the sheet shows the photo large and the first one moves once by itself; tap “▶ Preview motion” to watch it again with sound.",
+        "Picked several? A row of thumbnails: tap one to preview it, tap LIVE / Still under it to switch just that one.",
+        "Each photo has its own Live / Still choice, with a count like “1 of 2 kept as Live”; “All Live” and “All still” set them all at once.",
+        "Share & Create lets you preview and choose one by one too (it used to be one choice for the whole batch).",
+        "If a photo's motion can't be loaded, the sheet says so instead of failing.",
+      ],
+    },
+  },
+  {
     version: "10.106",
     date: "2026-12-04",
     zh: {

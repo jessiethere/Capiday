@@ -15314,30 +15314,125 @@ function sayLiveLost() {
 }
 // V10.106 · Live or still: asked once the photos are picked, when any of
 // them is a Live Photo (Settings → Live Photo can remember the answer).
-// `thumbs`: the stills, to switch one by one (several picked); none = all at
-// once (Memory Studio). Resolves to one boolean per Live Photo (true = keep
-// its motion), or null when the person cancels (nothing is added).
-function askLiveOrStill(count, { thumbs = [] } = {}) {
+// V10.107: `items` (one per Live Photo: { thumb, motion: () => Promise<Blob> })
+// shows each one large with ▶ to watch its motion first, its own Live /
+// still choice, and a strip to go from one to the next (several picked).
+// Without items: one choice for all of them. Resolves to one boolean per
+// Live Photo (true = keep its motion), or null when the person cancels
+// (nothing is added).
+function askLiveOrStill(count, { items = [] } = {}) {
   const dialog = $("#choose-dialog");
   const keep = Array(count).fill(true);
-  const each = thumbs.length > 1;
+  const each = count > 0 && items.length === count;
+  const motionURLs = new Map();
+  let at = 0;
   let remember = false;
   let finished = false;
+  let playSeq = 0;
+  const sound = Live.livePref(Live.LIVE_SOUND_KEY);
+  const body = each ? tn("liveAsk.bodyEach", { count }) : tn("liveAsk.body", { count });
+  const stage = each ? `<div class="la-stage" data-lc="play"><img class="la-still" alt=""><video class="la-motion" playsinline preload="auto"></video><i class="la-badge-big"></i><span class="la-count"></span><button class="la-play" data-lc="play">${t("liveAsk.play")}</button><span class="la-note" role="status"></span></div>` : "";
+  dialog.innerHTML = `<div class="choose-sheet live-ask${each ? " each" : ""}"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>Live Photo</b><button class="kp-x" data-lc="cancel" aria-label="${t("cancel")}">×</button></div><p class="la-body">${esc(body)}</p>${stage}<div class="la-controls"></div></div>`;
+  const sheet = dialog.querySelector(".live-ask");
+  const stageEl = sheet.querySelector(".la-stage");
+  const video = sheet.querySelector(".la-motion");
+  const stopMotion = () => {
+    playSeq++;
+    if (!video) return;
+    video.pause();
+    stageEl.classList.remove("moving", "loading");
+  };
+  if (video) {
+    video.addEventListener("playing", () => stageEl.classList.add("moving"));
+    video.addEventListener("ended", () => stageEl.classList.remove("moving"));
+    video.addEventListener("error", () => stageEl.classList.remove("moving"));
+  }
+  // Watching a photo's motion (read only when first asked for, then kept).
+  const play = async (withSound) => {
+    if (!each) return;
+    stopMotion();
+    const me = playSeq;
+    const i = at;
+    const note = stageEl.querySelector(".la-note");
+    note.textContent = "";
+    stageEl.classList.remove("no-motion");
+    let url = motionURLs.get(i);
+    if (url === undefined) {
+      stageEl.classList.add("loading");
+      note.textContent = t("liveAsk.loading");
+      try {
+        const blob = await items[i].motion();
+        url = blob?.size ? URL.createObjectURL(blob) : "";
+      } catch {
+        url = "";
+      }
+      if (finished) return url && URL.revokeObjectURL(url);
+      motionURLs.set(i, url);
+      if (me !== playSeq) return;
+      stageEl.classList.remove("loading");
+      note.textContent = "";
+    }
+    if (!url) {
+      stageEl.classList.add("no-motion");
+      note.textContent = t("liveAsk.noMotion");
+      return;
+    }
+    if (video.getAttribute("src") !== url) video.src = url;
+    try {
+      video.currentTime = 0;
+    } catch {}
+    video.muted = !withSound;
+    const started = video.play();
+    started?.catch?.(() => {
+      if (me !== playSeq || video.muted) return;
+      video.muted = true;
+      video.play().catch(() => {});
+    });
+  };
   const draw = () => {
     const allLive = keep.every(Boolean),
       allStill = keep.every((k) => !k);
     const canRemember = allLive || allStill;
-    const opt = (value, on) => `<button class="la-opt ${on ? "selected" : ""}" data-lc="all" data-v="${value}" aria-pressed="${on}"><b>${value === "live" ? `<i class="la-live">LIVE</i>` : ""}${t(`liveAsk.${value}`)}</b><small>${t(`liveAsk.${value}Note`)}</small></button>`;
-    const grid = each ? `<p class="la-hint">${t("liveAsk.each")}</p><div class="la-grid">${thumbs.map((src, i) => `<button class="la-thumb ${keep[i] ? "on" : ""}" data-lc="one" data-i="${i}" aria-pressed="${keep[i]}" aria-label="${esc(t(keep[i] ? "liveAsk.thumbLive" : "liveAsk.thumbStill", { n: i + 1 }))}"><img src="${esc(src)}" alt=""><i>${keep[i] ? "LIVE" : esc(t("liveAsk.stillShort"))}</i></button>`).join("")}</div>` : "";
-    dialog.innerHTML = `<div class="choose-sheet live-ask"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>Live Photo</b><button class="kp-x" data-lc="cancel" aria-label="${t("cancel")}">×</button></div><p class="la-body">${esc(tn("liveAsk.body", { count }))}</p><div class="la-opts">${opt("live", allLive)}${opt("still", allStill)}</div>${grid}<button class="la-remember" role="checkbox" data-lc="remember" aria-checked="${remember && canRemember}" ${canRemember ? "" : "disabled"}><span aria-hidden="true">${remember && canRemember ? "✓" : ""}</span>${t("liveAsk.remember")}</button><p class="la-later">${t("liveAsk.later")}</p><button class="primary la-go" data-lc="go">${t("liveAsk.go")}</button></div>`;
+    const remembered = `<button class="la-remember" role="checkbox" data-lc="remember" aria-checked="${remember && canRemember}" ${canRemember ? "" : "disabled"}><span aria-hidden="true">${remember && canRemember ? "✓" : ""}</span>${t("liveAsk.remember")}</button><p class="la-later">${t("liveAsk.later")}</p><button class="primary la-go" data-lc="go">${t("liveAsk.go")}</button>`;
+    const controls = sheet.querySelector(".la-controls");
+    if (!each) {
+      const opt = (value, on) => `<button class="la-opt ${on ? "selected" : ""}" data-lc="all" data-v="${value}" aria-pressed="${on}"><b>${value === "live" ? `<i class="la-live">LIVE</i>` : ""}${t(`liveAsk.${value}`)}</b><small>${t(`liveAsk.${value}Note`)}</small></button>`;
+      controls.innerHTML = `<div class="la-opts">${opt("live", allLive)}${opt("still", allStill)}</div>${remembered}`;
+      return;
+    }
+    // This photo: big, with its own choice.
+    const img = stageEl.querySelector(".la-still");
+    if (img.getAttribute("src") !== items[at].thumb) img.src = items[at].thumb;
+    stageEl.classList.toggle("still", !keep[at]);
+    stageEl.querySelector(".la-badge-big").textContent = keep[at] ? "LIVE" : t("liveAsk.stillShort");
+    stageEl.querySelector(".la-count").textContent = count > 1 ? t("liveAsk.nOf", { n: at + 1, count }) : "";
+    const seg = (value) => {
+      const on = keep[at] === (value === "live");
+      return `<button class="la-seg-b ${on ? "selected" : ""}" data-lc="set" data-v="${value}" aria-pressed="${on}"><b>${t(`liveAsk.${value}`)}</b><small>${t(`liveAsk.${value}Note`)}</small></button>`;
+    };
+    const strip =
+      count > 1
+        ? `<p class="la-hint">${t("liveAsk.each")}</p><div class="la-strip">${items
+            .map((item, i) => `<div class="la-thumb ${keep[i] ? "on" : ""} ${i === at ? "current" : ""}"><button class="la-pick" data-lc="focus" data-i="${i}" aria-current="${i === at}" aria-label="${esc(t("liveAsk.preview", { n: i + 1 }))}"><img src="${esc(item.thumb)}" alt="" loading="lazy" decoding="async"></button><button class="la-tag" data-lc="one" data-i="${i}" aria-pressed="${keep[i]}" aria-label="${esc(t(keep[i] ? "liveAsk.thumbLive" : "liveAsk.thumbStill", { n: i + 1 }))}">${keep[i] ? "LIVE" : esc(t("liveAsk.stillShort"))}</button></div>`)
+            .join("")}</div><div class="la-all"><span class="la-sum">${esc(t("liveAsk.sum", { count, live: keep.filter(Boolean).length }))}</span><button class="la-all-b ${allLive ? "selected" : ""}" data-lc="all" data-v="live" aria-pressed="${allLive}">${t("liveAsk.allLive")}</button><button class="la-all-b ${allStill ? "selected" : ""}" data-lc="all" data-v="still" aria-pressed="${allStill}">${t("liveAsk.allStill")}</button></div>`
+        : "";
+    const scroll = controls.querySelector(".la-strip")?.scrollLeft || 0;
+    controls.innerHTML = `<div class="la-seg" role="group">${seg("live")}${seg("still")}</div><p class="la-seg-note">${t(keep[at] ? "liveAsk.liveNote" : "liveAsk.stillNote")}</p>${strip}${remembered}`;
+    const stripEl = controls.querySelector(".la-strip");
+    if (stripEl) stripEl.scrollLeft = scroll;
   };
   draw();
   if (!dialog.open) dialog.showModal();
+  // The first one moves once by itself (no sound) so you see what Live means.
+  if (each) play(false);
   return new Promise((resolve) => {
     const finish = (value) => {
       if (finished) return;
       finished = true;
+      stopMotion();
       dialog.removeEventListener("click", onClick, true);
+      if (video) video.removeAttribute("src");
+      motionURLs.forEach((url) => url && URL.revokeObjectURL(url));
       if (value && remember) {
         const choice = Live.rememberedChoice(value);
         if (choice) Live.setLiveImportPref(choice);
@@ -15353,8 +15448,19 @@ function askLiveOrStill(count, { thumbs = [] } = {}) {
       const what = el.dataset.lc;
       if (what === "cancel") return finish(null);
       if (what === "go") return finish([...keep]);
+      if (what === "play") {
+        if (stageEl?.classList.contains("moving")) return stopMotion();
+        return play(sound);
+      }
       if (what === "all") keep.fill(el.dataset.v === "live");
+      if (what === "set") keep[at] = el.dataset.v === "live";
       if (what === "one") keep[Number(el.dataset.i)] = !keep[Number(el.dataset.i)];
+      if (what === "focus") {
+        at = Number(el.dataset.i) || 0;
+        draw();
+        sheet.querySelector(".la-thumb.current")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        return play(sound);
+      }
       if (what === "remember") remember = !remember;
       draw();
     };
@@ -15394,18 +15500,23 @@ async function pickFromLibrary(input) {
       if (!blob.size) throw new Error("empty");
       files.push(new File([blob], one.name || "photo.jpg", { type: one.type || blob.type || "image/jpeg" }));
     }
-    // V10.106 · Live or still (asked, or the remembered choice).
+    // V10.106 · Live or still (asked, or the remembered choice). V10.107:
+    // each one can be watched first; a motion read to watch is not read again.
     const lives = answer.files.map((one, i) => (one.live?.url ? i : -1)).filter((i) => i >= 0);
-    const thumbs = lives.length > 1 ? lives.map((i) => URL.createObjectURL(files[i])) : [];
-    const keep = await liveChoice(lives.length, { thumbs }).finally(() => thumbs.forEach((u) => URL.revokeObjectURL(u)));
+    const motions = new Map();
+    const motionOf = (i) => {
+      if (!motions.has(i)) motions.set(i, fetch(answer.files[i].live.url).then((r) => (r.ok ? r.blob() : null)));
+      return motions.get(i);
+    };
+    const thumbs = Live.liveImportPref() === "ask" ? lives.map((i) => URL.createObjectURL(files[i])) : [];
+    const keep = await liveChoice(lives.length, { items: thumbs.map((thumb, k) => ({ thumb, motion: () => motionOf(lives[k]) })) }).finally(() => thumbs.forEach((u) => URL.revokeObjectURL(u)));
     if (!keep) return input.dispatchEvent(new Event("cancel"));
     // V10.104 · a kept Live Photo's motion rides along with its still.
     for (const [k, i] of lives.entries()) {
       if (!keep[k]) continue;
       const one = answer.files[i];
       try {
-        const motion = await fetch(one.live.url);
-        const motionBlob = motion.ok ? await motion.blob() : null;
+        const motionBlob = await motionOf(i);
         if (motionBlob?.size) rememberLive(files[i], new File([motionBlob], one.live.name || "live.mov", { type: one.live.type || motionBlob.type || "video/quicktime" }), one.live.captured);
         else liveLostCount++;
       } catch {
@@ -18480,29 +18591,38 @@ async function pickMemoryMedia() {
       missing = Number(more?.missing) || 0;
     }
     files.sort((a, b) => (Number(a.index) || 0) - (Number(b.index) || 0));
-    // V10.106 · Live or still, for all of them at once (asked, or remembered).
-    const liveCount = files.filter((one) => one.live?.url).length;
-    const liveKeep = await liveChoice(liveCount);
+    // V10.106 · Live or still (asked, or remembered). V10.107: one by one,
+    // each watched first if wanted (the motion read to watch is kept for the import).
+    const liveFiles = files.filter((one) => one.live?.url);
+    const motions = new Map();
+    const motionOf = (one) => {
+      if (!motions.has(one)) motions.set(one, fetch(one.live.url).then((r) => (r.ok ? r.blob() : null)));
+      return motions.get(one);
+    };
+    const liveKeep = await liveChoice(liveFiles.length, { items: liveFiles.map((one) => ({ thumb: one.url, motion: () => motionOf(one) })) });
     if (!liveKeep) {
       memoryStudio = { step: "start" };
       bridge?.postMessage({ type: "done", id: pickId });
       return render();
     }
-    const keepMotion = liveKeep[0] !== false;
-    const fetchFile = async (url, name, type, fallback) => {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error("read");
-      const blob = await response.blob();
+    const keeps = new Set(liveFiles.filter((one, k) => liveKeep[k] !== false));
+    const fetchFile = async (url, name, type, fallback, ready = null) => {
+      let blob = ready ? await ready.catch(() => null) : null;
+      if (!blob?.size) {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error("read");
+        blob = await response.blob();
+      }
       if (!blob.size) throw new Error("empty");
       return new File([blob], name || fallback, { type: type || blob.type || "" });
     };
     // Each file is read only when its turn comes (a long video is never held twice).
     const sources = files.map((one) => ({
       // V2: the date the iPhone app read (the video's own capture date, or the photo library's).
-      meta: { captured: typeof one.captured === "string" ? one.captured : "", library: typeof one.library === "string" ? one.library : "", live: one.live ? { captured: typeof one.live.captured === "string" ? one.live.captured : "" } : null, liveLost: Boolean(one.liveLost) && keepMotion },
+      meta: { captured: typeof one.captured === "string" ? one.captured : "", library: typeof one.library === "string" ? one.library : "", live: one.live ? { captured: typeof one.live.captured === "string" ? one.live.captured : "" } : null, liveLost: Boolean(one.liveLost) && !(liveFiles.length && !keeps.size) },
       load: () => fetchFile(one.url, one.name, one.type, "photo.jpg"),
       // V10.104: a Live Photo's motion, read right after its still.
-      loadLive: one.live?.url && keepMotion ? () => fetchFile(one.live.url, one.live.name, one.live.type || "video/quicktime", "live.mov") : null,
+      loadLive: keeps.has(one) ? () => fetchFile(one.live.url, one.live.name, one.live.type || "video/quicktime", "live.mov", motions.get(one) || null).finally(() => motions.delete(one)) : null,
     }));
     try {
       await importMemory(sources, { missing });

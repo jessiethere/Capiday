@@ -571,6 +571,14 @@ Vapor 继续 `bash start.sh`，Swift 6.0+；Native 用 macOS + Xcode 16+ 打开 
 - **P0 根因（CAP-037）**：旧的 `bookLinkedDays` 和计数 `bookCounts` 规则不一致；现在删除只看 `visiblePages`，只写着书名的空日子改为指向它的页所在的书。
 - 测试：`tests/v211.test.mjs`（纯函数）、`tests/v211-browser.cjs`（118 项，zh / en）。
 
+## 2026-12-04 V10.107 Live Photo 预览与逐张选择
+
+- `askLiveOrStill(count, { items })`：`items[i] = { thumb, motion: () => Promise<Blob|null> }`，每张 Live Photo 一项；没有 items 时退回 V10.106 的整批两选项。返回值不变（每张一个布尔，或取消时 null）。
+- 预览：`.la-stage` 里一张 `<img>`（object-fit: contain）和一个 `<video playsinline>` 叠放；动态第一次预览时才调用 `motion()`，得到的 Blob 做成 object URL 缓存在弹层里，关闭时全部 revoke。WKWebView 已允许内联、无需手势播放（`mediaTypesRequiringUserActionForPlayback = []`），声音失败时退回静音。选图页给的 `littledays://` 地址不支持 Range，所以动态一律 fetch 成 Blob 再播，不直接当 video src。
+- `pickFromLibrary`：`motionOf(i)` 缓存每张动态的 fetch Promise，预览和导入共用；只在「每次询问」时为静态照片做缩略图 object URL。
+- `pickMemoryMedia`：缩略图直接用选图页给的地址（`<img loading="lazy">`），`keeps` 记录哪些保留动态；`fetchFile(..., ready)` 优先用预览时读过的 Blob，导入后释放。
+- 没有新的存储键、数据字段或 Swift 改动。
+
 ## 2026-12-03 V10.106 Live Photo 导入选择
 
 - **偏好**：`localStorage["little-days.live-import"]` = `live` / `still`；没有 = 每次询问（`Public/js/live-photo.mjs` 的 `liveImportPref` / `setLiveImportPref` / `rememberedChoice`）。新键，不改任何已有存储键、手帐数据或媒体库。

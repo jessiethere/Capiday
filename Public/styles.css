@@ -30781,3 +30781,256 @@ button.live-badge::after {
 .s2-live-import .s2-seg {
   width: 100%;
 }
+
+/* V10.107 · Live or still: watch each one first, choose one by one */
+.live-ask.each .la-body {
+  margin-bottom: 10px;
+}
+.la-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: min(40vh, 330px);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--c-efe7da, #efe7da);
+  cursor: pointer;
+}
+.la-stage img,
+.la-stage video {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.la-stage video {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.la-stage.moving video {
+  opacity: 1;
+}
+.la-stage.still img {
+  filter: saturate(0.6) brightness(0.95);
+}
+.la-badge-big,
+.la-count {
+  position: absolute;
+  top: 10px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(255, 252, 246, 0.88);
+  box-shadow: 0 0 0 0.5px rgba(60, 48, 34, 0.22);
+  color: #3f382f;
+  font: 600 10.5px / 1 var(--ui-sans);
+  font-style: normal;
+  letter-spacing: 0.06em;
+}
+.la-badge-big {
+  left: 10px;
+}
+.la-count {
+  right: 10px;
+  letter-spacing: 0;
+}
+.la-count:empty {
+  display: none;
+}
+.la-play {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(40, 34, 26, 0.72);
+  color: #fffaf1;
+  font: 600 14px var(--ui-sans);
+  white-space: nowrap;
+}
+.la-stage.moving .la-play {
+  opacity: 0;
+  pointer-events: none;
+}
+.la-stage.loading .la-play {
+  opacity: 0.55;
+}
+.la-note {
+  position: absolute;
+  bottom: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 252, 246, 0.9);
+  color: #3f382f;
+  font: 400 12.5px var(--ui-sans);
+  white-space: nowrap;
+}
+.la-note:empty {
+  display: none;
+}
+.la-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.la-seg-b {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(95, 115, 80, 0.22);
+  background: var(--paper, var(--c-fffdf8, #fffdf8));
+  text-align: left;
+  color: var(--ink);
+}
+.la-seg-b.selected {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.la-seg-b b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 14.5px var(--ui-sans);
+}
+.la-seg-b small {
+  font: 400 12px / 1.35 var(--ui-sans);
+  color: var(--muted, var(--t-7a7166, #7a7166));
+}
+.la-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 4px;
+  scrollbar-width: none;
+}
+.la-strip::-webkit-scrollbar {
+  display: none;
+}
+.live-ask.each .la-thumb {
+  flex: none;
+  display: grid;
+  gap: 4px;
+  width: 64px;
+  aspect-ratio: auto;
+  overflow: visible;
+  background: none;
+  border-radius: 0;
+}
+.la-pick {
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--c-efe7da, #efe7da);
+}
+.la-pick img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: filter 160ms ease;
+}
+.la-thumb:not(.on) .la-pick img {
+  filter: saturate(0.55) brightness(0.92);
+}
+.la-thumb.current .la-pick {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.la-tag {
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(95, 115, 80, 0.3);
+  background: var(--paper, var(--c-fffdf8, #fffdf8));
+  color: var(--muted, var(--t-7a7166, #7a7166));
+  font: 600 10.5px / 1 var(--ui-sans);
+  letter-spacing: 0.04em;
+}
+.la-thumb.on .la-tag {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper, #fffdf8);
+}
+.la-all {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.la-sum {
+  flex: 1;
+  font: 400 12.5px var(--ui-sans);
+  color: var(--muted, var(--t-7a7166, #7a7166));
+}
+.la-all-b {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(95, 115, 80, 0.28);
+  background: none;
+  color: var(--ink);
+  font: 500 12.5px var(--ui-sans);
+}
+.la-all-b.selected {
+  border-color: var(--ink);
+  background: rgba(60, 48, 34, 0.06);
+}
+.live-ask > *,
+.live-ask .la-controls > * {
+  flex: none;
+}
+.live-ask .la-stage {
+  height: min(42vh, 340px);
+  min-height: 220px;
+}
+.live-ask .la-tag {
+  min-height: 0;
+  height: 24px;
+  padding: 0 6px;
+}
+.live-ask .la-pick,
+.live-ask .la-play,
+.live-ask .la-all-b {
+  min-height: 0;
+}
+/* The photo takes the room that is left, so the whole sheet fits on screen. */
+.live-ask.each > .la-stage {
+  flex: 1 1 300px;
+  height: auto;
+  min-height: 150px;
+  max-height: 320px;
+}
+.live-ask.each .la-go {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 -12px 0 8px var(--c-f7f4ee, #f7f4ee), 0 14px 0 8px var(--c-f7f4ee, #f7f4ee);
+}
+/* Room for the strip: the two choices without their notes, the note once below. */
+.live-ask.each .la-seg-b small {
+  display: none;
+}
+.live-ask.each .la-seg-b {
+  padding: 12px;
+}
+.live-ask.each .la-seg-b b {
+  justify-content: center;
+}
+.la-seg-note {
+  margin: 6px 2px 0;
+  font: 400 12.5px / 1.4 var(--ui-sans);
+  color: var(--muted, var(--t-7a7166, #7a7166));
+}
+/* The whole photo (and its motion) fits inside the preview, never cropped. */
+.live-ask .la-stage > img,
+.live-ask .la-stage > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

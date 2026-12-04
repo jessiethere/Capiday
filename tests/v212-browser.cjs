@@ -1,20 +1,23 @@
-// V10.106 · picking photos: a Live Photo comes in as Live or as a still photo.
+// V10.106 / V10.107 · picking photos: a Live Photo comes in as Live or as a still photo,
+// watched first if wanted, chosen one by one.
 // Chromium with synthetic Live Photos (tests/make-live-photo.swift) — not an
 // iPhone. The iPhone app's photo picker (LittleDaysPhotoPicker.swift) is
 // stood in for by a fake bridge that answers as the Swift code does
 // ({id, ok, files: [{url, name, type, index, live?: {url, name, type, captured}}]}).
 // zh and en.
 //  A. Ask (the default): 3 picked (2 Live, 1 photo) → the sheet says 2, shows
-//     both Live Photos; one switched to still → that one has no motion, the
-//     other keeps it; only one motion stored; the pick asked for motion.
-//  B. 取消 (×): nothing is added, back to 今天怎么记？; the app is told it's done.
+//     the first one large and moving (V10.107 preview), both in the strip;
+//     tapping the second previews it; 静态 for it only → that one has no
+//     motion, the other keeps it; only one motion stored; the pick asked for motion.
+//  B. One Live Photo: large with ▶, no strip; a motion that can't be read
+//     says so. 取消 (×): nothing is added, back to 今天怎么记？; the app is told it's done.
 //  C. 静态 + 以后都这样: no motion on any; remembered; the next pick asks the app
 //     for still photos only (live: "still") and no sheet; a mixed choice
 //     cannot be remembered.
 //  D. Settings → 导入 Live Photo: shows the remembered choice; 每次询问 / Live /
 //     静态 change it; Live → no sheet and the motion is kept.
-//  M. Memory Studio: the same question, all at once (no thumbnails); 静态 →
-//     the book's photos have no motion and no motion file is stored.
+//  M. Memory Studio: the same sheet, one by one (V10.107); the second set to
+//     静态 → only the first keeps its motion, one motion file stored.
 //  E. No page errors, no system dialogs.
 const { chromium } = require("playwright");
 const { spawnSync } = require("node:child_process");
@@ -109,7 +112,7 @@ function makeLives(dir) {
           const url = (b, type) => URL.createObjectURL(new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], { type }));
           const files = list.map((one, index) => {
             const f = { url: url(one.still, "image/jpeg"), name: one.name, type: "image/jpeg", index, kind: one.motion ? "live" : "photo" };
-            if (one.motion) f.live = { url: url(one.motion, "video/quicktime"), name: one.name.replace(/\.jpg$/, ".mov"), type: "video/quicktime", captured: one.captured };
+            if (one.motion) f.live = { url: one.broken ? "blob:null/gone" : url(one.motion, "video/quicktime"), name: one.name.replace(/\.jpg$/, ".mov"), type: "video/quicktime", captured: one.captured };
             return f;
           });
           window.capidayPhotosPicked({ id: req.id, ok: true, error: "", files, missing: 0 });
@@ -162,22 +165,49 @@ function makeLives(dir) {
         body: document.querySelector(".live-ask .la-body")?.innerText || "",
         thumbs: document.querySelectorAll(".live-ask .la-thumb").length,
         on: document.querySelectorAll(".live-ask .la-thumb.on").length,
-        live: document.querySelector('.live-ask .la-opt[data-v="live"]')?.getAttribute("aria-pressed"),
+        stage: Boolean(document.querySelector(".live-ask .la-stage .la-still")?.getAttribute("src")),
+        count: document.querySelector(".live-ask .la-count")?.innerText || "",
+        badge: document.querySelector(".live-ask .la-badge-big")?.innerText || "",
+        play: document.querySelector(".live-ask .la-play")?.innerText || "",
+        live: document.querySelector('.live-ask .la-seg-b[data-v="live"]')?.getAttribute("aria-pressed"),
         go: document.querySelector(".live-ask .la-go")?.innerText || "",
       }));
-      check(`A ${L}: the sheet says 2 of them are Live Photos; Live is chosen`, (zh ? /2 张是 Live Photo/ : /2 of these are Live Photos/).test(sheet.body) && sheet.live === "true", JSON.stringify(sheet));
-      check(`A ${L}: both Live Photos are shown to switch one by one (the plain photo is not)`, sheet.thumbs === 2 && sheet.on === 2, JSON.stringify(sheet));
+      check(`A ${L}: the sheet says 2 of them are Live Photos and how to preview; Live is chosen`, (zh ? /2 张是 Live Photo.*▶/ : /2 of these are Live Photos.*▶/).test(sheet.body) && sheet.live === "true" && sheet.badge === "LIVE", JSON.stringify(sheet));
+      check(`A ${L}: the first one is shown large (1 / 2) with ${zh ? "▶ 预览动态" : "▶ Preview motion"}`, sheet.stage && sheet.count === (zh ? "第 1 / 2 张" : "1 of 2") && sheet.play === (zh ? "▶ 预览动态" : "▶ Preview motion"), JSON.stringify(sheet));
+      check(`A ${L}: both Live Photos are in the strip (the plain photo is not)`, sheet.thumbs === 2 && sheet.on === 2, JSON.stringify(sheet));
+      // It moves by itself once (no sound): its motion is read and played.
+      await page.waitForFunction(() => /^blob:/.test(document.querySelector(".live-ask .la-motion")?.getAttribute("src") || ""), null, { timeout: 8000 });
+      const first = await page.evaluate(() => ({ src: document.querySelector(".live-ask .la-motion").getAttribute("src"), muted: document.querySelector(".live-ask .la-motion").muted }));
+      check(`A ${L}: the first one's motion plays by itself, without sound`, first.muted === true, JSON.stringify(first));
+      await page.waitForFunction(() => document.querySelector(".live-ask .la-stage")?.classList.contains("moving") || document.querySelector(".live-ask .la-motion")?.readyState >= 2, null, { timeout: 8000 }).then(
+        () => check(`A ${L}: the motion really plays in the preview`, true),
+        () => check(`A ${L}: the motion really plays in the preview`, false),
+      );
       await shot(page, "ask");
-      await page.locator('.live-ask .la-thumb[data-i="1"]').tap();
+      // Preview the second one.
+      await page.locator('.live-ask .la-pick[data-i="1"]').tap();
+      await page.waitForFunction((src) => (document.querySelector(".live-ask .la-motion")?.getAttribute("src") || src) !== src, first.src, { timeout: 8000 });
+      const second = await page.evaluate(() => ({ count: document.querySelector(".live-ask .la-count")?.innerText, current: document.querySelector(".live-ask .la-thumb.current .la-pick")?.dataset.i, muted: document.querySelector(".live-ask .la-motion").muted }));
+      check(`A ${L}: tapping the second thumbnail previews it (2 / 2), with sound`, second.count === (zh ? "第 2 / 2 张" : "2 of 2") && second.current === "1" && second.muted === false, JSON.stringify(second));
+      await page.locator('.live-ask .la-seg-b[data-v="still"]').tap();
       const mixed = await page.evaluate(() => ({
         on: [...document.querySelectorAll(".live-ask .la-thumb")].map((b) => b.classList.contains("on")),
-        label: document.querySelector('.live-ask .la-thumb[data-i="1"] i')?.innerText,
-        live: document.querySelector('.live-ask .la-opt[data-v="live"]')?.getAttribute("aria-pressed"),
-        still: document.querySelector('.live-ask .la-opt[data-v="still"]')?.getAttribute("aria-pressed"),
+        label: document.querySelector('.live-ask .la-tag[data-i="1"]')?.innerText,
+        badge: document.querySelector(".live-ask .la-badge-big")?.innerText,
+        sum: document.querySelector(".live-ask .la-sum")?.innerText,
+        allLive: document.querySelector('.live-ask .la-all-b[data-v="live"]')?.getAttribute("aria-pressed"),
+        allStill: document.querySelector('.live-ask .la-all-b[data-v="still"]')?.getAttribute("aria-pressed"),
         remember: document.querySelector(".live-ask .la-remember")?.disabled,
       }));
-      check(`A ${L}: tapping the second switches only it to still (${zh ? "静态" : "Still"})`, JSON.stringify(mixed.on) === "[true,false]" && mixed.label === (zh ? "静态" : "Still") && mixed.live === "false" && mixed.still === "false", JSON.stringify(mixed));
+      check(`A ${L}: ${zh ? "静态照片" : "Still photo"} switches only this one to still`, JSON.stringify(mixed.on) === "[true,false]" && mixed.label === (zh ? "静态" : "Still") && mixed.badge === mixed.label && mixed.allLive === "false" && mixed.allStill === "false", JSON.stringify(mixed));
+      check(`A ${L}: says how many stay Live (1 of 2)`, mixed.sum === (zh ? "2 张里 1 张保留 Live" : "1 of 2 kept as Live"), JSON.stringify(mixed));
       check(`A ${L}: a mixed choice cannot be remembered`, mixed.remember === true, JSON.stringify(mixed));
+      // The tag under a thumbnail switches that one directly (and back).
+      await page.locator('.live-ask .la-tag[data-i="0"]').tap();
+      const both = await page.evaluate(() => [...document.querySelectorAll(".live-ask .la-thumb")].map((b) => b.classList.contains("on")));
+      await page.locator('.live-ask .la-tag[data-i="0"]').tap();
+      const back = await page.evaluate(() => [...document.querySelectorAll(".live-ask .la-thumb")].map((b) => b.classList.contains("on")));
+      check(`A ${L}: the LIVE / ${zh ? "静态" : "Still"} tag under a thumbnail switches that one`, JSON.stringify(both) === "[false,false]" && JSON.stringify(back) === "[true,false]", JSON.stringify([both, back]));
       await shot(page, "mixed");
       const videosBefore = await videoCount(page);
       await page.locator(".live-ask .la-go").tap();
@@ -197,9 +227,11 @@ function makeLives(dir) {
       const { context, page } = await open();
       const before = JSON.stringify((await journal(page)).entries || []);
       await quickPick(page);
-      await answer(page, [items.live1]);
+      await answer(page, [{ ...items.live1, broken: true }]);
       await page.waitForSelector("#choose-dialog[open] .live-ask", { timeout: 15000 });
-      check(`B ${L}: one Live Photo → the choice without thumbnails`, (await page.locator(".live-ask .la-thumb").count()) === 0 && (zh ? /1 张是 Live Photo/ : /One of these is a Live Photo/).test(await page.locator(".live-ask .la-body").innerText()));
+      check(`B ${L}: one Live Photo → shown large with ▶, no strip`, (await page.locator(".live-ask .la-thumb").count()) === 0 && (await page.locator(".live-ask .la-play").count()) === 1 && (await page.locator(".live-ask .la-count").innerText()) === "" && (zh ? /这张是 Live Photo/ : /This one is a Live Photo/).test(await page.locator(".live-ask .la-body").innerText()));
+      await page.waitForSelector(".live-ask .la-stage.no-motion", { timeout: 8000 }).catch(() => {});
+      check(`B ${L}: a motion that can't be read says so (no error)`, (await page.locator(".live-ask .la-note").innerText()) === (zh ? "这张的动态暂时读不出来" : "Couldn’t load this one’s motion"));
       await page.locator('.live-ask [data-lc="cancel"]').tap();
       await page.waitForSelector("#choose-dialog[open] .quick-sheet", { timeout: 8000 });
       const after = JSON.stringify((await journal(page)).entries || []);
@@ -214,11 +246,11 @@ function makeLives(dir) {
       await quickPick(page);
       await answer(page, [items.live1, items.live2]);
       await page.waitForSelector("#choose-dialog[open] .live-ask", { timeout: 15000 });
-      await page.locator('.live-ask .la-opt[data-v="still"]').tap();
+      await page.locator('.live-ask .la-all-b[data-v="still"]').tap();
       const allStill = await page.evaluate(() => [...document.querySelectorAll(".live-ask .la-thumb")].every((b) => !b.classList.contains("on")));
       await page.locator(".live-ask .la-remember").tap();
       const checked = await page.locator(".live-ask .la-remember").getAttribute("aria-checked");
-      check(`C ${L}: ${zh ? "静态照片" : "Still photo"} switches every Live Photo to still; 以后都这样 can be ticked`, allStill && checked === "true");
+      check(`C ${L}: ${zh ? "全部静态" : "All still"} switches every Live Photo to still; 以后都这样 can be ticked`, allStill && checked === "true");
       await shot(page, "still");
       const videosBefore = await videoCount(page);
       await page.locator(".live-ask .la-go").tap();
@@ -280,9 +312,9 @@ function makeLives(dir) {
       const videosBefore = await videoCount(page);
       await answer(page, [items.live1, items.plain, items.live2]);
       await page.waitForSelector("#choose-dialog[open] .live-ask", { timeout: 15000 });
-      check(`M ${L}: the same question, for all at once (no thumbnails)`, (await page.locator(".live-ask .la-thumb").count()) === 0 && (zh ? /2 张是 Live Photo/ : /2 of these are Live Photos/).test(await page.locator(".live-ask .la-body").innerText()));
+      check(`M ${L}: the same sheet, one by one (2 Live Photos in the strip, preview)`, (await page.locator(".live-ask .la-thumb").count()) === 2 && (await page.locator(".live-ask .la-play").count()) === 1 && (zh ? /2 张是 Live Photo/ : /2 of these are Live Photos/).test(await page.locator(".live-ask .la-body").innerText()));
       await shot(page, "memory");
-      await page.locator('.live-ask .la-opt[data-v="still"]').tap();
+      await page.locator('.live-ask .la-tag[data-i="1"]').tap();
       await page.locator(".live-ask .la-go").tap();
       await page.waitForSelector(".mem-review", { timeout: 60000 });
       await H.dismissStoryInvite(page);
@@ -290,8 +322,8 @@ function makeLives(dir) {
       const s = await journal(page);
       const book = (s.books || []).find((b) => b.memory);
       const layers = (s.entries || []).flatMap((e) => (e.moments || []).filter((m) => m.bookId === book?.id).flatMap((m) => (m.layers || []).filter((l) => l.kind === "photo" && !l.gen)));
-      check(`M ${L}: 静态 → the book's 3 photos have no motion`, layers.length === 3 && layers.every((l) => !l.live), JSON.stringify(layers.map((l) => [l.text, Boolean(l.live)])));
-      check(`M ${L}: no motion file is stored`, (await videoCount(page)) === videosBefore);
+      check(`M ${L}: the second set to 静态 → of the book's 3 photos only the first keeps its motion`, layers.length === 3 && layers.filter((l) => l.live).length === 1, JSON.stringify(layers.map((l) => [l.text, Boolean(l.live)])));
+      check(`M ${L}: one motion file is stored`, (await videoCount(page)) - videosBefore === 1);
       await context.close();
     }
   }
@@ -303,7 +335,7 @@ function makeLives(dir) {
     console.log("Failed:\n - " + failures.join("\n - "));
     process.exit(1);
   }
-  console.log("V10.106 Live or still E2E passed. No page errors.");
+  console.log("V10.106/V10.107 Live or still E2E passed. No page errors.");
 })().catch((e) => {
   console.error(e);
   process.exit(1);
