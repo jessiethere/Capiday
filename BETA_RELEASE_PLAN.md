@@ -439,7 +439,11 @@
 | 8 | ⚠️ 已知问题见发布记录；真机清单见本节末尾「0.3.0 (12) 真机人工验收清单」 |
 | 9 | ✅ 构建号 12：TestFlight 上最后一个是 (9)；(10)、(11) 只在本机归档过、从没上传，(12) 包含它们的全部内容。Bundle ID、签名、存储键不变；数据模型只多一个可选字段 `JournalMedia.posterTries` |
 
-**升级与上传**：（归档、升级测试、上传后补写）
+**升级与上传**：
+- **#7 Release 归档** ✅ 从干净副本（`git archive` 4f5d78e）ARCHIVE SUCCEEDED：`~/Library/Developer/Xcode/Archives/2026-12-04/Capiday 0.3.0 (12).xcarchive`。`com.capiday.app`、Capiday、0.3.0 (12)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`；包内 `app.js`、`styles.css` 和 `Public/` 逐字节相同，网页 V10.111。
+- **#4 升级测试** ✅ `run-upgrade.sh e9d8397 4f5d78e`，即测试者现在用的 0.3.0 (9) → (12)；专用模拟器，合成数据，测完已删除。新版第一次、第二次启动读到的书、页、正文、日草稿、计划、打卡、Captain、媒体 5/5、schemaVersion 1 和旧版完全一致，没有救援页。旧版那一份写一句草稿按 V10.109 的设计搬进草稿列表（`little-days.jot-drafts`，1 份，文字、问题、手帐本、时间、2 个文件可读），首页出现「继续创作」。
+- **上传** ✅ 2026-12-04 13:52 `xcodebuild -exportArchive … ExportOptions-internal.plist -allowProvisioningUpdates`：Upload succeeded / EXPORT SUCCEEDED，「Uploaded package is processing」。只限内部测试（`testFlightInternalTestingOnly`）。App Store Connect 接受了构建号 12（重复的构建号会被拒）。
+- 本机没有 App Store Connect 的登录信息，**没法直接查看处理状态**；Apple 处理完会发邮件，然后在 TestFlight 里出现。(10)、(11) 没有上传，也不需要再传。
 
 ### Gate 检查：0.3.0 (11)（2026-12-04，V10.110，提交 7a62d21；**未上传**）
 
@@ -622,8 +626,11 @@
 ### 0.3.0 (12)
 
 - **Version / Build Number**：0.3.0 (12)
-- **Release Date**：上传：（上传后补写）；Apple 处理：TBD；发给测试者：TBD。
-- **代码**：网页 V10.111。包含 V10.103–V10.111（(10)、(11) 的全部内容），比 (11) 多了：
+- **Release Date**：
+  - 上传：2026-12-04 13:52（Upload succeeded）；
+  - Apple 处理：上传时显示「processing」，完成时间 TBD；
+  - 发给测试者：内部测试，处理完后自动可用（TBD）。
+- **代码**：提交 4f5d78e，网页 V10.111。包含 V10.103–V10.111（(10)、(11) 的全部内容），比 (11) 多了：
   - 书架入口和抽出的书精简；
   - 设置分四组、内部开发模式；
   - 日历这一天去重；
@@ -636,7 +643,7 @@
   - 快速结果页没有入口（CAP-062，等 Founder 决定）；
   - 录音没在模拟器测。
 - **Regression Test Results**：见第 3 节 Gate 0.3.0 (12)。
-- **TestFlight Status**：（上传后补写）
+- **TestFlight Status**：已上传，Apple 处理中（Internal Testing only）。升级测试 (9) → (12) 通过。
 
 ### 0.3.0 (11)
 

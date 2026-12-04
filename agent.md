@@ -19,7 +19,7 @@
   - CAP-045：取封面时先 `load()`（模拟器 Safari 里不点屏幕也能取到）、失败计数重试（`posterTries`）、点按时补封面、没有封面时 ▶ + 时长 + 文件名。原视频不动。
   - SE 写一句键盘时问题一行完整显示（CAP-060）；英文单数（CAP-059）；弹层焦点描边（CAP-061）。
   - 待 Founder 决定：CAP-062 快速结果栏页面已没有入口（删除属于功能删除）。
-  - 构建号 0.3.0 (12)。真机全部 Pending Device Verification。
+  - 构建号 0.3.0 (12)，提交 4f5d78e，2026-12-04 已上传 TestFlight（Internal Testing only，Apple 处理中）；升级测试 (9) → (12) 通过。真机全部 Pending Device Verification。
 - **创作体验与设计审查（2026-12-04，V10.110）**：
   - 写一句 / 每日一问改成一页手帐：标题式的问题、横线纸、纸里的工具栏、「收藏至 / 记录日期」两行、全屏预览、返回时给选择。
   - 主题颜色归档，只用 soft，偏好不改写。
@@ -87,6 +87,22 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-04 — TestFlight 0.3.0 (12) 已上传（V10.111，提交 4f5d78e）
+
+- **需求**：Founder 同意上传一个包含全部最新改动的 Internal Testing Build，用下一个可用的构建号。
+- **文件**：`BETA_RELEASE_PLAN.md`（Gate (12) 的升级与上传、发布记录）、`agent.md`、`README.md`。没有代码改动。
+- **做了什么**：
+  - Release 归档：`git archive` 4f5d78e，ARCHIVE SUCCEEDED。com.capiday.app 0.3.0 (12)；包内网页和 `Public/` 逐字节相同（V10.111）。
+  - 升级测试：(9) e9d8397 → (12)，用专用模拟器和合成数据，数据完全一致（详见 Gate）。专用模拟器测完已删除。
+  - 上传：exportArchive 用 ExportOptions-internal.plist，2026-12-04 13:52，结果是 Upload succeeded / EXPORT SUCCEEDED，Apple 处理中。
+- **决策与原因**：用构建号 12，因为 TestFlight 上最后一个是 (9)，(10) 和 (11) 只在本机归档过；App Store Connect 接受了 12。
+- **已知问题**：
+  - 本机没有 App Store Connect 的登录信息，看不到 Apple 的处理状态；
+  - 真机全部 Pending Device Verification。
+- **下一步**：
+  - Founder 收到处理完成邮件后，从 TestFlight 更新，按 BETA_RELEASE_PLAN「0.3.0 (12) 真机人工验收清单」逐项验收；
+  - 决定 CAP-062。
 
 ### 2026-12-04 — V10.111 UI Audit 决策实施（书架、设置四组、日历这一天、视频封面 CAP-045、图标、SE），TestFlight 0.3.0 (12)
 
