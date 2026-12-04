@@ -13,7 +13,16 @@ const shots = process.env.SHOTS_DIR || "";
 const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
 (async () => {
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROMIUM_PATH || undefined,
+    // V10.109: draw the board on the CPU. Desktop Chrome starts a canvas on
+    // the GPU and moves it to the CPU after it has been read back; the two
+    // smooth stroke edges slightly differently, so the first stroke counted
+    // 6989 pixels and the same stroke redrawn by undo / redo 6961 (on a Mac;
+    // Linux had no GPU canvas). The undo / redo checks stay exact.
+    args: ["--disable-accelerated-2d-canvas"],
+  });
   const passed = [];
   try {
     const context = await browser.newContext({ ...devices["iPhone 13"] });

@@ -244,7 +244,7 @@ const LONG = Array.from({ length: 14 }, (_, i) => `第 ${i + 1} 行：今天的�
     await page.locator(".reader-edit").tap();
     await page.waitForSelector('#journal-canvas [data-inline="title"]');
     await page.locator('#journal-canvas [data-inline="title"]').tap();
-    await page.keyboard.press("End");
+    await page.keyboard.press(SS.END_OF_LINE);
     await page.keyboard.type("（改）");
     await page.evaluate(() => document.activeElement?.blur?.());
     await page.waitForFunction(() => document.querySelector("#draft-status")?.dataset.state === "saved", null, { timeout: 15000 });
@@ -256,7 +256,7 @@ const LONG = Array.from({ length: 14 }, (_, i) => `第 ${i + 1} 行：今天的�
     await page.locator(".reader-edit").tap();
     await page.waitForSelector('#journal-canvas [data-inline="title"]');
     await page.locator('#journal-canvas [data-inline="title"]').tap();
-    await page.keyboard.press("End");
+    await page.keyboard.press(SS.END_OF_LINE);
     await page.keyboard.type("！");
     await page.evaluate(() => document.activeElement?.blur?.());
     await page.waitForFunction(() => document.querySelector("#draft-status")?.dataset.state === "saved", null, { timeout: 15000 });

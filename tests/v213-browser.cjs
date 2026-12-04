@@ -92,7 +92,7 @@ const overlap = (a, b) => a && b && a.top < b.bottom && b.top < a.bottom && a.le
     check(`${lang}: 不要了 stays out of the short row while typing`, discardTyping.display === "none", discardTyping.display);
 
     // 4 · The draft is kept a moment after the last key, not on every key.
-    const draft = await app.evaluate(() => JSON.parse(localStorage.getItem("little-days.jot") || "null")?.text || "");
+    const draft = await app.evaluate(() => (JSON.parse(localStorage.getItem("little-days.jot-drafts") || "[]")[0]?.text || "") /* V10.109: drafts list */);
     check(`${lang}: the draft holds every word typed`, draft === (lang === "zh" ? "今天下雨了，在咖啡店写了一会儿" : "A slow rainy morning at the cafe"), draft);
 
     // 5 · Keyboard down (✓): the bar goes back to the foot of the page, the
@@ -122,7 +122,7 @@ const overlap = (a, b) => a && b && a.top < b.bottom && b.top < a.bottom && a.le
       await app.locator("#choose-dialog[open] [data-book]").first().click().catch(() => {});
       await app.waitForTimeout(800);
     }
-    const saved = await app.evaluate(() => ({ page: document.querySelector(".jot-page") ? "jot" : "other", draft: localStorage.getItem("little-days.jot") }));
+    const saved = await app.evaluate(() => ({ page: document.querySelector(".jot-page") ? "jot" : "other", draft: localStorage.getItem("little-days.jot-drafts") /* V10.109 */ }));
     check(`${lang}: 保存 from the bar saves the page and the draft is gone`, saved.page === "other" && !saved.draft, JSON.stringify(saved));
     await context.close();
   }

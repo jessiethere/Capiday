@@ -516,3 +516,19 @@ async function backupGo(page, scope = "") {
   await page.locator('#choose-dialog [data-action="backup-go"]').click();
 }
 module.exports.backupGo = backupGo;
+// V10.109 · "go to the end of this line" for the platform the test runs on.
+// On Linux End moves the caret to the line's end; on macOS Chromium End is
+// "scroll to the end of the document" (the caret stays where it was, while
+// anything on the page can still scroll) and the end of the line is ⌘→.
+// v111 typed "（改）" in the middle of a title on a Mac because of this.
+module.exports.END_OF_LINE = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
+// V10.109 · a browser without a system share sheet for files. Several tests
+// were written on Linux Chromium, which has no Web Share, so 分享 falls back
+// to saving the file and the test waits for that download. Chrome on macOS
+// does offer navigator.share with files (and headless it never answers), so
+// those tests stalled on a Mac. They now say plainly which browser they mean.
+module.exports.noFileShare = (context) =>
+  context.addInitScript(() => {
+    delete Navigator.prototype.share;
+    delete Navigator.prototype.canShare;
+  });

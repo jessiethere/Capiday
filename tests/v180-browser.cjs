@@ -22,6 +22,7 @@ const pngSize = (buf) => ({ sig: buf.slice(1, 4).toString(), w: buf.readUInt32BE
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/opt/pw-browsers/chromium" });
   try {
     const context = await browser.newContext({ viewport: { width: 393, height: 852 }, locale: "zh-CN", acceptDownloads: true, hasTouch: true });
+    await require("./signed-in.cjs").noFileShare(context); // saves instead of sharing, as the test expects
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -43,6 +44,14 @@ const pngSize = (buf) => ({ sig: buf.slice(1, 4).toString(), w: buf.readUInt32BE
     });
     await page.reload();
     await page.waitForSelector(".hero");
+    // V10.109: let the app save once before the snapshot. The data above is
+    // hand-written; the app's first save fills in its default fields (mood,
+    // template, visibility…) and the recorded day, which is not something an
+    // export did. Before this the check never ran on a Mac (the download
+    // stalled on the share sheet), so the difference went unnoticed.
+    const raw = await page.evaluate(() => localStorage.getItem("little-days.v1"));
+    await SS.touchStore(page);
+    await page.waitForFunction((r) => localStorage.getItem("little-days.v1") !== r, raw);
     const before = await page.evaluate(() => localStorage.getItem("little-days.v1"));
 
     await SS.openBookPage(page, "exp");
@@ -119,7 +128,14 @@ const pngSize = (buf) => ({ sig: buf.slice(1, 4).toString(), w: buf.readUInt32BE
     [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), page.locator('#choose-dialog [data-action="share-pdf"]').click()]);
     check("整本书 PDF：从阅读器 ··· 也能做", /\.pdf$/.test(dl.suggestedFilename()));
 
-    check("导出前后手帐数据完全一样", (await page.evaluate(() => localStorage.getItem("little-days.v1"))) === before);
+    // Sharing remembers its choices on the book for next time (V2, V10.102:
+    // book.share). That is the one thing an export may write; every page,
+    // photo, word and the rest of the book must be exactly as before.
+    const after = JSON.parse(await page.evaluate(() => localStorage.getItem("little-days.v1")));
+    const expBook = after.books.find((b) => b.id === "exp");
+    check("分享的选择记在这本手帐上（下次还是 PDF）", expBook.share?.out === "pdf", JSON.stringify(expBook.share));
+    delete expBook.share;
+    check("导出前后手帐数据完全一样", JSON.stringify(after) === JSON.stringify(JSON.parse(before)));
     check("没有页面错误", !errors.length, errors.join(" | "));
   } finally {
     await browser.close();

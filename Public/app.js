@@ -167,6 +167,7 @@ import { StoryRecorder, clock as recClock } from "./js/story-recorder.mjs";
 import { contentDays as stampContentDays } from "./js/recorded-days.mjs";
 import * as Live from "./js/live-photo.mjs";
 import * as Trash from "./js/trash.mjs";
+import * as JotDrafts from "./js/jot-drafts.mjs";
 
 // The iOS Swift shell opens index.html?shell=ios (and also injects this marker).
 // Development only: ?dev-local-ai=<model> / =off on a page served from this
@@ -377,10 +378,124 @@ function toast(message, undo = null) {
     button.textContent = undo.label;
     box.append(" ", button);
   }
+  // V10.109: above an open sheet or dialog too (the top layer), and placed
+  // where it covers no title, ‹, 保存 / 完成, tab bar or keyboard.
+  try {
+    if (box.showPopover) {
+      if (!box.popover) box.popover = "manual";
+      if (box.matches(":popover-open")) box.hidePopover();
+      box.showPopover();
+    }
+  } catch {}
+  placeToast();
   box.classList.add("visible");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => box.classList.remove("visible", "has-action"), undo ? 6000 : 3200);
 }
+// ---------- V10.109 · Toasts never cover a title or a button ----------
+// The toast looks at what is on screen now — the visible area (keyboard and
+// Safe Area taken out), the top bars (titles, ‹), the bottom bars (tab bar,
+// 保存 on the keyboard, the Studio's tools) and an open sheet — and sits in
+// the first free place: just above the bottom bars (or under the top bar in
+// the Studio and the Reader, as before), else under the top bar, else the
+// middle of what is free. Measured each time it shows and while it shows (the
+// keyboard can come or go).
+const TOAST_CLEAR = 'header, h1, .page-title, .sv-where, .bottom-nav, .story-bar, .studio-bar, .reader-top, .reader-nav, .jot-actions, .tool-dock, .kp-title, .shelf-menu-title, .choose-grabber, .choose-cancel, .tr-foot, [data-action="save-entry"], [data-action="jot-save"], [data-action="reader-back"], .primary';
+const TOAST_GAP = 10;
+function safeInset(side) {
+  const probe = document.createElement("div");
+  probe.style.cssText = `position:fixed;visibility:hidden;pointer-events:none;height:env(safe-area-inset-${side},0px)`;
+  document.body.append(probe);
+  const value = probe.getBoundingClientRect().height;
+  probe.remove();
+  return value || 0;
+}
+function toastObstacles(band) {
+  const modal = [...document.querySelectorAll("dialog[open]")].filter((d) => d.matches(":modal")).pop();
+  const scope = modal || document;
+  const rects = [];
+  for (const el of scope.querySelectorAll(TOAST_CLEAR)) {
+    if (el.closest("#toast")) continue;
+    if (!modal && el.closest("dialog:not([open])")) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || r.bottom <= band.top || r.top >= band.bottom) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility === "hidden" || Number(style.opacity) === 0) continue;
+    rects.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
+  }
+  // A sheet: the toast goes above it (over the dimmed page), not on it.
+  if (modal) {
+    const sheet = modal.querySelector(".choose-sheet") || modal;
+    const r = sheet.getBoundingClientRect();
+    if (r.height > 2) rects.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
+  }
+  return rects;
+}
+function placeToast() {
+  const box = $("#toast");
+  if (!box) return;
+  const vv = window.visualViewport;
+  const viewTop = vv ? vv.offsetTop : 0;
+  const viewHeight = vv ? vv.height : innerHeight;
+  const root = document.documentElement;
+  const keyboard = root.classList.contains("kb-open");
+  const band = { top: viewTop + safeInset("top") + 4, bottom: viewTop + viewHeight - (keyboard ? 0 : safeInset("bottom")) - 4 };
+  // The keyboard's top as the app knows it (the iPhone app reports it; the
+  // visible area does not always shrink for it).
+  if (keyboard) {
+    const line = (parseFloat(root.style.getPropertyValue("--vv-top")) || 0) + (parseFloat(root.style.getPropertyValue("--vv-h")) || 0);
+    if (line > band.top + 80) band.bottom = Math.min(band.bottom, line - 4);
+  }
+  box.style.left = "50%";
+  box.style.right = "auto";
+  box.style.bottom = "auto";
+  box.style.margin = "0";
+  const h = box.offsetHeight || 44;
+  const w = box.offsetWidth || 200;
+  const left = innerWidth / 2 - w / 2,
+    right = innerWidth / 2 + w / 2;
+  const blocks = toastObstacles(band).filter((r) => r.right > left && r.left < right);
+  const hit = (y) => blocks.find((r) => y < r.bottom - 0.5 && r.top + 0.5 < y + h);
+  // The lowest free place (from the bottom bars up), or the highest one
+  // (from under the top bar down); null when there is none.
+  const fromBottom = () => {
+    let y = band.bottom - TOAST_GAP - h;
+    for (let i = 0; i < 40 && y >= band.top; i++) {
+      const r = hit(y);
+      if (!r) return y;
+      y = r.top - TOAST_GAP - h;
+    }
+    return null;
+  };
+  const fromTop = () => {
+    let y = band.top + TOAST_GAP;
+    for (let i = 0; i < 40 && y + h <= band.bottom; i++) {
+      const r = hit(y);
+      if (!r) return y;
+      y = r.bottom + TOAST_GAP;
+    }
+    return null;
+  };
+  const studioLike = page === "studio" || page === "reader" || Boolean($(".phone.in-studio, .phone.in-reader"));
+  const atTop = fromTop(),
+    atBottom = fromBottom();
+  let best = studioLike ? (atTop ?? atBottom) : (atBottom ?? atTop);
+  if (best == null) {
+    // Nothing is free (a very short screen): the place that covers least.
+    const cover = (y) => blocks.reduce((sum, r) => sum + Math.max(0, Math.min(y + h, r.bottom) - Math.max(y, r.top)), 0);
+    best = band.top;
+    for (let y = band.top; y <= band.bottom - h; y += 8) if (cover(y) < cover(best)) best = y;
+  }
+  box.style.top = `${Math.round(Math.max(band.top, Math.min(best, band.bottom - h)))}px`;
+  box.dataset.place = best === atTop ? "top" : best === atBottom ? "bottom" : "middle";
+}
+let toastPlaceRaf = 0;
+for (const target of [window.visualViewport, window].filter(Boolean))
+  target.addEventListener("resize", () => {
+    if (!$("#toast")?.classList.contains("visible")) return;
+    cancelAnimationFrame(toastPlaceRaf);
+    toastPlaceRaf = requestAnimationFrame(placeToast);
+  });
 // ---------- V10.47 · Clearing a day (P0, TestFlight) ----------
 // When the last page of a day goes (and there is no cover), the day itself
 // goes: its saved copy and its draft. Nothing is kept as an empty "cover".
@@ -1197,7 +1312,7 @@ function home() {
   const done = hasTodayContent();
   return `<div class="home-mag"><header class="home-top"><div class="masthead"><div class="brand-title brand-lockup${languageCode() === "en" ? "" : " brand-zh"}" lang="${languageCode() === "en" ? "en" : "zh-Hans"}">${brandMark(30)}${languageCode() === "en" ? brandWordmark(24) : `<span class="brand-name">${t("brand.wordmark")}</span>`}</div></div><span class="home-actions"><button class="icon-button" data-action="open-search" aria-label="${t("search.open")}">${icon("search")}</button>${bell()}<button class="icon-button settings-gear" data-action="nav" data-page="settings" aria-label="${hasUnseen() ? t("news.dotLabel", { version: LATEST }) : t("settings")}">${icon("gear")}${hasUnseen() ? `<i class="news-dot" aria-hidden="true"></i>` : ""}</button></span></header>
  ${backupNudgeHTML()}<section class="hero today-card v9-home"><div class="story-start-card"><div class="v9-masthead">${homeDecorHTML()}<span class="v9-daynum" aria-hidden="true">${now.getDate()}</span><div class="v9-greet"><small class="v9-kicker">${esc(now.toLocaleDateString(locale(), { month: "long" }))} · ${now.getFullYear()}</small>${greetingHTML(weekday, day)}<h1 class="today-prompt">${t(done ? "home.doneTitle" : "story.prompt")}</h1></div></div>${memoryHeroHTML()}${done ? `<div class="v9-hero-wrap v84-done">${keeperPerchHTML()}${todayStoryHTML()}</div><div class="home-done-acts"><button class="primary home-more" data-action="today-photos">＋ ${t("home.addPage")}</button></div>` : `<div class="v9-hero-wrap">${keeperPerchHTML()}<div class="v9-hero"><div class="v9-hero-copy"><small class="v9-kicker v9-sage">Photo Journal</small><h2>${t("tile.photo")}</h2><p>${t("story.promptHint")}</p></div>${heroPolaroidsHTML(now)}<button class="story-photos v9-cta" data-action="today-photos">${t("v9.pickPhotos")}<span aria-hidden="true">→</span></button></div></div>`}${homeSmallActionsHTML(done)}</div></section>
- ${books}${done ? "" : `<section class="home-section home-prompt">${dailyPromptHTML()}</section>`}<section class="home-section home-review v9-home">${stampStripHTML()}${weekCardHTML()}${memoryHTML()}${keeperInviteHTML()}</section><p class="home-quote hs-colophon">Collect moments, grow gently.</p></div>`;
+ ${homeDraftsHTML()}${books}${done ? "" : `<section class="home-section home-prompt">${dailyPromptHTML()}</section>`}<section class="home-section home-review v9-home">${stampStripHTML()}${weekCardHTML()}${memoryHTML()}${keeperInviteHTML()}</section><p class="home-quote hs-colophon">Collect moments, grow gently.</p></div>`;
 }
 // ---------- Today: habits and (Labs) things to do, on Home ----------
 // Growth merged into the day (V6.6): check a habit with one tap here; what
@@ -8109,21 +8224,20 @@ async function storyAction(actionName, target) {
 // comes back when the page is opened again (also from a reminder).
 // A recording is first only a "take" in memory: listen, record again, or 用这段
 // (then its file is written to this device and kept in the draft).
-const JOT_KEY = "little-days.jot";
+// V10.109: several drafts (jot-drafts.mjs); the old single draft
+// ("little-days.jot") is carried over on first read.
 const PROMPT_SKIP_KEY = "little-days.prompt-skip";
-let jot = null; // { from, date, prompt, text, voice, photos, book, takeNow }
+let jot = null; // { id, from, date, prompt, text, voice, photos, book, created }
 let jotSaving = false;
-function readJotDraft() {
+function jotDrafts() {
   try {
-    const d = JSON.parse(localStorage.getItem(JOT_KEY) || "null");
-    if (!d || typeof d !== "object") return null;
-    return { from: d.from || "free", date: /^\d{4}-\d{2}-\d{2}$/.test(d.date || "") ? d.date : dateKey(), prompt: d.prompt && d.prompt.id ? { id: String(d.prompt.id), text: String(d.prompt.text || "") } : null, text: String(d.text || ""), voice: d.voice && d.voice.mediaId ? d.voice : null, photos: Array.isArray(d.photos) ? d.photos.filter((p) => p && typeof p.reference === "string") : [], book: String(d.book || "") };
+    return JotDrafts.readDrafts(localStorage, { makeId: id, today: dateKey() });
   } catch {
-    return null;
+    return [];
   }
 }
 function jotHasContent(j = jot) {
-  return Boolean(j && (String(j.text || "").trim() || j.voice || j.photos?.length));
+  return JotDrafts.hasContent(j);
 }
 // V10.108 (CAP-039) · Typing writes the draft a moment after the last key
 // (not on every key); leaving the page, saving or the App going to the
@@ -8137,14 +8251,20 @@ function keepJotDraft() {
   clearTimeout(jotDraftTimer);
   if (!jot) return;
   try {
-    if (jotHasContent()) localStorage.setItem(JOT_KEY, JSON.stringify({ from: jot.from, date: jot.date, prompt: jot.prompt, text: jot.text, voice: jot.voice, photos: jot.photos, book: jot.book, at: new Date().toISOString() }));
-    else localStorage.removeItem(JOT_KEY);
+    const list = jotDrafts();
+    if (jotHasContent()) {
+      jot.id ||= id();
+      const kept = { id: jot.id, from: jot.from, date: jot.date, prompt: jot.prompt, text: jot.text, voice: jot.voice, photos: jot.photos, book: jot.book, created: jot.created || "" };
+      JotDrafts.writeDrafts(localStorage, JotDrafts.upsertDraft(list, kept));
+    } else if (jot.id) JotDrafts.writeDrafts(localStorage, JotDrafts.removeDraft(list, jot.id));
   } catch {}
 }
-function clearJotDraft() {
+// Saved, moved to the Studio or discarded: that one draft goes (the others stay).
+function clearJotDraft(draftId = jot?.id) {
   clearTimeout(jotDraftTimer);
+  if (!draftId) return;
   try {
-    localStorage.removeItem(JOT_KEY);
+    JotDrafts.writeDrafts(localStorage, JotDrafts.removeDraft(jotDrafts(), draftId));
   } catch {}
 }
 // Today's question (换一题 moves on; the same day keeps its place).
@@ -8168,27 +8288,161 @@ function dailyPromptHTML() {
   return `<div class="daily-prompt" data-prompt="${esc(item.id)}"><small class="v9-kicker">${t("prompt.kicker")}</small><p class="dp-q">${esc(promptLine(item))}</p><div class="dp-acts"><button class="dp-write" data-action="prompt-write">${t("prompt.write")}</button><button class="dp-say" data-action="prompt-say">${t("prompt.say")}</button><button class="text-button dp-next" data-action="prompt-next">${t("prompt.next")}</button></div></div>`;
 }
 // from: "free" (自己写) / "prompt" (写一句) / "say" (说一句) / "reminder".
-function openJot({ from = "free" } = {}) {
-  const draft = readJotDraft();
-  const asked = from === "prompt" || from === "say" ? todayPromptItem() : null;
-  if (draft && jotHasContent(draft)) {
-    jot = { ...draft, from };
-    // A question asked now goes with what was written before, when it had none.
-    if (asked && !jot.prompt) jot.prompt = { id: asked.id, text: promptLine(asked) };
-    toast(t("jot.draftBack"));
-  } else jot = { from, date: dateKey(), prompt: asked ? { id: asked.id, text: promptLine(asked) } : null, text: "", voice: null, photos: [], book: "" };
+// V10.109: with drafts on this device, every way in first asks — 开始新的记录
+// (recommended; the drafts stay as they are), 继续 one of them, or 取消.
+// A question is only added to a draft after 继续 and a clear yes; never
+// because the dates match. draftId: open that draft (Home's 继续创作).
+function openJot({ from = "free", draftId = "", fresh = false } = {}) {
+  const drafts = jotDrafts();
+  if (!draftId && !fresh && drafts.length) return openJotChoice(from, drafts);
+  const draft = draftId ? drafts.find((d) => d.id === draftId) : null;
+  if (draftId && !draft) {
+    toast(t("drafts.gone"));
+    if (page === "home") render();
+    return;
+  }
+  const asked = !draft && (from === "prompt" || from === "say") ? todayPromptItem() : null;
+  if (draft) jot = { ...draft, way: "draft" };
+  else jot = { id: "", from, way: from, date: dateKey(), prompt: asked ? { id: asked.id, text: promptLine(asked) } : null, text: "", voice: null, photos: [], book: "", created: "" };
   if (writableBooks().length === 1) jot.book = writableBooks()[0].id;
   if (jot.book && !state().books.some((b) => b.id === jot.book)) jot.book = "";
   if ($("#choose-dialog")?.open) $("#choose-dialog").close();
   page = "jot";
-  logEvent("jot_open", { way: from });
+  logEvent("jot_open", { way: draft ? "draft" : from });
   render();
   $("#app-scroll").scrollTop = 0;
   if (from === "say") startTake("jot");
   // V10.108 (CAP-039): only with a mouse / trackpad. On an iPhone a field
   // focused by the page gets no keyboard, yet it counted as typing — the
   // page was laid out for a keyboard that was not there.
-  else if ((from !== "reminder" || !jotHasContent()) && !matchMedia("(pointer: coarse)").matches) setTimeout(() => $("#jot-text")?.focus({ preventScroll: true }), 60);
+  else if (!draft && from !== "reminder" && !matchMedia("(pointer: coarse)").matches) setTimeout(() => $("#jot-text")?.focus({ preventScroll: true }), 60);
+}
+// "5 分钟前" / "5 minutes ago"; older than a week: the date.
+function editedAgo(iso) {
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at)) return "";
+  const secs = Math.round((Date.now() - at) / 1000);
+  if (secs < 60) return t("drafts.justNow");
+  const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
+  if (secs < 3600) return rtf.format(-Math.floor(secs / 60), "minute");
+  if (secs < 86400) return rtf.format(-Math.floor(secs / 3600), "hour");
+  if (secs < 7 * 86400) return rtf.format(-Math.floor(secs / 86400), "day");
+  return shortDate(dateKey(new Date(at)));
+}
+function draftBookName(d) {
+  return state().books.find((b) => b.id === d.book)?.title || "";
+}
+// One draft, said plainly: its first line (or what it holds), its journal and when.
+function draftLineHTML(d) {
+  const sum = JotDrafts.draftSummary(d);
+  const holds = [sum.photos ? tn("drafts.photos", { count: sum.photos }) : "", sum.voice ? t("drafts.voice") : ""].filter(Boolean).join(" · ");
+  const line = sum.line || holds || t("drafts.untitled");
+  const meta = [draftBookName(d) ? t("drafts.inBook", { name: draftBookName(d) }) : t("drafts.noBook"), t("drafts.edited", { when: editedAgo(d.at) }), sum.line ? holds : ""].filter(Boolean).join(" · ");
+  return { line, meta, prompt: sum.prompt };
+}
+function openJotChoice(from, drafts) {
+  const dialog = $("#choose-dialog");
+  const asked = from === "prompt" || from === "say" ? todayPromptItem() : null;
+  const shown = drafts.slice(0, 3);
+  const rows = shown
+    .map((d) => {
+      const { line, meta, prompt } = draftLineHTML(d);
+      return `<button class="jc-draft" data-action="jot-choice-draft" data-id="${esc(d.id)}" data-from="${esc(from)}"><b>${esc(line)}</b><small>${esc(meta)}</small>${prompt ? `<small class="jc-q">${t("drafts.hasPrompt", { q: esc(prompt) })}</small>` : ""}</button>`;
+    })
+    .join("");
+  const more = drafts.length > shown.length ? `<button class="text-button jc-all" data-action="jotdrafts-open">${tn("drafts.seeAll", { count: drafts.length })}</button>` : "";
+  dialog.innerHTML = `<div class="choose-sheet jot-choice" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t(asked ? "prompt.kicker" : "jot.title")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>${asked ? `<p class="jc-ask">${esc(promptLine(asked))}</p>` : ""}<p class="jc-note">${tn("drafts.youHave", { count: drafts.length })}</p><button class="contribute-option del-recommended jc-new" data-action="jot-choice-new" data-from="${esc(from)}"><b>${t("drafts.startNew")} <em>${t("del.recommended")}</em></b><small>${t("drafts.startNewHint")}</small></button><p class="jc-sub">${t("drafts.continueOne")}</p><div class="jc-list">${rows}</div>${more}<button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
+  if (!dialog.open) dialog.showModal();
+  logEvent("jot_choice", { drafts: drafts.length, way: from });
+}
+// 继续 a draft from 每日一问: the question is added only after a clear yes
+// (a draft that has its own question keeps it).
+async function continueDraft(draftId, from) {
+  if ($("#choose-dialog")?.open) $("#choose-dialog").close();
+  const draft = jotDrafts().find((d) => d.id === draftId);
+  if (!draft) return toast(t("drafts.gone"));
+  const asked = from === "prompt" || from === "say" ? todayPromptItem() : null;
+  let addPrompt = false;
+  if (asked && !draft.prompt) addPrompt = await askConfirm(t("drafts.addPromptAsk", { q: promptLine(asked) }), { ok: t("drafts.addPrompt"), cancel: t("drafts.noPrompt") });
+  openJot({ draftId });
+  if (!jot) return;
+  if (addPrompt) {
+    jot.prompt = { id: asked.id, text: promptLine(asked) };
+    keepJotDraft();
+    render();
+    logEvent("jot_prompt_added", {});
+  } else if (asked && draft.prompt && draft.prompt.id !== asked.id) toast(t("drafts.keptPrompt"));
+  if (from === "say") startTake("jot");
+}
+// ---------- V10.109 · 草稿 / Drafts (Home's 继续创作, and the list) ----------
+// Quiet: shown only when there is a draft, under the photo journal card.
+function homeDraftsHTML() {
+  const drafts = jotDrafts();
+  if (!drafts.length) return "";
+  const d = drafts[0];
+  const { line, meta } = draftLineHTML(d);
+  return `<section class="home-section home-drafts" aria-label="${t("drafts.continue")}"><button class="hd-continue" data-action="jotdraft-continue" data-id="${esc(d.id)}"><span class="hd-icon" aria-hidden="true">${v9Icon("write")}</span><span class="hd-text"><small class="hd-kicker">${t("drafts.continue")}</small><b class="hd-line">${esc(line)}</b><small class="hd-meta">${esc(meta)}</small></span><span class="hd-go" aria-hidden="true">›</span></button>${drafts.length > 1 ? `<button class="text-button hd-all" data-action="jotdrafts-open">${tn("drafts.seeAll", { count: drafts.length })}</button>` : ""}</section>`;
+}
+function openDraftsList() {
+  const drafts = jotDrafts();
+  const dialog = $("#choose-dialog");
+  const rows = drafts
+    .map((d) => {
+      const { line, meta, prompt } = draftLineHTML(d);
+      return `<li class="dl-row" data-id="${esc(d.id)}"><span class="dl-text"><b>${esc(line)}</b><small>${esc(meta)}</small>${prompt ? `<small class="jc-q">${t("drafts.hasPrompt", { q: esc(prompt) })}</small>` : ""}</span><span class="dl-actions"><button class="secondary" data-action="jotdraft-continue" data-id="${esc(d.id)}">${t("drafts.continueShort")}</button><button class="primary" data-action="jotdraft-finish" data-id="${esc(d.id)}">${t("drafts.finish")}</button><button class="text-button dl-delete" data-action="jotdraft-delete" data-id="${esc(d.id)}">${t("delete")}</button></span></li>`;
+    })
+    .join("");
+  dialog.innerHTML = `<div class="choose-sheet drafts-sheet" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${tn("drafts.title", { count: drafts.length })}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div><p class="tr-note">${t("drafts.note")}</p>${drafts.length ? `<ul class="dl-list">${rows}</ul>` : `<p class="tr-none">${t("drafts.none")}</p>`}<button class="choose-cancel" data-action="choose-close">${t("close")}</button></div>`;
+  if (!dialog.open) dialog.showModal();
+}
+// 删除 / 不要了: the draft goes to 最近删除 (30 days, 恢复 brings it back as a draft).
+let lastTrashedDraft = "";
+function trashDraft(draft) {
+  if (!draft || !jotHasContent(draft)) return false;
+  let item = null;
+  try {
+    store.update((s) => {
+      item = Trash.trashJot(s, { ...draft, way: undefined }, { makeId: id });
+    });
+  } catch {
+    toast(t("error.generic"));
+    return false;
+  }
+  if (!item) return false;
+  clearJotDraft(draft.id);
+  lastTrashed = [item.id];
+  lastTrashedDraft = draft.id;
+  logEvent("jot_draft_trashed", {});
+  return true;
+}
+async function draftsAction(actionName, target) {
+  const draftId = target.dataset.id || "";
+  if (actionName === "jotdrafts-open") return openDraftsList();
+  if (actionName === "jot-choice-new") {
+    if ($("#choose-dialog")?.open) $("#choose-dialog").close();
+    return openJot({ from: target.dataset.from || "free", fresh: true });
+  }
+  if (actionName === "jot-choice-draft") return continueDraft(draftId, target.dataset.from || "free");
+  if (actionName === "jotdraft-continue") {
+    if ($("#choose-dialog")?.open) $("#choose-dialog").close();
+    return openJot({ draftId });
+  }
+  if (actionName === "jotdraft-finish") {
+    if ($("#choose-dialog")?.open) $("#choose-dialog").close();
+    openJot({ draftId });
+    return jot ? saveJot() : undefined;
+  }
+  if (actionName === "jotdraft-delete") {
+    const draft = jotDrafts().find((d) => d.id === draftId);
+    if (!draft) return openDraftsList();
+    if (!(await askConfirm(t("drafts.deleteAsk", { name: draftLineHTML(draft).line }), { ok: t("delete"), danger: true }))) return openDraftsList();
+    if (trashDraft(draft)) {
+      if (jotDrafts().length) openDraftsList();
+      else if ($("#choose-dialog")?.open) $("#choose-dialog").close();
+      if (page === "home") render();
+      toast(t("drafts.deleted"), { action: "trash-undo", label: t("studio.undo") });
+    }
+  }
 }
 function jotBookName() {
   return state().books.find((b) => b.id === jot?.book)?.title || "";
@@ -8219,8 +8473,8 @@ function jotPage() {
   const words = `<label class="jot-words"><span class="visually-hidden">${t("jot.words")}</span><textarea id="jot-text" data-jot-text rows="4" maxlength="${JOT_MAX}" placeholder="${esc(t(jot.prompt ? "jot.answerHint" : "jot.wordsHint"))}" lang="">${esc(jot.text)}</textarea>${jotCountHTML()}</label>`;
   const photos = `<div class="jot-photos" role="group" aria-label="${t("jot.photos")}">${jot.photos.map((p, i) => `<span class="jot-thumb"><img src="${esc(safePhoto(p.reference))}" alt=""><button data-action="jot-photo-remove" data-at="${i}" aria-label="${t("jot.photoRemove")}">×</button></span>`).join("")}<button class="jot-add-photo" data-action="jot-photo">${icon("photo")}<span>${t(jot.photos.length ? "jot.morePhotos" : "jot.addPhoto")}</span></button></div>`;
   const where = `<div class="story-where jot-where"><button class="story-book-btn" data-action="jot-book" aria-haspopup="dialog" aria-label="${esc(jot.book ? t("pick.intoLabel", { name: jotBookName() }) : t("jot.chooseBook"))}"><span class="sb-into">${t("story.into")}</span><b class="sb-name">${esc(jot.book ? jotBookName() : t("jot.chooseBook"))}</b><svg class="sb-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><label class="story-day"><span>${t("story.day")}</span><input type="date" data-jot-date value="${esc(jot.date)}" max="${dateKey()}" aria-label="${t("story.day")}"></label></div>`;
-  const ready = jotHasContent();
-  return `<header class="story-bar jot-bar">${back}<h1>${esc(title)}</h1><span class="jot-bar-end"></span></header><section class="jot-page" data-from="${esc(jot.from)}">${asked}${words}${takeHTML("jot")}${photos}${where}<div class="jot-preview-wrap"><small class="jot-preview-label">${t("jot.preview")}</small><div class="jot-preview" aria-live="polite">${jotPreviewHTML()}</div></div><div class="jot-actions"><button class="text-button jot-studio" data-action="jot-studio">${t("jot.toStudio")}</button><button class="text-button jot-discard${ready ? "" : " is-off"}" data-action="jot-discard"${ready ? "" : ' tabindex="-1" aria-hidden="true"'}>${t("jot.discard")}</button><button class="primary jot-save" data-action="jot-save" ${ready && !jotSaving ? "" : "disabled"}>${t(jotSaving ? "draft.saving" : "save")}</button></div></section>`;
+  const ready = jotHasContent() || take?.where === "jot";
+  return `<header class="story-bar jot-bar">${back}<h1>${esc(title)}</h1><span class="jot-bar-end"></span></header><section class="jot-page" data-from="${esc(jot.way || jot.from)}">${asked}${words}${takeHTML("jot")}${photos}${where}<div class="jot-preview-wrap"><small class="jot-preview-label">${t("jot.preview")}</small><div class="jot-preview" aria-live="polite">${jotPreviewHTML()}</div></div><div class="jot-actions"><button class="text-button jot-studio" data-action="jot-studio">${t("jot.toStudio")}</button><button class="text-button jot-discard${ready ? "" : " is-off"}" data-action="jot-discard"${ready ? "" : ' tabindex="-1" aria-hidden="true"'}>${t("jot.discard")}</button><button class="primary jot-save" data-action="jot-save" ${jotCanSave() ? "" : "disabled"}>${t(jotSaving ? "draft.saving" : "save")}</button></div></section>`;
 }
 function jotPreviewHTML() {
   if (!jotHasContent()) return `<p class="jot-preview-empty">${t("jot.previewEmpty")}</p>`;
@@ -8243,6 +8497,10 @@ function jotCountHTML() {
   const n = String(jot?.text || "").length;
   return `<small class="jot-count" aria-live="polite"${n >= JOT_MAX - 400 ? "" : " hidden"}>${t("jot.count", { n: n.toLocaleString(locale()), max: JOT_MAX.toLocaleString(locale()) })}</small>`;
 }
+// 保存 is on with something to keep and nothing still recording or saving.
+function jotCanSave() {
+  return Boolean(jot && !jotSaving && !takeBusy("jot") && (jotHasContent() || takeReady("jot")));
+}
 function jotTypingWords() {
   return document.documentElement.classList.contains("kb-open") && document.activeElement?.id === "jot-text";
 }
@@ -8250,7 +8508,7 @@ function refreshJotPreview(now = false) {
   clearTimeout(jotPreviewTimer);
   const ready = jotHasContent();
   const save = $(".jot-save");
-  if (save) save.disabled = !ready || jotSaving;
+  if (save) save.disabled = !jotCanSave();
   const discard = $(".jot-discard");
   if (discard) {
     discard.classList.toggle("is-off", !ready);
@@ -8304,7 +8562,25 @@ document.addEventListener("change", (event) => {
     refreshJotPreview(true);
   }
 });
-function leaveJot() {
+// V10.109: a recording is never lost by leaving — one still recording is
+// stopped and, like a finished one, kept with the draft.
+function takeSettled(timeout = 4000) {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const check = () => (!take || !["recording", "processing"].includes(take.phase) || Date.now() - started > timeout ? resolve() : setTimeout(check, 80));
+    check();
+  });
+}
+async function leaveJot() {
+  if (take?.where === "jot" && take.phase === "recording") {
+    stopTake();
+    await takeSettled();
+  }
+  if (takeReady("jot") && jot) {
+    const kept = await keepTake();
+    if (kept && jot) jot.voice = kept;
+  }
+  if (!jot) return;
   stopTake(true);
   keepJotDraft();
   const kept = jotHasContent();
@@ -8314,9 +8590,18 @@ function leaveJot() {
 }
 // 保存: into the chosen day and journal (asked first when there are several).
 async function saveJot() {
-  if (!jot || jotSaving || !jotHasContent()) return;
-  if (take?.phase === "recording") return toast(t("take.stopFirst"));
-  if (take?.phase === "take") return toast(t("take.keepFirst"));
+  if (!jot || jotSaving) return;
+  // V10.109: not while the microphone starts, records or the file is being
+  // finished / written; a finished take is kept first, then the page saved.
+  if (takeBusy("jot")) return toast(t(take.phase === "recording" || take.phase === "preparing" ? "take.stopFirst" : "take.waitProcessing"));
+  if (takeReady("jot")) {
+    const kept = await keepTake();
+    if (!kept || !jot) return;
+    jot.voice = kept;
+    keepJotDraft();
+    render();
+  }
+  if (!jotHasContent()) return;
   if (!jot.book || !state().books.some((b) => b.id === jot.book)) {
     if (!writableBooks().length) return toast(t("jot.noBook"));
     return openBookPicker({ title: t("pick.title"), current: "", kind: "jot", onPick: (bookId) => {
@@ -8357,6 +8642,7 @@ async function saveJot() {
 async function jotAction(actionName, target) {
   if (actionName === "take-start") return startTake(target.dataset.where || "jot");
   if (actionName === "take-stop") return stopTake();
+  if (actionName === "take-cancel") return stopTake();
   if (actionName === "take-again") {
     const where = target.dataset.where || "jot";
     if (where === "jot" && jot?.voice && !take) jot.voice = null; // recording again replaces the kept one (its file stays until a new one is kept)
@@ -8379,11 +8665,16 @@ async function jotAction(actionName, target) {
   if (actionName === "jot-studio") return jotToStudio();
   if (actionName === "jot-discard") {
     // V10.108: only mention the voice note when there is one.
+    // V10.109: what was kept goes to 最近删除 (撤销 / 恢复 bring it back).
     if (!(await askConfirm(t(jot.voice || take ? "jot.discardAsk" : "jot.discardAskWords"), { ok: t("jot.discard"), danger: true }))) return;
     dropTake();
-    clearJotDraft();
+    clearTimeout(jotDraftTimer);
+    const gone = { id: jot.id || id(), from: jot.from, date: jot.date, prompt: jot.prompt, text: jot.text, voice: jot.voice, photos: jot.photos, book: jot.book, at: new Date().toISOString(), created: jot.created || "" };
+    const trashed = jotHasContent(gone) && trashDraft(gone);
+    if (!trashed) clearJotDraft();
     jot = null;
     navigate("home");
+    if (trashed) toast(t("drafts.deleted"), { action: "trash-undo", label: t("studio.undo") });
     return;
   }
   if (actionName === "jot-book")
@@ -8427,7 +8718,7 @@ function jotToStudio() {
   jot = null;
   page = "home";
   if (!jotHasContent(j)) {
-    clearJotDraft();
+    clearJotDraft(j?.id);
     quick = { date, book, way: "write", photo: "mine", fromHome: true };
     quickSession = { started: Date.now(), taps: 1, shuffles: 0 };
     return startQuickRecord();
@@ -8441,7 +8732,7 @@ function jotToStudio() {
     if (built.backdrop) m.backdrop = built.backdrop;
   });
   flushDraft();
-  clearJotDraft();
+  clearJotDraft(j?.id);
   resetHistory();
   render();
   toast(t("book.writingIn", { name }));
@@ -8455,18 +8746,40 @@ let take = null; // { where, phase: "recording" | "take" | "saving", seconds, bl
 function voicePlayerHTML(src, duration, label = t("media.play")) {
   return `<div class="ld-player take-player" data-player data-duration="${Number(duration) || 0}"><button type="button" class="ld-play" data-action="player-toggle" aria-label="${esc(label)}" data-label-play="${esc(label)}" data-label-pause="${t("media.pause")}" ${src ? "" : "disabled"}><span class="ld-play-icon" aria-hidden="true"></span></button><div class="ld-player-track"><input type="range" class="ld-seek" data-player-seek min="0" max="1000" step="1" value="0" aria-label="${t("media.progress")}"><div class="ld-time"><span class="ld-current">0:00</span><span class="media-duration">${clockText(Number(duration) || 0)}</span></div></div>${src ? `<audio preload="auto" src="${esc(src)}"></audio>` : ""}</div>`;
 }
+// V10.109 · Every state of a voice note is said on the page:
+//   preparing (the microphone is starting; 取消) → recording (red dot, time,
+//   live sound level, 停止) → processing (the recording is being finished)
+//   → take (录音完成: listen, record again, 用这段) → saving (正在保存录音…)
+//   → saved (kept with this record; "已保存" for a moment) | failed (the
+//   recording is still here: 再试一次).
+// The page's 保存 waits while the microphone is starting, recording or
+// processing, and while the file is being written; with a finished take,
+// 保存 keeps it first, then saves the page.
+const TAKE_BUSY = ["preparing", "recording", "processing", "saving"];
+let takeSavedAt = 0; // when the latest take was kept (for "已保存" on the page)
+function takeBusy(where = "jot") {
+  return Boolean(take && take.where === where && TAKE_BUSY.includes(take.phase));
+}
+function takeReady(where = "jot") {
+  return Boolean(take && take.where === where && (take.phase === "take" || take.phase === "failed"));
+}
 function takeHTML(where) {
   const mine = take?.where === where ? take : null;
   const denied = voice?.mic === "denied";
   if (where === "jot" && jot?.voice && !mine) {
     const src = media.resolve(`media:${jot.voice.mediaId}`);
-    return `<div class="take kept">${voicePlayerHTML(src, jot.voice.duration)}<button class="text-button" data-action="take-again" data-where="jot">${t("take.again")}</button><button class="text-button danger" data-action="jot-voice-remove">${t("take.remove")}</button></div>`;
+    const fresh = Date.now() - takeSavedAt < 4000;
+    return `<div class="take kept" data-phase="saved">${fresh ? `<p class="take-state ok" role="status"><span aria-hidden="true">✓</span> ${t("take.saved")}</p>` : ""}${voicePlayerHTML(src, jot.voice.duration)}<button class="text-button" data-action="take-again" data-where="jot">${t("take.again")}</button><button class="text-button danger" data-action="jot-voice-remove">${t("take.remove")}</button></div>`;
   }
-  if (!mine) return `<div class="take idle"><button class="take-start" data-action="take-start" data-where="${where}"><span aria-hidden="true">🎙</span>${t(where === "jot" ? "prompt.say" : "wallnote.voice")}</button>${denied ? `<small class="take-note" role="status">${t("take.denied")}</small>` : ""}</div>`;
+  if (!mine) return `<div class="take idle" data-phase="idle"><button class="take-start" data-action="take-start" data-where="${where}"><span aria-hidden="true">🎙</span>${t(where === "jot" ? "prompt.say" : "wallnote.voice")}</button>${denied ? `<small class="take-note" role="status">${t("take.denied")}</small>` : ""}</div>`;
+  if (mine.phase === "preparing")
+    return `<div class="take preparing" data-phase="preparing" role="status"><span class="take-spin" aria-hidden="true"></span><span class="take-state">${t("take.preparing")}</span><button class="text-button" data-action="take-cancel">${t("cancel")}</button></div>`;
   if (mine.phase === "recording")
-    return `<div class="take recording" role="status"><span class="take-dot" aria-hidden="true"></span><span id="take-time" class="take-len">${clockText(mine.seconds || 0)}</span><canvas id="vr-wave" class="take-wave" width="160" height="28" aria-hidden="true"></canvas><button class="primary take-stop" data-action="take-stop">${t("take.stop")}</button></div>`;
-  if (mine.phase === "saving") return `<div class="take saving" role="status">${t("draft.saving")}</div>`;
-  return `<div class="take review">${voicePlayerHTML(mine.url, mine.seconds, t("take.listen"))}<button class="text-button" data-action="take-again" data-where="${where}">${t("take.again")}</button><button class="primary take-keep" data-action="take-keep">${t("take.keep")}</button></div>`;
+    return `<div class="take recording" data-phase="recording" role="status" aria-label="${t("voice.recording")}"><span class="take-dot" aria-hidden="true"></span><b class="take-rec">${t("take.recording")}</b><span id="take-time" class="take-len">${clockText(mine.seconds || 0)}</span><canvas id="vr-wave" class="take-wave" width="160" height="28" aria-hidden="true"></canvas><button class="primary take-stop" data-action="take-stop"><span class="take-square" aria-hidden="true"></span>${t("take.stop")}</button></div>`;
+  if (mine.phase === "processing") return `<div class="take processing" data-phase="processing" role="status"><span class="take-spin" aria-hidden="true"></span><span class="take-state">${t("take.processing")}</span></div>`;
+  if (mine.phase === "saving") return `<div class="take saving" data-phase="saving" role="status"><span class="take-spin" aria-hidden="true"></span><span class="take-state">${t("voice.saving")}</span></div>`;
+  const failed = mine.phase === "failed";
+  return `<div class="take review" data-phase="${failed ? "failed" : "take"}">${failed ? `<p class="take-state err" role="alert">${t("take.keepFailed")}</p>` : `<p class="take-state" role="status">${t("take.done", { time: clockText(mine.seconds) })}</p>`}${voicePlayerHTML(mine.url, mine.seconds, t("take.listen"))}<button class="text-button" data-action="take-again" data-where="${where}">${t("take.again")}</button><button class="primary take-keep" data-action="take-keep">${t(failed ? "take.retry" : "take.keep")}</button></div>`;
 }
 function paintTake() {
   if (page === "jot") return render();
@@ -8474,9 +8787,10 @@ function paintTake() {
 }
 async function startTake(where) {
   if (!navigator.mediaDevices?.getUserMedia || !globalThis.MediaRecorder) return toast(t("media.recordUnsupported"));
-  if (recorder || take?.phase === "recording") return;
+  if (recorder || takeBusy(take?.where)) return;
   dropTake();
-  take = { where, phase: "recording", seconds: 0, started: Date.now() };
+  const mine = { where, phase: "preparing", seconds: 0 };
+  take = mine;
   paintTake();
   let stream;
   try {
@@ -8485,14 +8799,15 @@ async function startTake(where) {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false } });
   } catch (error) {
     setAudioSession("playback");
-    take = null;
+    if (take === mine) take = null;
     if (error?.name === "NotAllowedError") voice.mic = "denied";
     logEvent("take_failed", { err: playErr(error) });
     paintTake();
     toast(t(error?.name === "NotAllowedError" ? "take.denied" : "media.failed"));
     return;
   }
-  if (!take || take.where !== where) {
+  // 取消 (or leaving) while the microphone was starting.
+  if (take !== mine) {
     stream.getTracks().forEach((track) => track.stop());
     setAudioSession("playback");
     return;
@@ -8504,6 +8819,7 @@ async function startTake(where) {
   rec.ondataavailable = (event) => event.data.size && chunks.push(event.data);
   rec.onstop = () => {
     clearInterval(take?.timer);
+    clearTimeout(take?.stopGuard);
     stopWave();
     stream.getTracks().forEach((track) => track.stop());
     setAudioSession("playback");
@@ -8518,16 +8834,28 @@ async function startTake(where) {
       toast(t("media.failed"));
       return paintTake();
     }
-    take = { ...take, phase: "take", blob, url: URL.createObjectURL(blob), mime: rec.mimeType, seconds: Math.max(1, Math.round((Date.now() - take.started) / 1000)) };
+    const seconds = Math.max(1, Math.round(((take.stoppedAt || Date.now()) - take.started) / 1000));
+    take = { where: take.where, phase: "take", blob, url: URL.createObjectURL(blob), mime: rec.mimeType, seconds, started: take.started };
+    logEvent("take_done", { s: seconds });
     paintTake();
+    // Stopped because the App went to the background: kept with the draft
+    // at once (a recording only in memory would be lost if iOS closes the App).
+    if (document.visibilityState === "hidden" && take?.where === "jot" && jot)
+      keepTake().then((kept) => {
+        if (kept && jot) {
+          jot.voice = kept;
+          keepJotDraft();
+          paintTake();
+        }
+      });
   };
-  Object.assign(take, { rec, stream, started: Date.now() });
-  take.timer = setInterval(() => {
-    if (!take) return;
-    take.seconds = Math.floor((Date.now() - take.started) / 1000);
+  Object.assign(mine, { phase: "recording", rec, stream, started: Date.now() });
+  mine.timer = setInterval(() => {
+    if (take !== mine || mine.phase !== "recording") return;
+    mine.seconds = Math.floor((Date.now() - mine.started) / 1000);
     const el = document.getElementById("take-time");
-    if (el) el.textContent = clockText(take.seconds);
-    if (take.seconds >= 300 && rec.state === "recording") rec.stop();
+    if (el) el.textContent = clockText(mine.seconds);
+    if (mine.seconds >= 300 && rec.state === "recording") stopTake();
   }, 250);
   rec.start(250);
   paintTake();
@@ -8535,8 +8863,28 @@ async function startTake(where) {
 }
 function stopTake(drop = false) {
   if (!take) return;
+  if (take.phase === "preparing") {
+    // The microphone has not started yet: nothing was recorded.
+    take = null;
+    return paintTake();
+  }
   if (take.phase === "recording" && take.rec?.state === "recording") {
     if (drop) take.dropping = true;
+    else {
+      // Said at once: the recorder hands over its last piece a moment later.
+      take.phase = "processing";
+      take.stoppedAt = Date.now();
+      const mine = take;
+      // A recorder that never finishes does not leave the page waiting.
+      mine.stopGuard = setTimeout(() => {
+        if (take !== mine || mine.phase !== "processing") return;
+        logEvent("take_failed", { err: "stop-timeout" });
+        take = null;
+        paintTake();
+        toast(t("media.failed"));
+      }, 10000);
+      paintTake();
+    }
     take.rec.stop();
     return;
   }
@@ -8544,7 +8892,8 @@ function stopTake(drop = false) {
 }
 function dropTake() {
   if (take?.url) URL.revokeObjectURL(take.url);
-  if (take?.phase === "recording" && take.rec?.state === "recording") {
+  clearTimeout(take?.stopGuard);
+  if ((take?.phase === "recording" || take?.phase === "processing") && take.rec?.state === "recording") {
     take.dropping = true;
     take.rec.stop();
   }
@@ -8555,7 +8904,7 @@ document.addEventListener("visibilitychange", () => {
 });
 // 用这段: the take's file is written to this device (read back to check).
 async function keepTake() {
-  if (take?.phase !== "take") return null;
+  if (!takeReady(take?.where)) return null;
   const kept = take;
   kept.phase = "saving";
   paintTake();
@@ -8563,14 +8912,20 @@ async function keepTake() {
     if (kept.blob.size > 20 * 1024 * 1024) throw new Error("size");
     const name = `${t("media.voiceName")} · ${shortDate(jot?.date || dateKey())}`;
     const mediaId = await media.put(kept.blob, { kind: "audio", name, duration: kept.seconds });
+    // Read back: only a file that is really there counts as saved.
+    const missing = await media.missing([mediaId]).catch(() => [mediaId]);
+    if (missing.length) throw Object.assign(new Error("missing"), { code: "missing" });
     URL.revokeObjectURL(kept.url);
     if (take === kept) take = null;
+    takeSavedAt = Date.now();
+    setTimeout(() => {
+      if (page === "jot" && !take && Date.now() - takeSavedAt >= 3900) $(".take.kept .take-state.ok")?.remove();
+    }, 4000);
     return { mediaId, name, mime: kept.blob.type, size: kept.blob.size, duration: kept.seconds };
   } catch (error) {
     logEvent("take_keep_failed", { err: String(error?.code || error?.message || "save").slice(0, 16) });
-    kept.phase = "take";
+    kept.phase = "failed";
     paintTake();
-    toast(t("take.keepFailed"));
     return null;
   }
 }
@@ -9170,6 +9525,7 @@ function render() {
   navigation();
   applyShellLanguage();
   watchSaveButton();
+  if (page === "studio") syncStudioSave();
   if (page === "calendar" && calendarMode === "wall") watchPhotoWall();
   $("#app-scroll").scrollTop = scrollTop;
   const sheetNow = $(".tool-sheet");
@@ -10827,6 +11183,7 @@ function trashBookOf(item) {
 }
 function trashTitle(item) {
   const sum = Trash.itemSummary(item);
+  if (item.kind === "jot") return sum.title || (sum.photos ? tn("drafts.photos", { count: sum.photos }) : sum.audio ? t("drafts.voice") : t("drafts.untitled"));
   return item.kind === "book" ? item.book?.title || "" : sum.title || t("trash.pageOn", { date: shortDate(item.pages?.[0]?.date || "") });
 }
 function renderTrash() {
@@ -10841,7 +11198,7 @@ function renderTrash() {
       const book = trashBookOf(item);
       const rec = item.pages?.[0];
       const thumb = item.kind === "book" ? `<span class="tr-cover" aria-hidden="true">${coverHTML(item.book, ctx())}</span>` : sum.thumb ? `<span class="tr-thumb" aria-hidden="true"><img src="${esc(safePhoto(sum.thumb))}" alt="" loading="lazy"></span>` : `<span class="tr-thumb words" aria-hidden="true">Aa</span>`;
-      const what = item.kind === "book" ? `${t("trash.kindBook")} · ${tn("del.nPages", { count: sum.pages })}` : `${t("trash.kindPage")}${book ? ` · ${esc(book.title)}` : ""}${rec?.date ? ` · ${esc(shortDate(rec.date))}` : ""}`;
+      const what = item.kind === "jot" ? `${t("trash.kindDraft")}${book ? ` · ${esc(book.title)}` : ""}${item.jot?.date ? ` · ${esc(shortDate(item.jot.date))}` : ""}` : item.kind === "book" ? `${t("trash.kindBook")} · ${tn("del.nPages", { count: sum.pages })}` : `${t("trash.kindPage")}${book ? ` · ${esc(book.title)}` : ""}${rec?.date ? ` · ${esc(shortDate(rec.date))}` : ""}`;
       const deleted = new Date(item.deletedAt);
       const when = `${t("trash.deletedOn", { date: esc(shortDate(dateKey(deleted))) })} · ${tn("trash.left", { count: Trash.daysLeft(item, now) })}`;
       const on = Boolean(trashSelect?.has(item.id));
@@ -10871,6 +11228,15 @@ async function restoreTrash(ids, { book = "" } = {}) {
   } catch {
     return toast(t("error.generic"));
   }
+  // V10.109: a draft comes back as a draft (the same one, never twice).
+  const drafts = done.filter((r) => r.kind === "jot" && r.jot);
+  if (drafts.length) {
+    try {
+      let list = jotDrafts();
+      for (const r of drafts) if (!list.some((d) => d.id === r.jot.id)) list = JotDrafts.upsertDraft(list, JotDrafts.normalizeDraft(r.jot, { makeId: id, today: dateKey() }), r.jot.at);
+      JotDrafts.writeDrafts(localStorage, list);
+    } catch {}
+  }
   reloadEditorFor([...new Set(items.flatMap((item) => (item.pages || []).map((p) => p.date)))]);
   for (const r of done) if (r.bookId) refreshBookRange(r.bookId);
   const restoredBook = done.find((r) => r.kind === "book");
@@ -10881,6 +11247,7 @@ async function restoreTrash(ids, { book = "" } = {}) {
   if ($(".trash-sheet")) renderTrash();
   if (needs.length === 1 && ids.length === 1) return askWhereTo(needs[0]);
   if (needs.length) toast(tn("trash.needBook", { count: needs.length }));
+  else if (done.length === 1 && drafts.length === 1) toast(t("drafts.back"));
   else if (done.length) toast(done.length === 1 && restoredBook ? t("trash.bookBack", { name: state().books.find((b) => b.id === restoredBook.bookId)?.title || "" }) : tn("trash.restored", { count: done.length }));
 }
 // A page whose journal is in 最近删除 too (bring it back with the page?) or gone.
@@ -13229,6 +13596,7 @@ async function action(target) {
     if (card) card.outerHTML = dailyPromptHTML();
     return;
   }
+  if (actionName.startsWith("jotdraft") || actionName.startsWith("jot-choice-")) return draftsAction(actionName, target);
   if (actionName.startsWith("jot-") || actionName.startsWith("take-")) return jotAction(actionName, target);
   if (["stamps-open", "stamp-calendar", "week-open"].includes(actionName)) return stampsAction(actionName, target);
   if (actionName === "today-photos" || actionName === "today-write" || actionName === "today-draw") {
@@ -13313,6 +13681,7 @@ async function action(target) {
     flushDraft();
     toast(t("草稿已保存，下次从 Studio 继续。"));
   }
+  if ((actionName === "save-entry" || actionName === "save-float") && voiceBusy()) return toast(t(voice.phase === "recording" || voice.phase === "preparing" ? "voice.stopFirst" : "take.waitProcessing"));
   if (actionName === "save-entry" || actionName === "save-float") {
     // 完成 at the top right and 完成手帐 in the leaving sheet are this one
     // step: save everything, mark the record Completed, show the finished page.
@@ -17791,6 +18160,21 @@ function refreshVoice() {
 function setVoice(changes) {
   Object.assign(voice, changes, { at: Date.now() });
   refreshVoice();
+  syncStudioSave();
+}
+// V10.109 · The Studio's 完成 waits while a recording starts, runs, is being
+// finished or saved (it said nothing before and could leave mid-recording).
+const VOICE_BUSY = ["preparing", "recording", "processing", "saving"];
+function voiceBusy() {
+  return Boolean(recorder) || VOICE_BUSY.includes(voice.phase);
+}
+function syncStudioSave() {
+  const busy = voiceBusy();
+  for (const button of document.querySelectorAll('[data-action="save-entry"], [data-action="save-float"]')) {
+    button.classList.toggle("is-waiting", busy);
+    if (busy) button.setAttribute("aria-disabled", "true");
+    else button.removeAttribute("aria-disabled");
+  }
 }
 // The microphone permission, for the hint under 开始录音 (no question asked).
 async function checkMic() {
@@ -17878,6 +18262,8 @@ async function startRecording() {
   }
   if (voice.pending) return toast(t("voice.pendingFirst"));
   busyMedia = true;
+  // V10.109: said while the microphone starts (the first time, iOS asks).
+  setVoice({ phase: "preparing" });
   try {
     setAudioSession("play-and-record");
     // V10.66: no echo cancellation for a voice note (nothing plays while it
@@ -17969,7 +18355,9 @@ async function startRecording() {
 function stopRecording() {
   if (recorder?.state !== "recording") return;
   busyMedia = true;
-  setVoice({ phase: "saving" });
+  // V10.109: 正在处理录音… until the recorder hands over its last piece;
+  // then 正在保存录音… while the file is written and read back.
+  setVoice({ phase: "processing" });
   recorder.stop();
 }
 // The app going to the background (another app, a call, the lock button)
@@ -18518,6 +18906,8 @@ function writeImportSession(ids) {
 // Files nothing uses any more (checked against the whole journal first).
 async function removeUnusedMedia(ids) {
   const used = mediaReferences(state());
+  // V10.109: files a 写一句 draft names (on this device, not in the journal) stay.
+  for (const mediaId of JotDrafts.draftMediaIds([...jotDrafts(), ...(jot ? [jot] : [])])) used.add(mediaId);
   const gone = [...new Set(ids)].filter((mediaId) => mediaId && !used.has(mediaId));
   if (gone.length) await media.remove(gone);
   return gone.length;

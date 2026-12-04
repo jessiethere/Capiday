@@ -90,6 +90,10 @@ async function openWall(page) {
       await page.waitForSelector(".pw-tile");
       assert.equal(await page.locator(".pw-tile").count(), 5, `${where}: five photos`);
       assert.equal(await page.locator(".pw-month").count(), 1);
+      // The wall's month sections use content-visibility: auto, so Chromium
+      // lays the heading out one frame after it is put in; innerText is ""
+      // until then (a person sees it normally). Wait for it, then check it.
+      await page.waitForFunction(() => document.querySelector(".pw-month-label")?.innerText.trim());
       const label = await page.locator(".pw-month-label").innerText();
       const now = new Date();
       assert.ok(label.includes(String(now.getFullYear())), `${where}: month line ${label}`);

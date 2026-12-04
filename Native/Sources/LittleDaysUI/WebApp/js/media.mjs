@@ -563,6 +563,19 @@ export function visitMediaReferences(state, visit, { memo = true } = {}) {
           if (memo) for (const photo of Object.values(copy.coverPhotos || {})) reference(photo, "reference");
         }
       }
+    // V10.109 · a 写一句 draft in the trash: its photos (and their Live
+    // motion) and its voice note (kept as a bare id, renamed with the rest).
+    const jot = item?.jot;
+    if (jot && typeof jot === "object") {
+      for (const photo of Array.isArray(jot.photos) ? jot.photos : []) {
+        reference(photo, "reference");
+        if (photo?.live && typeof photo.live === "object") reference(photo.live, "video", "clip");
+      }
+      if (jot.voice && typeof jot.voice.mediaId === "string" && jot.voice.mediaId) {
+        const next = visit(`media:${jot.voice.mediaId}`, "clip");
+        if (typeof next === "string" && next.startsWith("media:")) jot.voice.mediaId = next.slice(6);
+      }
+    }
     // The days kept with them (normally empty; anything they name is kept too).
     for (const shell of item?.shells || []) {
       const day = shell?.day;

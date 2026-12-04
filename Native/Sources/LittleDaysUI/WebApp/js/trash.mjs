@@ -2,13 +2,16 @@
 // once: deleting puts them here for 30 days, and they can be put back.
 //
 // Data: state.trash = [item] (older journals have none; nothing migrates).
-//   { id, kind: "book" | "page", deletedAt, bookId,
+//   { id, kind: "book" | "page" | "jot", deletedAt, bookId,
 //     book?, shelfIndex?,                  // kind "book": the book as it was, and where it stood
 //     pages: [{ date, momentId, at,        // momentId "" = the day's own page (a day cover)
 //               entry: copy | null,        // the saved copy of the page
 //               draft: copy | null }],     // the draft copy (a day being edited), if any
 //     shells: [{ role, day }] }            // days that held nothing but these pages (kept so
 //                                          // a restore brings back the day exactly as it was)
+//   V10.109 · kind "jot": a 写一句 draft (not a page of any journal yet);
+//     jot: the draft as it was (jot-drafts.mjs), pages: [], shells: [].
+//     Putting it back makes it a draft again; nothing in the journal changes.
 //
 // While in the trash the pages are not in state.entries / state.drafts and
 // the book is not in state.books, so the shelf, Calendar, Home, search, the
@@ -145,6 +148,14 @@ export function keepPage(state, { date, moment = null, dayPage = null, bookId = 
 }
 const hasPageContent = (m) => Boolean(m.title?.trim() || m.body?.trim() || m.layers?.length || m.media?.length);
 
+// V10.109 · A 写一句 draft into the trash (kept 30 days like a page).
+export function trashJot(state, draft, { now = new Date().toISOString(), makeId }) {
+  if (!draft || typeof draft !== "object") return null;
+  const item = { id: makeId(), kind: "jot", deletedAt: now, bookId: String(draft.book || ""), jot: clone(draft), pages: [], shells: [] };
+  (state.trash ||= []).unshift(item);
+  return item;
+}
+
 // ---------- moving ----------
 
 // Every page of one book into another (nothing is copied; the same pages,
@@ -234,6 +245,8 @@ function dayPageBack(state, rec) {
 export function itemIsBack(state, item) {
   if (item.kind === "book" && (state.books || []).some((b) => b.id === item.bookId)) return true;
   if (item.kind === "book") return false;
+  // A draft that is back is no longer in the trash at all (restoreItem takes it out).
+  if (item.kind === "jot") return false;
   return (item.pages || []).every((rec) => (rec.momentId ? momentInJournal(state, rec.momentId) : dayPageBack(state, rec)));
 }
 
@@ -296,6 +309,10 @@ export function restoreItem(state, itemId, { bookId = "", makeId }) {
     state.trash = list.filter((x) => x !== item);
     return { ok: true, kind: "book", bookId: item.bookId, ...result };
   }
+  if (item.kind === "jot") {
+    state.trash = list.filter((x) => x !== item);
+    return { ok: true, kind: "jot", bookId: "", jot: clone(item.jot), restored: 1, skipped: 0 };
+  }
   const target = bookId || item.bookId;
   if (!(state.books || []).some((b) => b.id === target)) return { ok: false, needsBook: true, bookInTrash: list.some((x) => x.kind === "book" && x.bookId === item.bookId) };
   const result = putPages(state, item, target, makeId);
@@ -344,6 +361,14 @@ function countMedia(page, out) {
 // One line about an item, for the list: { title, pages, photos, videos, audio, thumb }.
 export function itemSummary(item) {
   const out = { title: item.kind === "book" ? item.book?.title || "" : "", pages: 0, photos: 0, videos: 0, audio: 0, thumb: "" };
+  if (item.kind === "jot") {
+    const j = item.jot || {};
+    out.title = String(j.text || "").trim().split(/\n/)[0].trim().slice(0, 60);
+    out.photos = (j.photos || []).length;
+    out.audio = j.voice ? 1 : 0;
+    out.thumb = (j.photos || []).find((p) => typeof p?.reference === "string")?.reference || "";
+    return out;
+  }
   for (const rec of item.pages || []) {
     const page = rec.entry || rec.draft;
     if (!page) continue;

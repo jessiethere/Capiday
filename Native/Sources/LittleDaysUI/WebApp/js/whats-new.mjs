@@ -4,6 +4,30 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.109",
+    date: "2026-12-04",
+    zh: {
+      title: "草稿可以有好几份，首页「继续创作」；录音每一步都看得到",
+      items: [
+        "从「每日一问」进来时，如果还有没写完的草稿，会先问你：开始新的记录（推荐）、继续一份草稿，或者取消；今天的问题只有在你确认「加入问题」后才会加进旧草稿。",
+        "没写完的草稿出现在首页「继续创作」里（写着放进哪本手帐、多久前编辑），可以有好几份；「全部草稿」里可以继续写、直接完成成一页，或删除（删除的草稿在「最近删除」里留 30 天）。",
+        "录音时每一步都写在页面上：准备麦克风、正在录音（红色、计时、音量）、正在处理、录音完成、正在保存、已保存；录音和处理时「保存」会变灰，录完直接点保存也会把这段一起存好。",
+        "录完没点「用这段」就离开页面，这段录音也会留在草稿里，不再丢。",
+        "提示条不再盖住标题、返回或保存按钮，打开弹层时也看得到。",
+      ],
+    },
+    en: {
+      title: "Several drafts, “Continue writing” on Home, and every step of a voice note shown",
+      items: [
+        "Opening the daily question while a draft is unfinished now asks first: start a new record (recommended), continue a draft, or cancel. Today's question is added to an old draft only if you choose “Add the question”.",
+        "Unfinished drafts show under “Continue writing” on Home (with their journal and when you last edited), and you can keep several. In “All drafts” you can continue, finish one as a page, or delete it (deleted drafts stay in Recently Deleted for 30 days).",
+        "Recording shows every step: getting the microphone ready, recording (red, with time and level), finishing, done, saving, saved. Save waits while recording, and saving right after recording keeps the recording too.",
+        "Leaving the page before tapping “Use this” no longer loses the recording — it stays with the draft.",
+        "Messages no longer cover titles, Back or Save, and they show above open sheets too.",
+      ],
+    },
+  },
+  {
     version: "10.108",
     date: "2026-12-04",
     zh: {

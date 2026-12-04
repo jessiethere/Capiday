@@ -11,6 +11,14 @@
 
 ## 当前状态
 
+- **草稿、录音、提示条（2026-12-04，V10.109，CAP-040–044）**：
+  - 「写一句」草稿改为多份（`little-days.jot-drafts`，旧的 `little-days.jot` 复制后再删）。
+  - 有草稿时从每日一问 / 自己写进入，先问「开始新的记录（推荐）/ 继续 / 取消」，问题只在确认后才加进旧草稿。
+  - 首页「继续创作」+「全部草稿」（继续写 / 完成 / 删除进最近删除）。
+  - 录音有准备 → 录音 → 处理 → 完成 → 保存 → 已保存 / 失败，忙时「保存」「完成」变灰，离开页面不丢录音。
+  - 提示条全局避让（popover + 量障碍物）。
+  - v111 等 9 个 Mac 上失败的测试查明是测试平台差异，已改测试。
+  - 构建号改为 0.3.0 (10)，**未上传**。CAP-039–043 都是 Fixed — Pending Device Verification。
 - **「写一句」打字顺畅（2026-12-04，V10.108，CAP-039）**：键盘弹起时保存栏贴在键盘线上（`html.kb-open` + `--vv-h`，fixed），打字时不重画预览、草稿防抖保存，打开页面不自动放光标；客户视角走查后：每日一问问题缩成一小块、说一句 / 加照片并排、输入框随内容长高、接近 4000 字显示字数、「不要了」确认更清楚（红色）。CAP-039 → Fixed — Pending Device Verification。
 - **Live Photo 先预览、逐张选（2026-12-04，V10.107）**：选到 Live Photo 的弹层改为大图预览（第一张自己动一次，点 ▶ 带声音再看）+ 每张自己的 Live / 静态 + 小图一排（点小图预览、点下面的标签切换）+ 全部 Live / 全部静态；「分享与创作」也能逐张选。模拟器已核对，真机未测。
 - **Live Photo 导入选择（2026-12-04，V10.106）**：从相册选到 Live Photo 时问「Live（保留动态）/ 静态照片」，多张可逐张切换，可记住；设置 → 外观与偏好 → 导入 Live Photo（每次询问 / Live / 静态，`little-days.live-import`）。选静态时 App 不复制动态。顺带修了 CAP-038（普通选图用 `.compatible` 拿不到动态）。模拟器已核对，真机未测，进下一个 TestFlight（0.3.0 (10)）。
@@ -64,6 +72,66 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-04 — V10.109 草稿与每日一问、首页「继续创作」、录音状态、提示条全局避让、v111 等测试调查（CAP-040–044；准备 0.3.0 (10)，未上传）
+
+- **需求**：Founder 要求把 V10.108 报告里「未改」的事项在这一轮做完，不只记成 Pending；低风险修复直接做。共 7 项：
+  1. 每日一问与已有草稿：不自动加进旧草稿；
+  2. 首页轻量草稿入口；
+  3. 录音状态完整、回归录音能播放；
+  4. 提示条不遮挡（全局检查）；
+  5. 查 v111；
+  6. 真机测试分层标注 + TestFlight 人工验收清单；
+  7. 跑测试、检查数据影响、更新文档、提交、准备下一版 TestFlight。
+- **实现**（详见 docs/ARCHITECTURE.md / PRODUCT_SPEC.md V10.109）：
+  - **多份草稿**：新模块 `Public/js/jot-drafts.mjs`，存储键 `little-days.jot-drafts`。
+    - 旧单份草稿第一次读取时原样搬进来；写入并读回成功后才删旧键，写入失败时旧键保留。
+    - 「新的记录」从不合并进同一天的草稿。
+  - **每日一问 / 自己写 / 提醒进入**：有草稿时先弹 `.jot-choice`：开始新的记录（推荐）、继续一份（最多 3 份 + 全部草稿）、取消。
+    - 继续一份没有问题的草稿时，再问「加入问题 / 不加，直接继续」。
+  - **首页「继续创作」**（hero 和四个小按钮之后、「我的手帐」之前）：没有草稿时不出现。
+  - **「全部草稿」列表**：继续写 / 完成 / 删除。
+    - 删除和「不要了」都进「最近删除」（`trashJot`，kind `jot`），可撤销、可恢复。
+    - 草稿的照片 / Live 动态 / 声音在草稿活着或在回收站里时都算「在用」：`visitMediaReferences` 访问回收站草稿；`removeUnusedMedia` 加上活着的草稿。
+    - 草稿不进手帐数据，不计入任何统计。
+  - **录音状态机**（写一句、照片墙补段声音）：准备 → 正在录音（红色、计时、波形、红色停止）→ 正在处理 → 录音完成 → 正在保存 → 已保存 / 失败（再试一次）。
+    - 忙时「保存」变灰；录完直接点保存，会先存这段。
+    - 离开页面或切到后台时，录音存进草稿。
+    - Studio 录音增加准备 / 处理中两步，录音、处理、保存期间「完成」变灰。
+  - **提示条**：改用 `popover`，弹层上方也看得见。每次显示时按可见区（安全区、键盘线）和 `TOAST_CLEAR` 障碍物找位置，所有页面同一套。
+    - 模拟器里发现 Studio 的提示条压在「放进 · My Journal」上 → `.sv-where` 加进避让列表，复查通过。
+- **v111 调查（CAP-044，结论：测试脚本问题，不是产品 Bug）**：
+  - macOS Chromium 里 End 在能滚动的页面上只滚页面，不移动光标；Linux 上是到行尾。
+  - 点标题后光标位置、打字、保存、阅读器重画都正确；Studio 里同组件（`[data-inline]`）也正确。
+  - 改用 `SS.END_OF_LINE`（Mac ⌘→），断言不变。
+  - 完整回归里另有 8 个在 Mac 上失败（v51、v52、v53、v107、v112、v152、v154、v180）。用 V10.108 提交单独起服务（8090）跑同样失败，逐个查清：
+    - End / Control+C：v107、v112；
+    - macOS Chrome 有系统分享、headless 不返回：v52、v53、v180 → `SS.noFileShare`；
+    - GPU → CPU 画布边缘差异：v51、v154 → `--disable-accelerated-2d-canvas`；
+    - `content-visibility` 下一帧才排版：v152 → 等标题有字；
+    - v180 数据快照：先让 App 保存一次再取快照，并明确断言 V2 的 `book.share` 记住的是 PDF，其余一字不差。
+  - 没有删测试、跳过或放宽断言。
+- **文件**：
+  - 代码：`Public/js/jot-drafts.mjs`（新）、`Public/app.js`、`Public/styles.css`、`Public/js/trash.mjs`、`Public/js/media.mjs`、`Public/js/personal-ui.mjs`、`Public/js/whats-new.mjs`（10.109）、i18n（`drafts.*`、`take.*`、`voice.stopFirst`、`trash.kindDraft`，`jot.draftKept` 改文案）、`Native/.../WebApp/`（同步）。
+  - 测试：`tests/v214-drafts.test.mjs`（新）、`tests/v214-browser.cjs`（新）、`tests/signed-in.cjs`、v51 / v52 / v53 / v107 / v111 / v112 / v152 / v154 / v180 / v184 / v213。
+  - 文档：BUG_BACKLOG（验证层级表、CAP-040–044、CAP-039 层级）、BETA_RELEASE_PLAN（0.3.0 (10) 真机人工验收清单、Gate、发布记录）、ARCHITECTURE / PRODUCT_SPEC V10.109。
+  - 构建号：`project.pbxproj` CURRENT_PROJECT_VERSION 9 → 10（两处）。
+- **数据影响检查**：
+  - 手帐 schema、`little-days.v1` 结构、Bundle ID、存储路径都没有改。新增的只有 `little-days.jot-drafts`。
+  - 旧草稿搬家：先写新键、读回成功后才删旧键（单元测试 + 模拟器里旧草稿「Line one」搬过来了）。
+  - 媒体：任何清理都不会删草稿在用的文件，只有在最近删除里永久删除或到期后才清（单元测试）。
+  - 录音回归：v214 D 段在阅读器、Studio、刷新后都真的播放（currentTime 前进）。
+  - 升级测试见下。
+- **运行 / 测试**：（结果见下一条「测试结果」）
+- **已知问题 / 未完成**：
+  - 所有修复都是 **Browser Tested**。模拟器只测了草稿、首页入口和提示条（**Simulator Tested**）；**录音没在模拟器里测**（会弹系统麦克风权限）。
+  - **Real Device Tested 全部没有** → CAP-039–043 保持 Pending Verification。
+  - 中文拼音输入法和 iPhone SE 实机都没测，不标通过。
+  - 0.3.0 (10) **没有上传**，要 Founder 同意后再传。
+- **下一步**：
+  1. Founder 同意后上传 0.3.0 (10)；
+  2. 在 iPhone 上按 BETA_RELEASE_PLAN「0.3.0 (10) 真机人工验收清单」逐项做；
+  3. 通过的项把 BUG_BACKLOG 改为 Verified。
 
 ### 2026-12-04 — V10.108 修复 CAP-039：「写一句」打字顺畅 + 两个客户视角 agent 走查（不单独发 TestFlight）
 

@@ -19,6 +19,7 @@ const pics = ["beach-sunset", "latte-art", "coffee-cheers"].map((id) => path.joi
   const passed = [];
   try {
     const context = await browser.newContext({ ...devices["iPhone 13"] });
+    await require("./signed-in.cjs").noFileShare(context); // saves instead of sharing, as the test expects
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));

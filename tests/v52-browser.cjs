@@ -73,6 +73,7 @@ const pics = ["coffee-cheers", "latte-art", "corner-cafe", "latte-beans"].map((i
 
     // 2. Quick Create v2 with my own photos (several).
     const context = await browser.newContext({ ...devices["iPhone 13"] });
+    await require("./signed-in.cjs").noFileShare(context); // saves instead of sharing, as the test expects
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));

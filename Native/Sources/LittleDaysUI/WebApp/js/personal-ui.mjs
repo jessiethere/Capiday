@@ -447,11 +447,14 @@ export function clockText(seconds) {
 }
 export function voiceRecorderHTML(voice, t) {
   const v = typeof voice === "object" && voice ? voice : { phase: voice ? "recording" : "ready" };
-  const phase = ["ready", "recording", "saving", "saved", "failed"].includes(v.phase) ? v.phase : "ready";
+  const phase = ["ready", "preparing", "recording", "processing", "saving", "saved", "failed"].includes(v.phase) ? v.phase : "ready";
   const hint = v.mic === "denied" ? t("voice.hintDenied") : v.mic === "granted" ? t("voice.hintGranted") : t("voice.hintPrompt");
   const body = {
     ready: `<button class="vr-start" data-action="record-audio"><span class="vr-dot" aria-hidden="true"></span>${t("voice.start")}</button><p class="vr-hint ${v.mic === "denied" ? "warn" : ""}">${hint}</p>`,
     recording: `<canvas id="vr-wave" class="vr-wave" width="560" height="52" aria-hidden="true"></canvas><div class="vr-row"><div class="vr-line" role="status"><span class="vr-dot live" aria-hidden="true"></span><b>${t("voice.recording")}</b><time id="vr-time" aria-live="off">${clockText(v.seconds)}</time></div><button class="vr-stop" data-action="stop-recording"><span class="vr-square" aria-hidden="true"></span>${t("voice.stop")}</button></div>`,
+    // V10.109: the microphone starting, and the recording being finished.
+    preparing: `<div class="vr-line" role="status"><span class="vr-spin" aria-hidden="true"></span><b>${t("take.preparing")}</b></div>`,
+    processing: `<div class="vr-line" role="status"><span class="vr-spin" aria-hidden="true"></span><b>${t("take.processing")}</b></div><p class="vr-hint">${t("voice.savingHint")}</p>`,
     saving: `<div class="vr-line" role="status"><span class="vr-spin" aria-hidden="true"></span><b>${t("voice.saving")}</b></div><p class="vr-hint">${t("voice.savingHint")}</p>`,
     saved: `<div class="vr-line ok" role="status"><span class="vr-check" aria-hidden="true">✓</span><b>${t("voice.saved")}</b></div><p class="vr-hint">${t("voice.savedHint")}</p><button class="vr-again" data-action="record-audio">${t("voice.again")}</button>`,
     failed: `<div class="vr-line err" role="alert"><b>${t("voice.failed")}</b></div><p class="vr-hint">${t("voice.failedHint")}</p><div class="vr-actions"><button class="primary" data-action="voice-retry">${t("voice.retry")}</button><button class="text-button danger-text" data-action="voice-discard">${t("voice.discard")}</button></div>`,

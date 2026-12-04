@@ -571,6 +571,45 @@ Vapor 继续 `bash start.sh`，Swift 6.0+；Native 用 macOS + Xcode 16+ 打开 
 - **P0 根因（CAP-037）**：旧的 `bookLinkedDays` 和计数 `bookCounts` 规则不一致；现在删除只看 `visiblePages`，只写着书名的空日子改为指向它的页所在的书。
 - 测试：`tests/v211.test.mjs`（纯函数）、`tests/v211-browser.cjs`（118 项，zh / en）。
 
+## 2026-12-04 V10.109 多份草稿、录音状态机、提示条全局避让
+
+- **草稿**（`Public/js/jot-drafts.mjs`，新）：
+  - 列表存在 `little-days.jot-drafts`（数组，最近编辑在前）。
+  - 旧的单份草稿 `little-days.jot` 第一次读取时原样搬进来（id `jot-<时间戳>`，保留 `at`）。写入并读回成功后才删旧键；写入失败时旧键保留，列表照样显示。
+  - `upsertDraft` 内容不变时不改「最后编辑」。空草稿不保存。
+  - `app.js` 里的 `jot` 带 `id`。`keepJotDraft` / `clearJotDraft(id)` 按 id 写或删。
+  - 没有新的手帐数据字段。schema、存储键身份、Swift 都没有改动。
+- **进入「写一句」**：`openJot({ from, draftId, fresh })`。有草稿、又没指定 draftId / fresh 时，先打开 `openJotChoice`（`.jot-choice`）：
+  - 开始新的记录：`fresh`，新 id；
+  - 继续一份：`continueDraft`，草稿没有问题、这次带了问题时，再用 `askConfirm` 问是否加入；
+  - 全部草稿；
+  - 取消。
+- **首页 / 列表**：
+  - `homeDraftsHTML()` 放在 hero 段和「我的手帐」之间，没有草稿时返回空串。
+  - `openDraftsList()`（`.drafts-sheet`）的动作前缀是 `jotdraft-*`。`draft-continue` 已被 Studio 用掉，所以改了名。
+  - 「完成」= 打开这份草稿后直接 `saveJot`。
+- **最近删除**：`Trash.trashJot` 生成 `{ kind: "jot", jot, pages: [], shells: [] }`。
+  - `restoreItem` 对 jot 返回 `{ kind: "jot", jot }`，由 `restoreTrash` 写回草稿列表。
+  - `itemIsBack` 对 jot 恒为 false。
+  - 到期与永久删除复用页面那一套。
+- **草稿引用的媒体**：
+  - `media.mjs` `visitMediaReferences` 访问回收站里 `item.jot` 的照片（含 `live.video`）和声音，所以备份恢复改名时跟着改，`mediaReferences` 也把它们算作在用。
+  - `removeUnusedMedia` 另外把 `JotDrafts.draftMediaIds(活着的草稿 + 当前打开的)` 加进在用集合。
+  - 清理机制本身没有重构。
+- **录音状态**：`take.phase`：`preparing → recording → processing → take → saving → saved`，任一步失败进入 `failed`。
+  - `TAKE_BUSY`（preparing / recording / processing / saving）时 `jotCanSave()` 为假，保存按钮 `.is-waiting[aria-disabled]`。
+  - `stopTake` 有 10 秒保护，超时进入 failed。
+  - `keepTake` 写入 IndexedDB 后用 `media.missing` 读回确认才算 saved。
+  - `leaveJot` 改为 async：录音中先停止，`takeSettled()` 等处理完，再把这段存进草稿。切到后台时（`onstop` 且页面隐藏）同样处理。
+  - Studio 录音面板 `setVoice` 增加 preparing / processing 两步，`syncStudioSave()` 让「完成」在 `VOICE_BUSY` 时变灰。
+- **提示条**：`#toast` 改用 `popover="manual"` + `showPopover()`，进入 top layer，打开的 `<dialog>` 也盖不住它。
+  - `placeToast()` 每次显示和 resize 时量一次：
+    - 可见带：`visualViewport` 去掉 `env(safe-area-inset-*)`；`kb-open` 时用键盘协调器的 `--vv-top + --vv-h` 截到键盘线。
+    - 障碍物：`TOAST_CLEAR` 选择器，包括标题栏、标题、返回、保存 / 完成、底部导航、保存栏、Studio 工具栏、Studio「放进」书签 `.sv-where`。有打开的 dialog 时，只量 dialog 里的，再加上 sheet 本身。
+  - 一般页面从下往上找空位，Studio / 阅读器从上往下找，都没有时取重叠最少处。
+  - 位置写成内联 `top` / `left`，`data-place` 用于测试。
+- **测试平台差异**（不改应用）：`tests/signed-in.cjs` 新增 `END_OF_LINE`（macOS ⌘→，其他系统 End）和 `noFileShare(context)`（去掉 Web Share，模拟 Linux Chromium）。v51 / v154 启动参数 `--disable-accelerated-2d-canvas`。
+
 ## 2026-12-04 V10.108 「写一句」打字时的排版（CAP-039）
 
 - **保存栏**：`.jot-actions` 平时仍是 `position: sticky; bottom: 0`；`html.kb-open body.typing` 时（键盘协调器 `updateVisibleArea()` 给出的状态，和工具面板同一套）改为 `position: fixed; top: calc(var(--vv-top) + var(--vv-h)); transform: translateY(-100%)`，贴在键盘线上；`#app-scroll:has(.jot-page)` 底部多留 88px。原因：sticky 的「底」跟着滚动区 / 布局视口走，iPhone 键盘弹起时 WKWebView 只缩可见区，sticky 落在屏幕中间。

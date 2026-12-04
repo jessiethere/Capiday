@@ -300,9 +300,15 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
       check("草稿不算保存：手帐里没有这句", !s.entries.some((e) => (e.moments || []).some((x) => x.title === "还没写完的一句")));
       await page.reload();
       await page.waitForSelector(".hero");
+      // V10.109: the draft is on Home (继续创作); a reminder with a draft
+      // asks first — 开始新的记录 or 继续 the draft — and 继续 opens it as it was.
+      check("首页：继续创作显示这份草稿", /继续创作[\s\S]*还没写完的一句/.test(await page.locator(".home-drafts").innerText()));
       await page.evaluate(() => window.littleDaysFromReminder());
-      await page.waitForSelector('.jot-page[data-from="reminder"]');
-      check("点提醒通知：进入快速记录，草稿还在，可以接着写", (await page.locator("#jot-text").inputValue()) === "还没写完的一句");
+      await page.waitForSelector(".jot-choice .jc-draft");
+      check("点提醒通知：先问开始新的记录还是继续草稿", (await page.locator(".jot-choice .jc-new").count()) === 1 && /还没写完的一句/.test(await page.locator(".jot-choice .jc-draft").first().innerText()));
+      await page.locator(".jot-choice .jc-draft").first().tap();
+      await page.waitForSelector('.jot-page[data-from="draft"]');
+      check("点提醒通知：继续草稿，草稿还在，可以接着写", (await page.locator("#jot-text").inputValue()) === "还没写完的一句");
       check("提醒进来也可以答每日一问", (await page.locator('[data-action="jot-prompt-on"]').count()) === 1);
       await page.locator('[data-action="jot-prompt-on"]').tap();
       check("……点一下就带上今天的题目", (await page.locator(".jot-page .jot-prompt p").innerText()) === q2);
