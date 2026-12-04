@@ -1,4 +1,9 @@
-"""Build the Capiday app icons from the approved official icon artwork.
+"""SUPERSEDED (2026-12-04): the app icon now comes from the official Capiday
+logo — run tools/make_brand_assets.py. This script made the earlier Captain
+icon and is kept for history; it refuses to run without --legacy so it cannot
+overwrite the current icon by accident.
+
+Build the Capiday app icons from the approved official icon artwork.
 
 Usage: python3 tools/make_app_icon.py [docs/brand/capiday-app-icon-original.png]
 
@@ -34,6 +39,10 @@ Outputs:
 """
 import json
 import sys
+
+if __name__ == "__main__" and "--legacy" not in sys.argv:
+    sys.exit("Superseded: run tools/make_brand_assets.py (official Capiday logo, 2026-12-04). Use --legacy to rebuild the old Captain icon.")
+sys.argv = [a for a in sys.argv if a != "--legacy"]
 from pathlib import Path
 
 import numpy as np

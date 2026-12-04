@@ -60,7 +60,13 @@ npm 包里是按 unicode-range 切开的网页子集。`tools/merge_font_slices.
 - V7.9 的小兔、小西高地和其他帽子素材已从 App 包中移除（仍在 git 历史里）；`tools/extract_keepers.py` 一并删除。等这些角色的美术确认后再重新加入。
 - 限制：只限 Capiday 内使用。分辨率受参考图限制，正式上架前建议美术提供每个状态 ≥ 1024px 宽的透明 PNG 和动画帧。
 
-## V8.1 正式 App Icon（2026-11-10）
+## V10.103 正式品牌 Logo 与 App Icon（2026-12-04）
+
+- 来源：产品负责人 2026-12-04 确定的正式 Logo（「日」字 + 太阳 + 山丘 + 翻页 + 叶片，小写 capiday 字标，小红印章），原样保存为 `docs/brand/capiday-logo-original.png`（1536 × 1024 PNG，未改动）。
+- 生成：`python3 tools/make_brand_assets.py` → App Icon、启动画面图片、透明「日」字图形、字标、完整 Logo、印章、网页图标（`Public/icons/*`）和 App 内使用的 `Public/brand/*`。只做裁切、去背景和缩放，没有重画。详见 DESIGN_SYSTEM.md「品牌标识」。
+- 之前的 Captain 图标（`docs/brand/capiday-app-icon-original.png`）和 Little Days 图标（`LD-app-icon-original.png`）保留作历史记录，不再使用。只限 Capiday 使用。
+
+## V8.1 正式 App Icon（2026-11-10）（已被 V10.103 取代）
 
 - 来源：产品负责人 2026-11-10 上传并确认的「Little Days V1 Official App Icon」（旧图标，字样是 Little Days）。**2026-11-14 起使用新的 Capiday 图标**：产品负责人提供的 `docs/brand/capiday-app-icon-original.png`（1254 × 1254，同样的构图，字样 Capiday），用同一个 `tools/make_app_icon.py` 生成，没有重画，保存为 `docs/brand/LD-app-icon-original.png`（1254 × 1254 PNG，原样保存，未改动）。
 - 生成：`python3 tools/make_app_icon.py` → iOS `Native/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`；Web `Public/icons/favicon-32.png`、`icon-192.png`、`apple-touch-icon.png`（同步进 iOS 外壳 WebApp 与在线链接）。

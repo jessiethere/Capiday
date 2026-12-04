@@ -185,9 +185,9 @@ const shots = process.env.SHOTS || "";
     assert.equal(await page.locator('[data-action="login-avatar"]').count(), 0, "no picker on the welcome page");
     assert.equal(await page.locator(".login-me .pm-seal").count(), 1, "the same mark as Settings");
     assert.equal(await page.locator("#login-name").inputValue(), "小满");
-    // The brand: the app icon and the Capiday wordmark with its sprout (no pixel ✿, no emoji art).
-    assert.equal(await page.locator(".login-brand .login-icon").count(), 1);
-    assert.equal(await page.locator(".login-brand .brand-sprout").count(), 1);
+    // The brand (V10.103): the official Capiday logo (日 mark, capiday wordmark, seal) — no pixel ✿, no emoji art.
+    assert.equal(await page.locator(".login-brand .brand-logo").count(), 1);
+    assert.equal(await page.locator(".login-brand .login-icon").count(), 0, "not the old Captain app icon");
     assert.equal(await page.locator(".login-art").count(), 0);
     // Apple / email are not live: only inside the Labs tray, disabled and labelled.
     assert.equal(await page.locator(".login-provider").count(), await page.locator(".login-labs .login-provider[disabled]").count());

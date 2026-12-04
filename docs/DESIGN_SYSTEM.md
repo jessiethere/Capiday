@@ -19,6 +19,37 @@
 
 Web 运行时加载共享 JSON。`Public/tokens.css` 是加载前的回退，由 `python tools/sync_tokens.py` 自动生成；禁止手工修改后形成第二套颜色源。SwiftUI 从同一资源解码生成 Color。
 
+## 品牌标识（2026-12-04，正式 Logo）
+
+产品负责人确定的正式 Logo：`docs/brand/capiday-logo-original.png`（1536 × 1024）。「日」字主体，上半是太阳和山丘，下半是翻动的书页，右上角长出叶片；小写衬线字标 capiday；完整 Logo 右侧有小红「日」字印章。**只能裁切和做技术处理，不重画、不改构图、不改颜色**；不加猫、大写 C、花朵、毛毡纹理或 3D 效果。
+
+| 素材 | 文件 | 用在哪里 |
+| --- | --- | --- |
+| App Icon | `docs/brand/capiday-app-icon-1024.png` → `AppIcon-1024.png` | iPhone 主屏幕（只有「日」字图形，暖纸白底，不透明、不预先加圆角） |
+| 启动画面 | `LaunchMark.imageset` + `LaunchBackground`（#F8F5EF） | App 启动 |
+| 「日」字图形（透明外部） | `docs/brand/capiday-mark.png`、`Public/brand/capiday-mark.png` | 首页刊头、锁屏、书脊顶部、回忆电影片尾、网页预览 |
+| capiday 字标（透明） | `docs/brand/capiday-wordmark.png`、`Public/brand/capiday-wordmark.png` | 英文首页刊头、锁屏、导出的回忆书封面顶部 |
+| 完整 Logo | `docs/brand/capiday-logo-full.png`（暖纸底）、`capiday-logo-full-transparent.png`、`Public/brand/capiday-logo.png` | 欢迎页、设置「关于与更多」、以后的官网和宣传 |
+| 印章 | `docs/brand/capiday-seal.png` | 备用 |
+
+- 生成：`tools/make_brand_assets.py`（需要 Pillow、numpy），从原图裁切；透明版本只去掉「日」字**外面**的纸色，「日」字里面的纸色是图的一部分，保留；边缘按纸色反混合，没有白边。旧的 `tools/make_app_icon.py`（Captain 图标）已停用，要加 `--legacy` 才会运行。
+- 分辨率限制：原图里「日」字图形约 456 × 442 px。1024 的 App Store 图标是放大约 1.65 倍（Lanczos + 轻微锐化），不能恢复原图没有的细节；iPhone 上图标最大 180 px，是缩小显示，清晰。拿到设计师的矢量或更大原图后，重新运行工具即可，位置和比例不变。
+- 中文界面：首页刊头是「日」字 + 文字「开铺手帐」；英文界面是「日」字 + capiday 字标。导出图片和 PDF 封面用 capiday 字标。页面页脚「CAPIDAY · NO.」仍是文字。
+- 深色主题（cool）：Logo 颜色不变，放在一小块品牌纸色（#FCF6EF）的标签上，深绿字标才看得清。
+
+**品牌色**（从原图取色，`design-tokens.json` 的 `brand`，CSS `--brand-*`）：
+
+| 名称 | Token | 色值 | 提案值（参考） |
+| --- | --- | --- | --- |
+| Cinnabar Red 朱砂红 | brand.cinnabar | #B83E21 | #B94024 |
+| Forest Green 森林绿（字标） | brand.forest | #4A5431 | #485538 |
+| Golden Sun 暖阳金 | brand.sun | #EEB74B | #E9B641 |
+| Sage Green 鼠尾草绿（山丘浅色） | brand.sage | #758458 | #859674 |
+| Page 书页 | brand.page | #E5C79B | — |
+| Warm Paper 暖纸白（原图底色） | brand.paper | #FCF6EF | #FAF6EE |
+
+品牌色只用于品牌识别（Logo、品牌页面、以后的宣传），**不用于按钮和操作**。App 的鼠尾草绿按钮、暖白背景、书架颜色、Captain 插画不变；印章用的 `cinnabar #C2544A` 也不变。Captain 继续是独立的品牌角色和可选陪伴，不再是 App Icon 的主体。
+
 ## 字体与层级
 
 - 品牌与英文页标题：Georgia / 系统 Serif；中文主文案：平台系统黑体；手帐温柔宋体采用 Songti SC / SimSun 回退。

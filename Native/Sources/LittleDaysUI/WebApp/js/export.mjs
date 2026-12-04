@@ -20,6 +20,16 @@ export function loadImage(source) {
     image.src = source;
   });
 }
+// V10.103 · The Capiday logo pictures (Public/brand, from the official
+// artwork) for exported covers and film cards. Loaded once; if one cannot be
+// read the export goes on with the old text instead — never fails for it.
+const BRAND_SRC = { mark: "brand/capiday-mark.png", wordmark: "brand/capiday-wordmark.png" };
+const brandImages = {};
+export function brandImage(name) {
+  if (!BRAND_SRC[name] || typeof document === "undefined") return Promise.resolve(null);
+  brandImages[name] ||= loadImage(new URL(BRAND_SRC[name], document.baseURI).href).catch(() => null);
+  return brandImages[name];
+}
 // Alignment chosen for a page's title / words (V10.1): where the text starts
 // inside its box; without a choice the page's own alignment stays.
 function alignIn(ctx, style, left, width, fallbackX) {
@@ -657,10 +667,18 @@ export async function renderBookTitleCanvas({ title = "", description = "", cove
   ctx.fillStyle = "#FBF8F1";
   ctx.fillRect(0, 0, 1080, H);
   const sans = '"PingFang SC", -apple-system, "Helvetica Neue", "Noto Sans SC", sans-serif';
-  ctx.fillStyle = "#9A8F80";
-  ctx.font = `600 28px ${sans}`;
   ctx.textAlign = "center";
-  ctx.fillText("C A P I D A Y", 540, 120);
+  // The brand line at the top: the lowercase "capiday" wordmark (V10.103).
+  const wordmark = await brandImage("wordmark");
+  if (wordmark) {
+    const wh = 46,
+      ww = (wordmark.width / wordmark.height) * wh;
+    ctx.drawImage(wordmark, 540 - ww / 2, 80, ww, wh);
+  } else {
+    ctx.fillStyle = "#9A8F80";
+    ctx.font = `600 28px ${sans}`;
+    ctx.fillText("C A P I D A Y", 540, 120);
+  }
   // Cover photo in a soft frame (or the book's colour).
   const box = H === 1920 ? { x: 110, y: 190, w: 860, h: 1240 } : { x: 150, y: 190, w: 780, h: 700 };
   const below = box.y + box.h;
@@ -1033,13 +1051,20 @@ export async function exportJournalVideo(editor, options = {}) {
 
 // ---------- V2 · Memory Film (Storybook V1) ----------
 // The closing card of a film: the book's title, its dates and a quiet line.
-export function renderFilmEndCanvas({ title = "", line = "", motto = "", height = 1920 } = {}) {
+export async function renderFilmEndCanvas({ title = "", line = "", motto = "", height = 1920 } = {}) {
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#FBF8F1";
   ctx.fillRect(0, 0, 1080, height);
+  // V10.103: the 日 mark above the title on the closing card.
+  const mark = await brandImage("mark");
+  if (mark) {
+    const mw = 150,
+      mh = (mark.height / mark.width) * mw;
+    ctx.drawImage(mark, 540 - mw / 2, height / 2 - 200 - mh, mw, mh);
+  }
   const sans = '"PingFang SC", -apple-system, "Helvetica Neue", "Noto Sans SC", sans-serif';
   ctx.textAlign = "center";
   ctx.fillStyle = "#2B2622";

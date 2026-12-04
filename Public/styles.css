@@ -29362,7 +29362,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   background: rgba(30, 27, 24, 0.55);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
-  color: #fff;
+  color: var(--t-ffffff, #fff);
 }
 .layer-full span {
   width: 13px;
@@ -29386,14 +29386,14 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   max-height: none;
   margin: 0;
   inset: 0;
-  background: #000;
+  background: var(--c-000000, #000);
 }
 #lightbox.media-full[open] {
   display: grid;
   place-items: center;
 }
 #lightbox.media-full::backdrop {
-  background: #000;
+  background: var(--c-000000, #000);
 }
 #lightbox.media-full img {
   max-width: 100vw;
@@ -29407,7 +29407,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   top: calc(env(safe-area-inset-top, 0px) + 12px);
   z-index: 2;
   background: rgba(255, 255, 255, 0.2);
-  color: #fff;
+  color: var(--t-ffffff, #fff);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
@@ -29464,14 +29464,14 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   margin: 2px 0 4px;
   padding: 14px 16px;
   border-radius: 12px;
-  background: var(--paper, #fffdf8);
+  background: var(--paper, var(--c-fffdf8, #fffdf8));
   box-shadow: 0 0 0 1px var(--line);
   font: 600 17px "PingFang SC", -apple-system, system-ui, sans-serif;
   letter-spacing: 0.02em;
   color: var(--ink);
 }
 .dt-preview.off {
-  color: var(--muted, #8a8178);
+  color: var(--muted, var(--t-8a8178, #8a8178));
   font-weight: 500;
 }
 .dt-seg {
@@ -29484,13 +29484,13 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: var(--paper, #fffdf8);
+  background: var(--paper, var(--c-fffdf8, #fffdf8));
   font: 500 14px var(--ui-sans, system-ui);
   color: var(--ink);
 }
 .dt-seg button[aria-pressed="true"] {
-  border-color: var(--sageDeep, #5f6f52);
-  background: color-mix(in srgb, var(--sageDeep, #5f6f52) 12%, var(--paper, #fffdf8));
+  border-color: var(--sageDeep, var(--c-5f6f52, #5f6f52));
+  background: color-mix(in srgb, var(--sageDeep, var(--c-5f6f52, #5f6f52)) 12%, var(--paper, var(--c-fffdf8, #fffdf8)));
   font-weight: 600;
 }
 .dt-seg button:disabled {
@@ -29547,7 +29547,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   margin: 0 12px 8px;
   padding: 12px;
   border-radius: 14px;
-  background: var(--paper, #fffdf8);
+  background: var(--paper, var(--c-fffdf8, #fffdf8));
   box-shadow: 0 0 0 1px var(--line);
 }
 .pm-redate-row {
@@ -29579,7 +29579,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
 }
 .bs-preview small,
 .bs-summary {
-  color: var(--muted, #8a8178);
+  color: var(--muted, var(--t-8a8178, #8a8178));
   font: 400 13px var(--ui-sans, system-ui);
   text-align: center;
 }
@@ -29617,7 +29617,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   padding: 0.3em 0.6em;
   border-radius: 999px;
   background: rgba(30, 26, 20, 0.55);
-  color: #fff;
+  color: var(--t-ffffff, #fff);
   font: 600 max(9px, 2.6cqw) / 1 var(--ui-sans);
   font-style: normal;
   letter-spacing: 0.02em;
@@ -29670,7 +29670,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
 }
 .mem-unsure small {
   font: 400 12px / 1.45 var(--ui-sans);
-  color: var(--muted, #7a7166);
+  color: var(--muted, var(--t-7a7166, #7a7166));
 }
 .mem-unsure .secondary {
   flex: none;
@@ -29681,8 +29681,8 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   margin-left: 4px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: #f4e3c4;
-  color: #7a5a22;
+  background: var(--c-f4e3c4, #f4e3c4);
+  color: var(--t-7a5a22, #7a5a22);
   font: 600 10px / 1.4 var(--ui-sans);
   font-style: normal;
 }
@@ -29695,7 +29695,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
 }
 .pm-fix input {
   margin-top: 2px;
-  accent-color: var(--sageDeep, #5f7350);
+  accent-color: var(--sageDeep, var(--c-5f7350, #5f7350));
 }
 /* V2 · Title ideas (local, from the dates) and an editable subtitle */
 .mem-title-ideas {
@@ -29709,8 +29709,8 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   padding: 0 11px;
   border-radius: 999px;
   border: 1px solid rgba(95, 115, 80, 0.28);
-  background: var(--paper, #fffdf8);
-  color: var(--sageDeep, #5f7350);
+  background: var(--paper, var(--c-fffdf8, #fffdf8));
+  color: var(--sageDeep, var(--t-5f7350, #5f7350));
   font: 500 12.5px var(--ui-sans);
 }
 .mem-sub {
@@ -29737,7 +29737,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   margin: 0 auto 18px;
   max-width: 30em;
   font: 400 14px / 1.55 var(--ui-sans);
-  color: var(--muted, #7a7166);
+  color: var(--muted, var(--t-7a7166, #7a7166));
 }
 .story-invite-acts {
   display: grid;
@@ -29755,7 +29755,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   padding: 14px 16px;
   border-radius: 16px;
   border: 1px solid rgba(95, 115, 80, 0.22);
-  background: var(--paper, #fffdf8);
+  background: var(--paper, var(--c-fffdf8, #fffdf8));
   text-align: left;
 }
 .story-scope-opt b {
@@ -29763,7 +29763,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
 }
 .story-scope-opt small {
   font: 400 13px / 1.4 var(--ui-sans);
-  color: var(--muted, #7a7166);
+  color: var(--muted, var(--t-7a7166, #7a7166));
 }
 .story-days {
   display: grid;
@@ -29794,7 +29794,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
 .story-target {
   margin: 0;
   font: 500 13px var(--ui-sans);
-  color: var(--sageDeep, #5f7350);
+  color: var(--sageDeep, var(--t-5f7350, #5f7350));
 }
 .story-chips {
   display: flex;
@@ -29806,18 +29806,18 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   padding: 0 13px;
   border-radius: 999px;
   border: 1px solid rgba(95, 115, 80, 0.25);
-  background: var(--paper, #fffdf8);
+  background: var(--paper, var(--c-fffdf8, #fffdf8));
   font: 500 13.5px var(--ui-sans);
-  color: var(--ink, #2f2a26);
+  color: var(--ink, var(--t-2f2a26, #2f2a26));
 }
 .story-chips.small button {
   min-height: 30px;
   font-size: 12.5px;
 }
 .story-chips button[aria-pressed="true"] {
-  background: var(--sageDeep, #5f7350);
-  border-color: var(--sageDeep, #5f7350);
-  color: #fff;
+  background: var(--sageDeep, var(--c-5f7350, #5f7350));
+  border-color: var(--sageDeep, var(--c-5f7350, #5f7350));
+  color: var(--t-ffffff, #fff);
 }
 .story-text textarea {
   width: 100%;
@@ -29825,18 +29825,18 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   padding: 12px 14px;
   border-radius: 14px;
   border: 1px solid rgba(120, 95, 60, 0.2);
-  background: #fffefb;
+  background: var(--c-fffefb, #fffefb);
   font: 400 16px / 1.6 var(--ui-sans);
   resize: vertical;
 }
 .story-inspire {
   justify-self: start;
-  color: var(--sageDeep, #5f7350);
+  color: var(--sageDeep, var(--t-5f7350, #5f7350));
 }
 .story-prompt {
   padding: 12px 14px;
   border-radius: 14px;
-  background: #f3f1e8;
+  background: var(--c-f3f1e8, #f3f1e8);
 }
 .story-prompt p {
   margin: 0 0 4px;
@@ -29857,13 +29857,13 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid rgba(120, 95, 60, 0.16);
-  background: #fffefb;
+  background: var(--c-fffefb, #fffefb);
   text-align: left;
 }
 .story-card small {
   grid-column: 1 / -1;
   font: 500 11.5px var(--ui-sans);
-  color: var(--muted, #7a7166);
+  color: var(--muted, var(--t-7a7166, #7a7166));
 }
 .story-card span {
   font: 400 13.5px / 1.45 var(--ui-sans);
@@ -29874,7 +29874,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
 .story-card i {
   font: 600 12px var(--ui-sans);
   font-style: normal;
-  color: var(--sageDeep, #5f7350);
+  color: var(--sageDeep, var(--t-5f7350, #5f7350));
 }
 .story-new {
   justify-self: start;
@@ -29882,14 +29882,14 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
 .story-editing {
   margin: 0;
   font: 400 12.5px / 1.45 var(--ui-sans);
-  color: var(--muted, #7a7166);
+  color: var(--muted, var(--t-7a7166, #7a7166));
 }
 .story-rec {
   display: grid;
   gap: 10px;
   padding: 12px 14px;
   border-radius: 16px;
-  background: #f6f3ec;
+  background: var(--c-f6f3ec, #f6f3ec);
 }
 .story-rec.idle {
   background: none;
@@ -29911,10 +29911,10 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #c4473b;
+  background: var(--c-c4473b, #c4473b);
 }
 .story-rec.recording {
-  background: #fbeeea;
+  background: var(--c-fbeeea, #fbeeea);
   box-shadow: inset 0 0 0 1px rgba(196, 71, 59, 0.25);
 }
 .story-rec.recording .story-rec-dot {
@@ -29922,7 +29922,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
 }
 .story-rec.starting .story-rec-dot,
 .story-rec.paused .story-rec-dot {
-  background: #b9a98f;
+  background: var(--c-b9a98f, #b9a98f);
 }
 @keyframes story-rec-pulse {
   50% {
@@ -29957,7 +29957,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
 .story-rec-level i {
   width: 3px;
   border-radius: 2px;
-  background: #c4473b;
+  background: var(--c-c4473b, #c4473b);
   opacity: 0.75;
 }
 .story-rec-acts {
@@ -29981,12 +29981,12 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
 .story-rec-note {
   margin: 0;
   font: 400 12.5px / 1.45 var(--ui-sans);
-  color: var(--muted, #7a7166);
+  color: var(--muted, var(--t-7a7166, #7a7166));
 }
 .story-rec-error {
   margin: 0 0 6px;
   font: 500 13px / 1.45 var(--ui-sans);
-  color: #a14a3c;
+  color: var(--t-a14a3c, #a14a3c);
 }
 .story-voices {
   display: grid;
@@ -30124,11 +30124,120 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   height: min(52dvh, 460px);
   aspect-ratio: 9 / 16;
   border-radius: 10px;
-  background: #1d1a16;
+  background: var(--c-1d1a16, #1d1a16);
 }
 .share-link-card .cs-link-would {
   padding: 8px 10px;
   border-radius: 10px;
   background: var(--bambooWash);
   color: var(--ink);
+}
+
+/* ---------- V10.103 · The official Capiday logo (2026-12-04) ----------
+   The 日 mark and the lowercase "capiday" wordmark are pictures made from the
+   approved artwork (tools/make_brand_assets.py), shown as they are: no
+   recolouring, no filters. The brand red stays in the logo; buttons, paper and
+   shelves keep the product colours. */
+.brand-mark,
+.brand-wordmark,
+.brand-logo {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+.home-mag .brand-title.brand-lockup {
+  align-items: center;
+  gap: 7px;
+}
+.home-mag .brand-lockup .brand-mark {
+  width: 30px;
+}
+.home-mag .brand-lockup .brand-wordmark {
+  width: auto;
+  height: 24px;
+  margin-top: 4px; /* the serif's x-height sits level with the mark's middle */
+}
+.home-mag .brand-lockup .brand-name {
+  line-height: 1;
+}
+.login-brand .login-title {
+  margin: 0;
+  display: block;
+}
+.login-logo {
+  width: 188px;
+}
+.login-zh-name {
+  margin: -6px 0 0;
+  font: 600 14px/1 var(--ui-sans, -apple-system, sans-serif);
+  letter-spacing: 0.32em;
+  color: var(--t-6f675d, #6F675D);
+}
+.lock-brand {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.lock-brand .brand-mark {
+  width: 64px;
+}
+.lock-brand .brand-wordmark {
+  width: auto;
+  height: 30px;
+}
+.spine.mag-spine .spine-brand {
+  display: grid;
+  place-items: center;
+}
+.spine.mag-spine .spine-mark {
+  width: 16px;
+}
+.s2-brand {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 12px 12px 16px;
+  text-align: center;
+}
+.s2-brand .brand-logo {
+  width: 120px;
+}
+.s2-brand p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.tour-icon.tour-welcome .brand-mark {
+  width: 52px;
+  margin: auto;
+}
+.desktop-note .desk-mark {
+  width: 84px;
+  height: auto;
+  transform: rotate(-4deg);
+  margin-left: 0;
+}
+/* Dark theme (cool): the logo keeps its own colours and sits on a small
+   label of its own paper, so the dark green wordmark stays readable. */
+:root[data-theme="cool"] .home-mag .brand-lockup:not(.brand-zh) {
+  padding: 3px 10px 3px 6px;
+  border-radius: 12px;
+  background: var(--brand-paper);
+}
+:root[data-theme="cool"] .lock-brand {
+  padding: 14px 20px 12px;
+  border-radius: 18px;
+  background: var(--brand-paper);
+}
+:root[data-theme="cool"] .s2-brand .brand-logo,
+:root[data-theme="cool"] .login-logo {
+  box-sizing: content-box;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--brand-paper);
 }

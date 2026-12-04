@@ -11769,5 +11769,6 @@
   "cs.filmUnsupported": { "zh": "这台设备暂时不能录制影片", "en": "This device can't record a film yet" },
   "cs.motto": { "zh": "Live first. Remember beautifully.", "en": "Live first. Remember beautifully." },
   "cs.linkWould": { "zh": "开通后，这个链接会包含：{pages} 页 · {photos} 张图片 · {videos} 段视频（不含故事和录音，30 天后过期）", "en": "Once available, this link would hold {pages} pages · {photos} pictures · {videos} videos (no stories or voices; expires after 30 days)" },
-  "cs.filmNoSound": { "zh": "这次的影片没有声音（声音没能打开）。可以再做一次试试。", "en": "This film has no sound (sound couldn't start). You can try making it again." }
+  "cs.filmNoSound": { "zh": "这次的影片没有声音（声音没能打开）。可以再做一次试试。", "en": "This film has no sound (sound couldn't start). You can try making it again." },
+  "brand.aboutLine": { "zh": "个人生活回忆工坊 · 先好好生活，再把生活珍藏。", "en": "Your Personal Memory Studio · Live first. Remember beautifully." }
 }

@@ -4,6 +4,30 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.103",
+    date: "2026-12-04",
+    zh: {
+      title: "开铺手帐有了正式的 Logo",
+      items: [
+        "新的品牌标志：一个「日」字——上面是太阳和山丘，下面是翻动的书页，右上角长出一片叶子。日子、值得珍藏的瞬间、真实的经历，都收进一本会慢慢长大的书里。",
+        "iPhone 主屏幕上的 App 图标换成这个「日」字（需要安装下一个 TestFlight 版本才会看到），打开 App 时的启动画面也是它。",
+        "首页左上角、欢迎页、锁屏、设置里的「关于与更多」都换上了新的标志；书架上书脊顶部原来的「LD」换成了小小的「日」字。",
+        "导出的回忆书封面顶部换成 capiday 字标，回忆电影的片尾有「日」字标志。",
+        "你的手帐、照片、书名、封面和排序都没有任何改动；Captain 还在，继续陪你记录。",
+      ],
+    },
+    en: {
+      title: "Capiday has its official logo",
+      items: [
+        "The new mark is the Chinese character 日 (day): a sun over green hills above, a turning page below, and a leaf growing from its corner — days, the moments worth keeping and real experiences, gathered into a book that keeps growing.",
+        "The app icon on your iPhone's Home Screen becomes this 日 mark (you'll see it after installing the next TestFlight build), and so does the launch screen.",
+        "The logo now appears at the top of Home, on the welcome page, the lock screen and in Settings › About; the old “LD” at the top of book spines on the shelf is now a tiny 日 mark.",
+        "Exported memory book covers carry the capiday wordmark at the top, and a Memory Film's closing card shows the 日 mark.",
+        "Your journals, photos, titles, covers and book order are exactly as they were; Captain is still here to keep you company.",
+      ],
+    },
+  },
+  {
     version: "10.102",
     date: "2026-12-03",
     zh: {

@@ -168,3 +168,11 @@ html:lang(zh) {
   --bot-bookCream: #EFE6D6;
   --bot-seal: #C2544A;
 }
+:root {
+  --brand-cinnabar: #B83E21;
+  --brand-forest: #4A5431;
+  --brand-sun: #EEB74B;
+  --brand-sage: #758458;
+  --brand-page: #E5C79B;
+  --brand-paper: #FCF6EF;
+}

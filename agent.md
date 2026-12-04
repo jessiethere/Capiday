@@ -11,6 +11,7 @@
 
 ## 当前状态
 
+- **正式品牌 Logo（2026-12-04，V10.103）**：「日」字 + 太阳 + 山丘 + 翻页 + 叶片，小写 capiday 字标，小红印章；素材由 `tools/make_brand_assets.py` 从 `docs/brand/capiday-logo-original.png` 生成（App Icon、启动画面、透明图形、字标、完整 Logo）。品牌色在 `design-tokens.json` 的 `brand`，只用于品牌识别。Captain 是独立品牌角色，不再是 App Icon。尚未上传 TestFlight。
 - **V2 Personal Memory Studio（2026-12-03，V10.102 / 0.3.0 (9)）**：定位「Capiday — Your Personal Memory Studio / 个人生活回忆工坊」；视频原始日期与「待确认」、日期检查、亮缩略图、统一 Book Canvas、书名建议；Behind the Moments（`stories.mjs` / `story-recorder.mjs`）；分享与创作（`creative.mjs`：回忆卡片、回忆电影、珍藏 PDF，默认私密，导出不改原书）；互动链接只有快照和方案（SHARE_LINK_PLAN §8），没有服务器。Part 2「建议已有日记」未做。详见更新日志第一条。
 - **架构（2026-11-07 用户确认）**：最终发布 iOS App；App = Swift 外壳（SwiftUI + WKWebView）运行与 localhost 相同的 `Public/` Web 界面。用户通过 claude.ai 固定链接 https://claude.ai/artifact/VYUJ38K5TBqcZPB8VzJS7A 查看每次更新（2026-11-09 用户确认取代 Windows localhost:8080），不再使用 ZIP。云端会话开始即后台运行 `python3 tools/preview.py --port 8080` 并登记预览端口。
 - **V3.1（Web）已实现**：Calendar 只读 Day Detail（全部 Moments、照片排版、统一音频播放器/录音/视频直接播放、照片放大、成长感想）；多照片自由排版（多选、独立图层、拖动/双指缩放旋转/鼠标把手/滚轮/方向键、裁切、相框/胶带、图层顺序、五种 Auto Layout、撤销重做）；一天多个 Moments（章节、排序、复制、删除、折叠、单独保存）；Growth 打卡感想、周/月回顾、成长卡片引用插入。全部仍为 schemaVersion 1 的可选字段，旧记录不迁移即可打开。
@@ -58,6 +59,49 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-04 — V10.103 正式品牌 Logo 与 App Icon 实装（不单独发 TestFlight）
+
+- **需求**（Founder「Capiday 品牌 Logo 正式更新与 App Icon 实装」）：附件 Logo 定为正式品牌设计（「日」字 + 太阳 + 山丘 + 翻动的书页 + 叶片；小写衬线字标 capiday；小红「日」字印章），**只用原图，不重新设计**；建立 App Icon（只有「日」字图形、暖白底、1024 不透明、不预加圆角、叶片不被裁切）、完整 Logo、透明「日」字图形、独立字标；品牌色与产品 UI 色分开（朱砂红只作品牌识别）；全局检查旧品牌（Little Days、LD、Rizi），只替换系统生成的标识，不动用户内容；Captain 保留为独立品牌角色；完成 Xcode Build 与测试；不改 Bundle ID / Signing / App Store Connect；先不发 TestFlight，和其他待发更新一起发。
+- **做了什么**：
+  - **原图**：原样存为 `docs/brand/capiday-logo-original.png`（1536 × 1024）。底色是均匀的暖纸色 #FCF6EF，测得「日」字图形（含叶片）456 × 442 px、字标 645 × 168 px、印章 48 × 59 px。
+  - **素材工具** `tools/make_brand_assets.py`（Pillow + numpy；可重复运行）：从原图裁切，不重画。透明版本用洪水填充只去掉图形**外面**的纸色（「日」字里面的纸色是图的一部分，保留；字标的字母内部去掉），边缘按纸色反混合（没有白边，深色、绿色底上检查过）。输出：
+    - `docs/brand/capiday-app-icon-1024.png`（= `Native/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`，RGB 不透明）：只有「日」字图形，暖纸底；水平位置取「日」字框中心和含叶片整体中心的中点（叶片保留原来的位置，「日」字不被挤到一边），缩放 1.65 倍；叶片尖端在 iOS 圆角内（检查过 180 / 120 / 87 / 60 / 40 / 29 px，`docs/brand/capiday-icon-preview.png`）。
+    - `capiday-mark.png`（透明外部）、`capiday-wordmark.png`、`capiday-seal.png`、`capiday-logo-full-transparent.png`、`capiday-logo-full.png`（暖纸底）。
+    - 启动画面 `LaunchMark.imageset`（@2x 240、@3x 360，显示 120 pt）+ `LaunchBackground.colorset`（#F8F5EF，和网页外壳一样的纸色）。
+    - 网页图标 `Public/icons/apple-touch-icon.png`（180 不透明）、`icon-192.png`（圆角、透明）、`favicon-32.png`（「日」字图形）；App 内用的 `Public/brand/capiday-mark.png`（360）、`capiday-wordmark.png`（540）、`capiday-logo.png`（720）。
+  - **分辨率限制（如实）**：1024 的 App Store 图标是把原图里 456 px 的图形放大约 1.65 倍（Lanczos + 轻微锐化），不能恢复原图没有的细节，近看边缘比原图略软；iPhone 主屏幕上最大 180 px，是缩小显示，清晰。拿到设计师的矢量 / 更大原图后重新运行工具即可，构图不变。
+  - **iOS 启动画面**：新文件 `Native/App/Info.plist` 只放 `UILaunchScreen`（`UIImageName = LaunchMark`、`UIColorName = LaunchBackground`），和自动生成的 Info.plist 合并；`project.pbxproj` 两个配置里 `INFOPLIST_KEY_UILaunchScreen_Generation = YES` 换成 `INFOPLIST_FILE = App/Info.plist`。以前是系统空白启动画面。Bundle ID、签名、版本号都没改。
+  - **App 内（`Public/`）**：
+    - `app.js` 新的 `brandMark / brandWordmark / brandLogo`（图片，`alt` 给读屏用）。首页刊头：「日」字 + 英文 capiday 字标 / 中文「开铺手帐」文字（替换旧的小芽 SVG，`BRAND_SPROUT` 删除）；欢迎页：完整 Logo（替换旧的 Captain App 图标），中文下面加「开 铺 手 帐」；锁屏：「日」字 + 字标；设置「关于与更多」：完整 Logo + 一句「个人生活回忆工坊 · 先好好生活，再把生活珍藏。」（新 i18n `brand.aboutLine`）；书架书脊顶部的「LD」换成 16 px 的「日」字；旧版欢迎导览第一张卡的 ✿ 换成「日」字；网页预览外框的 ✿ 换成「日」字。
+    - `export.mjs` 新的 `brandImage()`（载入一次，载入失败就用原来的文字，不会让导出失败）：回忆书封面图（PDF / 回忆电影封面）顶部「C A P I D A Y」灰字换成 capiday 字标；`renderFilmEndCanvas` 改成 async，片尾卡标题上方加「日」字。
+    - 深色主题（cool）：Logo 颜色不变，放在一小块品牌纸色标签上，深绿字标才看得清。
+    - 没有改：页脚「CAPIDAY · NO.」文字、「Made with Capiday」署名、按钮和背景颜色、书架颜色、Captain 插画。
+  - **品牌色**：`design-tokens.json` 新增 `brand`（从原图取色）：cinnabar #B83E21、forest #4A5431、sun #EEB74B、sage #758458、page #E5C79B、paper #FCF6EF（Founder 提案 #B94024 / #485538 / #E9B641 / #859674 / #FAF6EE 很接近；以原图为准）。`tools/sync_tokens.py` 输出 `--brand-*`。只用于品牌识别，不用于按钮。Swift `DesignTokens` 不读这一组（Decodable 忽略），Core 测试不受影响。
+  - **旧品牌清理结果**：界面里唯一系统生成的旧标识是书脊上的「LD」（已换）。`Little Days` 只在历史更新记录（whats-new 改名说明）、注释和内部名称（存储键 `little-days.*`、`littledays://`、Swift 模块、`LittleDays.xcodeproj`、素材文件名 `LD-*`）里——按 AGENTS.md 内部名称不改。「小日子」是普通用语（书名建议、示例文字），不是品牌。没有找到 Rizi。iOS 主屏幕名称（`InfoPlist.strings`）已经是 Capiday / 开铺手帐。原生 SwiftUI 原型视图里没有显示 Little Days 的文字。仓库里没有 App Store 截图或宣传素材；App Store Connect 里的图标来自下一个上传的构建。
+  - 旧的 `tools/make_app_icon.py`（Captain 图标）停用：不加 `--legacy` 就退出，避免误覆盖新图标。
+  - 文档：`docs/DESIGN_SYSTEM.md` 新增「品牌标识」（素材表、用法、品牌色、限制），`docs/ASSETS.md` 新增 V10.103 来源记录。
+  - whats-new 10.103。
+- **决策与原因**：
+  - 不放大整张图当图标，只用「日」字图形；中文刊头保留「开铺手帐」文字（之前的决定），英文用字标。
+  - 透明图形保留「日」字里面的纸色：那是原设计的一部分，放在任何背景上都和原图一样。
+  - 深色主题不改 Logo 颜色，而是加纸色标签：Founder 要求不改颜色。
+  - 不做 iOS 18 深色 / 着色图标变体：需要另外的设计决定（深色背景下的配色），没有就让系统使用默认图标。
+- **测试**：
+  - 新 `tests/v209-browser.cjs` 中英文 **24/24**：首页刊头、书脊（没有 LD）、关于、欢迎页、锁屏、导出封面有字标 / 片尾有「日」字（像素检查）、网页图标尺寸、深色主题纸色标签、手帐数据前后完全相同、无页面错误和系统对话框。
+  - `tests/test_app_icon.py` 更新（新图标与母版逐字节相同、透明素材、启动画面 Info.plist 与颜色、两套配置）；`v116` 欢迎页断言改为新 Logo。
+  - `npm test` **426/426**；Python 测试 **25/25**；`swift test` **8/8**；`sync_native_web --check` 一致；v116、v208 通过。
+  - 全量回归：**132/141 个浏览器测试文件通过**（含新的 v209）；其余 9 个和 V10.102 完全相同、是这台电脑的环境原因：v51、v52、v53、v180（下载事件）、v107、v112（录音）、v154（像素计数）、v152（月份标签）、v111（光标检查）。没有新的失败。
+  - **Xcode**：Debug 模拟器构建 **BUILD SUCCEEDED**；包内 Info.plist 有 `UILaunchScreen`（LaunchMark / LaunchBackground），`CFBundleIconName = AppIcon`，`com.capiday.app`，0.3.0 (9) 未变。
+  - **模拟器**（"Capiday Memory Check"，iPhone，覆盖安装，原有数据还在）：主屏幕图标显示正常、叶片没被圆角裁掉；冷启动时看到暖纸底上的「日」字启动画面，然后进入 App；首页刊头是新标志。
+  - **真机：没有测**（主屏幕图标、启动画面要等下一个 TestFlight）。
+- **固定链接**：Version 145（V10.102，`1796345313-655f`）→ **Version 146（V10.103）**，`1796348171-94b7`（只上传改动和新增的 15 个文件）。
+- **截图**（scratchpad，没有提交）：v209 中英文首页、书架、关于、欢迎页、锁屏，导出封面和片尾卡，模拟器主屏幕和启动画面。
+- **未完成 / 已知问题**：
+  - 1024 图标受原图分辨率限制（见上）；建议向设计师要矢量或 ≥ 2048 px 的原图。
+  - 没有 iOS 18 深色 / 着色图标变体。
+  - 没有发 TestFlight（按 Founder 要求和其他更新一起发）；版本号仍是 0.3.0 (9)，下次发布时要升到 (10)。
+- **下一步**：Founder 在固定链接里确认首页、欢迎页、设置、书架的效果；确认后和其他待发更新一起上传下一个 TestFlight 构建，在真机上看主屏幕图标和启动画面。
 
 ### 2026-12-03（深夜）— Capiday V2 Personal Memory Studio：V10.102（TestFlight 0.3.0 (9)）
 

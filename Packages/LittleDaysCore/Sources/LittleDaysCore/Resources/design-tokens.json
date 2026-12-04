@@ -330,5 +330,14 @@
     "catEar": "#E6CCC2",
     "bookCream": "#EFE6D6",
     "seal": "#C2544A"
+  },
+  "brand": {
+    "_note": "V10.103 · Capiday brand colours, sampled from the official logo (docs/brand/capiday-logo-original.png). Brand identity only (the logo, brand pages, future marketing); the app's buttons, paper and shelves keep the product colours above. Not for UI actions.",
+    "cinnabar": "#B83E21",
+    "forest": "#4A5431",
+    "sun": "#EEB74B",
+    "sage": "#758458",
+    "page": "#E5C79B",
+    "paper": "#FCF6EF"
   }
 }

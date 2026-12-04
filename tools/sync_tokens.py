@@ -52,6 +52,11 @@ if typo:
 bot = {k: v for k, v in tokens.get('botanical', {}).items() if not k.startswith('_')}
 if bot:
     css += ':root {\n' + ''.join(f'  --bot-{name}: {value};\n' for name, value in bot.items()) + '}\n'
+# ---- 1d. V10.103 Capiday brand colours: --brand-<name> ----
+# Sampled from the official logo; brand identity only, never UI actions.
+brand = {k: v for k, v in tokens.get('brand', {}).items() if not k.startswith('_')}
+if brand:
+    css += ':root {\n' + ''.join(f'  --brand-{name}: {value};\n' for name, value in brand.items()) + '}\n'
 (root / 'Public/tokens.css').write_text(css, encoding='utf-8')
 
 # ---- 2. literal colors → variables with the literal as fallback ----
