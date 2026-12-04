@@ -61,6 +61,10 @@ const pics = ["coffee-cheers", "latte-art", "corner-cafe", "latte-beans"].map((i
     assert.equal(await first.locator('.s2-about [data-action="whats-new"]').count(), 1, "update history in Settings");
     assert.equal(await first.locator('.s2-about [data-action="whats-new"] .s2-dot').count(), 0, "read: no dot on the row");
     assert.equal(await first.locator('.s2 [data-action="sign-out"]').count(), 0, "no “back to the welcome page” without the Labs sign-in page");
+    // V10.111 (CAP-057): Labs is under 内部开发 — seven taps on the version line show it.
+    assert.equal(await first.locator('.s2 [data-sheet="labs"]').count(), 0, "Labs is not in everyday Settings");
+    for (let i = 0; i < 7; i++) await first.locator('.s2 [data-action="dev-tap"]').click();
+    await first.waitForSelector(".s2-dev");
     await require("./signed-in.cjs").settingsSheet(first, "labs");
     await first.locator('[data-action="labs-toggle"]').tap();
     await first.waitForSelector('[data-action="labs-toggle"][aria-pressed="true"]');

@@ -334,6 +334,11 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(moment.dateSource, "video-created")
         XCTAssertEqual(moment.media?.first?.zone, "-07:00")
         XCTAssertEqual(moment.media?.first?.posterChecked, true)
+        // V10.111 (CAP-045): a failed cover is counted, not marked checked.
+        let retryJSON = #"{"id":"c2","kind":"video","name":"clip.mov","mime":"video/quicktime","source":"media:v2","poster":"","duration":4,"posterTries":2}"#
+        let retry = try JSONDecoder().decode(JournalMedia.self, from: Data(retryJSON.utf8))
+        XCTAssertEqual(retry.posterTries, 2)
+        XCTAssertNil(retry.posterChecked)
         XCTAssertEqual(moment.layers?.first?.storyRole, "words")
         XCTAssertEqual(moment.layers?.first?.lineHeight, 1.55)
         XCTAssertEqual(try JSONDecoder().decode(JournalMoment.self, from: JSONEncoder().encode(moment)), moment)

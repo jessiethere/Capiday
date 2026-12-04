@@ -54,10 +54,15 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
     await menu(page, "books");
     await page.locator(".bookshelf .spine[data-book]").nth(0).click();
     await page.waitForSelector(".pulled-book");
-    assert.equal(await page.locator('[data-action="book-step"][data-dir="-1"]').isDisabled(), true, "the first book cannot go earlier");
-    await page.locator('[data-action="book-step"][data-dir="1"]').click();
+    // V10.111: 往前 / 往后 are in the ··· sheet.
+    await page.locator('.pulled-book [data-action="shelf-menu"]').click();
+    await page.waitForSelector("#choose-dialog[open] .shelf-menu-move");
+    assert.equal(await page.locator('#choose-dialog [data-action="book-step"][data-dir="-1"]').isDisabled(), true, "the first book cannot go earlier");
+    await page.locator('#choose-dialog [data-action="book-step"][data-dir="1"]').click();
     await page.waitForFunction((id) => JSON.parse(localStorage.getItem("little-days.v1")).books[1].id === id, before[3]);
     assert.equal(await page.locator(".pulled-book").count(), 1, "still pulled out");
+    assert.equal(await page.locator("#choose-dialog[open] .shelf-menu").count(), 1, "the sheet stays, showing the new place");
+    await page.evaluate(() => document.querySelector("#choose-dialog").close());
     // Reload: the order is saved.
     await page.reload();
     await page.waitForSelector(".hero");

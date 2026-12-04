@@ -24,7 +24,7 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
     await page.waitForSelector(".bookshelf .spine.mag-spine");
     assert.equal(await page.locator(".bookshelf .spine.mag-spine").count(), 3);
     await page.waitForFunction(() => [...document.querySelectorAll(".mag-spine .spine-photo")].every((img) => img.complete && img.naturalWidth > 0));
-    assert.match(await page.locator('.mag-spine[data-book="travel"]').innerText(), /去[\s\S]*看[\s\S]*界[\s\S]*NO\.\d\d/);
+    { const sp = await page.locator('.mag-spine[data-book="travel"]').innerText(); assert.match(sp, /去[\s\S]*看[\s\S]*界/); assert.doesNotMatch(sp, /NO\.00/); } // V10.111 CAP-055: a book with no pages shows no NO.00
     passed.push("shelf: magazine spines with the cover photo, the title and an issue number");
 
     // 2. My space: banner, avatar, level, stats, my books, my posts.

@@ -62,11 +62,15 @@ async function writeIn(page, id, text) {
 async function step(page, id, dir) {
   await SS.goTab(page, "books");
   if (await page.locator('[data-action="all-books"]').count()) await page.locator('[data-action="all-books"]').first().click();
-  if (!(await page.locator(`.pulled-book [data-action="book-step"][data-book="${id}"]`).count())) await page.locator(`.bookshelf .spine[data-book="${id}"]`).click();
-  const button = page.locator(`.pulled-book [data-action="book-step"][data-book="${id}"][data-dir="${dir}"]`);
-  if (await button.isDisabled()) return;
+  // V10.111: 往前 / 往后 are in the pulled book's ··· sheet.
+  if (!(await page.locator(`.pulled-book [data-action="shelf-menu"][data-book="${id}"]`).count())) await page.locator(`.bookshelf .spine[data-book="${id}"]`).click();
+  await page.locator(`.pulled-book [data-action="shelf-menu"][data-book="${id}"]`).click();
+  await page.waitForSelector("#choose-dialog[open] .shelf-menu");
+  const button = page.locator(`#choose-dialog [data-action="book-step"][data-book="${id}"][data-dir="${dir}"]`);
+  if (!(await button.count()) || (await button.isDisabled())) return page.evaluate(() => document.querySelector("#choose-dialog").close());
   await button.click();
   await page.waitForTimeout(400);
+  await page.evaluate(() => document.querySelector("#choose-dialog").close());
 }
 
 // The clock moved to 23:37 on 14 Nov in New York and still running (a fixed

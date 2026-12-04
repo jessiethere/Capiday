@@ -228,6 +228,12 @@ const UI_ICONS = {
   sound: '<path d="M5 9v6M9 6v12M13 9v6M17 4v16M21 10v4"/>',
   layout: '<rect x="4" y="4" width="7" height="9" rx="1.5"/><rect x="13" y="4" width="7" height="5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="15" width="7" height="5" rx="1.5"/>',
   open: '<path d="M14 4.5h5.5V10M19.5 4.5 11 13"/><path d="M17 14v4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 18V9a1.5 1.5 0 0 1 1.5-1.5h4"/>',
+  mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3"/>',
+  upload: '<path d="M12 15V4.5M8 8.5l4-4 4 4"/><path d="M5 15.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18v-2.5"/>',
+  spark: '<path d="M12 3.5c.4 3.9 2.1 5.6 6 6-3.9.4-5.6 2.1-6 6-.4-3.9-2.1-5.6-6-6 3.9-.4 5.6-2.1 6-6Z"/><path d="M18.5 15.5c.2 1.6.9 2.3 2.5 2.5-1.6.2-2.3.9-2.5 2.5-.2-1.6-.9-2.3-2.5-2.5 1.6-.2 2.3-.9 2.5-2.5Z"/>',
+  shuffle: '<path d="M4 7.5h3.2c2 0 3.2.9 4.3 2.6l1 1.8c1.1 1.7 2.3 2.6 4.3 2.6H20"/><path d="m17.5 12 2.5 2.5-2.5 2.5"/><path d="M4 16.5h3.2c1.3 0 2.3-.4 3.1-1.1M13.7 8.6c.8-.7 1.8-1.1 3.1-1.1H20"/><path d="M17.5 5 20 7.5 17.5 10"/>',
+  music: '<path d="M9.5 17.5V6.5l10-2v11"/><circle cx="7" cy="17.5" r="2.5"/><circle cx="17" cy="15.5" r="2.5"/>',
+  share: '<path d="M12 14.5V4.5M8.5 8 12 4.5 15.5 8"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H16"/>',
   type: '<path d="M5 18 9.5 6h1L15 18M6.6 14h6.8"/><path d="M15.5 13.5c.6-1 1.6-1.5 2.6-1.5 1.5 0 2.4.9 2.4 2.4V18m0-2.5c-.6 1.4-1.6 2.5-3 2.5-1.1 0-1.9-.7-1.9-1.6 0-1.3 1.4-1.9 4.9-1.9"/>',
 };
 const uiIcon = (name) => `<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true">${UI_ICONS[name] || ""}</svg>`;
@@ -730,6 +736,21 @@ function reconcileMarks(before, after) {
 // decorating, shared books, colour themes, sign-in page). The code and data
 // stay; they are hidden unless switched on in Settings (this device only).
 const LABS_KEY = "little-days.labs";
+// V10.111 (CAP-057): 内部开发 (test log, Labs, the AI placeholder) is out of
+// the everyday Settings. It shows with Labs on (so nothing is stranded) or
+// after seven taps on the version line; the code underneath is unchanged.
+const DEV_KEY = "little-days.dev-mode";
+function devFlag() {
+  try {
+    return localStorage.getItem(DEV_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function devOn() {
+  return devFlag() || labsOn();
+}
+let devTaps = { n: 0, at: 0 };
 function labsOn() {
   try {
     return localStorage.getItem(LABS_KEY) === "1";
@@ -1768,7 +1789,7 @@ function wallNotesHTML(item) {
   if (mine?.mode === "text")
     add = `<div class="wv-add-text"><textarea id="wv-note-text" rows="3" maxlength="2000" placeholder="${esc(t("wallnote.textHint"))}"></textarea><div class="wv-add-row"><button class="text-button" data-action="wallnote-cancel">${t("cancel")}</button><button class="primary" data-action="wallnote-save">${t("save")}</button></div></div>`;
   else if (mine?.mode === "voice") add = `<div class="wv-add-voice">${takeHTML("wall")}<button class="text-button" data-action="wallnote-cancel">${t("cancel")}</button></div>`;
-  else add = `<div class="wv-add"><button data-action="wallnote-text">✎ ${t("wallnote.text")}</button><button data-action="wallnote-voice">🎙 ${t("wallnote.voice")}</button></div>`;
+  else add = `<div class="wv-add"><button data-action="wallnote-text">${uiIcon("pen")}${t("wallnote.text")}</button><button data-action="wallnote-voice">${uiIcon("mic")}${t("wallnote.voice")}</button></div>`;
   return `${said}${players}${empty}${add}`;
 }
 function paintWallNotes() {
@@ -2115,7 +2136,7 @@ function openMusicSheet(target = "page") {
     })
     .join("");
   const volume = Math.round(music.volume() * 100);
-  dialog.innerHTML = `<div class="choose-sheet music-sheet" data-target="${target}"><div class="choose-grabber" aria-hidden="true"></div><h2>♫ ${t(book ? "music.bookTitle" : "music.title")}</h2><p class="save-help">${book ? t("music.bookHint", { name: esc(book.title) }) : t("music.hint")}</p><label class="music-volume"><span aria-hidden="true">🔈</span><input type="range" min="0" max="100" step="5" value="${volume}" data-music-volume aria-label="${t("music.volume")}"><span aria-hidden="true">🔊</span><output>${volume}%</output></label><ul class="music-list">${rows}</ul><p class="music-note-line">${t("music.original")}</p>${chosen ? `<button class="text-button music-none" data-action="music-none">${t("music.none")}</button>` : ""}<button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
+  dialog.innerHTML = `<div class="choose-sheet music-sheet" data-target="${target}"><div class="choose-grabber" aria-hidden="true"></div><h2>${uiIcon("music")}${t(book ? "music.bookTitle" : "music.title")}</h2><p class="save-help">${book ? t("music.bookHint", { name: esc(book.title) }) : t("music.hint")}</p><label class="music-volume"><span aria-hidden="true">🔈</span><input type="range" min="0" max="100" step="5" value="${volume}" data-music-volume aria-label="${t("music.volume")}"><span aria-hidden="true">🔊</span><output>${volume}%</output></label><ul class="music-list">${rows}</ul><p class="music-note-line">${t("music.original")}</p>${chosen ? `<button class="text-button music-none" data-action="music-none">${t("music.none")}</button>` : ""}<button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
   if (!dialog.open) dialog.showModal();
   syncMusicChips();
 }
@@ -4484,23 +4505,21 @@ function spineTitle(title) {
 }
 function shelfHTML(books = state().books, canAdd = true) {
   const pulled = books.find((book) => book.id === pulledBook);
-  // V10.77: ‹ 往前 / 往后 › move past the neighbour you SEE (with a tag filter
-  // on, the shelf shows only some books; stepping in the full list could
-  // swap with a hidden book and look like nothing happened).
-  const at = pulled ? books.indexOf(pulled) : -1;
-  const stepTo = (dir) => books[at + dir]?.id || "";
   const spine = (book, index) => {
     const count = bookCounts(state(), book.id).pages, countDays = bookCounts(state(), book.id).days;
     // Magazine covers stand on the shelf as magazine spines: the cover photo
     // under a dark veil, the title in bold white, the issue number below.
     if (MAGAZINE_COVERS.includes(book.coverTemplate)) {
       const photo = safePhoto(coverPhotoRef(book, catalog));
-      return `<button class="spine mag-spine h${index % 4} ${pulled?.id === book.id ? "pulled" : ""}" data-action="pull-book" data-book="${esc(book.id)}" aria-pressed="${pulled?.id === book.id}" aria-label="${esc(book.title)} · ${pagesLabel(count)}" style="--spine:${coverColor(book, tokens)}">${photo ? `<img class="spine-photo" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span class="spine-brand">${brandMark(16, "spine-mark")}</span>${spineTitle(book.title)}<small>NO.${String(count).padStart(2, "0")}</small></button>`;
+      return `<button class="spine mag-spine h${index % 4} ${pulled?.id === book.id ? "pulled" : ""}" data-action="pull-book" data-book="${esc(book.id)}" aria-pressed="${pulled?.id === book.id}" aria-label="${esc(book.title)} · ${pagesLabel(count)}" style="--spine:${coverColor(book, tokens)}">${photo ? `<img class="spine-photo" src="${esc(photo)}" alt="" loading="lazy">` : ""}<span class="spine-brand">${brandMark(16, "spine-mark")}</span>${spineTitle(book.title)}${count ? `<small>NO.${String(count).padStart(2, "0")}</small>` : ""}</button>`;
     }
     const sticker = book.coverDecoration && book.coverDecoration !== "none" ? stickerURL(book.coverDecoration, catalog) : "";
-    return `<button class="spine h${index % 4} ${pulled?.id === book.id ? "pulled" : ""}" data-action="pull-book" data-book="${esc(book.id)}" aria-pressed="${pulled?.id === book.id}" aria-label="${esc(book.title)} · ${pagesLabel(count)}" style="--spine:${coverColor(book, tokens)};font-family:${esc(fontFamily(book.coverFont || "elegant", catalog))}">${sticker ? `<img src="${esc(sticker)}" alt="">` : "<i></i>"}${spineTitle(book.title)}<small>${count}</small></button>`;
+    return `<button class="spine h${index % 4} ${pulled?.id === book.id ? "pulled" : ""}" data-action="pull-book" data-book="${esc(book.id)}" aria-pressed="${pulled?.id === book.id}" aria-label="${esc(book.title)} · ${pagesLabel(count)}" style="--spine:${coverColor(book, tokens)};font-family:${esc(fontFamily(book.coverFont || "elegant", catalog))}">${sticker ? `<img src="${esc(sticker)}" alt="">` : "<i></i>"}${spineTitle(book.title)}${count ? `<small>${count}</small>` : ""}</button>`;
   };
-  const items = [...books.map(spine), ...(canAdd ? [`<button class="spine add" data-action="new-book" aria-label="${t("books.create")}"><span>＋</span></button>`] : [])];
+  // V10.111 (CAP-055): the shelf's own dashed ＋ spine is gone (the page's
+  // top-right ＋ makes a book); an empty shelf says so once, with one button.
+  const items = books.map(spine);
+  if (!books.length && canAdd) return `<div class="shelf-empty"><b>${t("shelf.emptyTitle")}</b><p>${t("shelf.emptyBody")}</p><button class="primary" data-action="new-book">${t("shelf.createFirst")}</button></div><div class="bookshelf empty-shelf" aria-hidden="true"><div class="shelf-row"><div class="shelf-books"></div><div class="shelf-plank"></div></div></div>`;
   const rows = [];
   for (let i = 0; i < items.length; i += 5) rows.push(items.slice(i, i + 5));
   const stage = pulled
@@ -4510,7 +4529,7 @@ function shelfHTML(books = state().books, canAdd = true) {
         // V10.51: a quiet ··· for managing the book (only when tapped), and its tags (2 + N).
         const tags = pulled.tags || [];
         const tagLine = tags.length ? `<p class="pulled-tags">${tags.slice(0, 2).map((tag) => `<span>#${esc(tag)}</span>`).join("")}${tags.length > 2 ? `<span class="more">+${tags.length - 2}</span>` : ""}</p>` : "";
-        return `<section class="pulled-book" aria-live="polite"><button class="pulled-more" data-action="shelf-menu" data-book="${esc(pulled.id)}" aria-label="${esc(t("shelf.manage"))} · ${esc(pulled.title)}" aria-haspopup="dialog"><span aria-hidden="true">···</span></button>${coverHTML(pulled, ctx())}<div class="pulled-copy"><small>${esc(presetLabel("category", pulled.category || ""))}</small><h2>${esc(pulled.title)}</h2>${tagLine}${pulled.description ? `<p>${esc(pulled.description)}</p>` : ""}<span class="badge">${shown ? `🖼 ${t("who.coverShown")}` : `🔒 ${t("private")}`} · ${daysPagesLabel(countDays, count)}</span><div class="pulled-actions"><button class="primary" data-action="book" data-book="${esc(pulled.id)}">${t("shelf.open")} ›</button><button class="secondary" data-action="shelf-write" data-book="${esc(pulled.id)}">${uiIcon("pen")}${t("shelf.write")}</button></div><div class="shelf-move" role="group" aria-label="${t("shelf.moveLabel")}"><button class="text-button" data-action="book-step" data-book="${esc(pulled.id)}" data-dir="-1" data-to="${esc(stepTo(-1))}" ${stepTo(-1) ? "" : "disabled"}>‹ ${t("shelf.moveEarlier")}</button><button class="text-button" data-action="put-back">${t("shelf.putBack")}</button><button class="text-button" data-action="book-step" data-book="${esc(pulled.id)}" data-dir="1" data-to="${esc(stepTo(1))}" ${stepTo(1) ? "" : "disabled"}>${t("shelf.moveLater")} ›</button></div></div></section>`;
+        return `<section class="pulled-book" aria-live="polite"><button class="pulled-more" data-action="shelf-menu" data-book="${esc(pulled.id)}" aria-label="${esc(t("shelf.manage"))} · ${esc(pulled.title)}" aria-haspopup="dialog"><span aria-hidden="true">···</span></button>${coverHTML(pulled, ctx())}<div class="pulled-copy"><small>${esc(presetLabel("category", pulled.category || ""))}</small><h2>${esc(pulled.title)}</h2>${tagLine}${pulled.description ? `<p>${esc(pulled.description)}</p>` : ""}<span class="badge">${shown ? `🖼 ${t("who.coverShown")}` : `🔒 ${t("private")}`} · ${count ? daysPagesLabel(countDays, count) : t("shelf.noPagesYet")}</span><div class="pulled-actions"><button class="primary" data-action="book" data-book="${esc(pulled.id)}">${t("shelf.open")} ›</button><button class="secondary" data-action="shelf-write" data-book="${esc(pulled.id)}">${uiIcon("pen")}${t("shelf.write")}</button></div><div class="shelf-move shelf-putback"><button class="text-button" data-action="put-back">${t("shelf.putBack")}</button></div></div></section>`;
       })()
     : `<p class="shelf-hint">${t("shelf.hint")}</p>`;
   return `${stage}<div class="bookshelf">${rows.map((row) => `<div class="shelf-row"><div class="shelf-books">${row.join("")}</div><div class="shelf-plank"></div></div>`).join("")}</div>`;
@@ -4572,6 +4591,15 @@ document.addEventListener(
   },
   true,
 );
+// V10.111 (CAP-056): with a book pulled out, a tap on the shelf's empty
+// space (not a spine) puts it back. The click right after a drag is eaten
+// above (capture), so a drop never also puts the book back.
+document.addEventListener("click", (event) => {
+  if (!pulledBook || page !== "books" || event.defaultPrevented) return;
+  if (!event.target.closest?.(".bookshelf") || event.target.closest(".spine, button, a, input")) return;
+  pulledBook = null;
+  render();
+});
 document.addEventListener("pointerdown", (event) => {
   // A new press is a new gesture: only the click right after a drop is eaten.
   suppressShelfUntil = 0;
@@ -5971,7 +5999,7 @@ function moreSheetHTML(tools) {
   const tile = (attrs, name, label, cls = "") => `<button class="more-tile ${cls}" ${attrs}><span class="more-icon">${svIcon(name)}</span><small>${label}</small></button>`;
   const toolTile = (toolId, label, cls = "dock-btn") => (tools.some((tool) => tool.id === toolId) ? tile(`data-action="tool" data-tool="${toolId}"`, toolId, label, cls) : "");
   const group = (title, tiles, extra = "") => (tiles ? `<section class="more-group"><h4>${title}</h4><div class="more-grid">${tiles}</div>${extra}</section>` : "");
-  const sound = soundMenu ? `<div class="sound-menu" role="group" aria-label="${t("add.sound")}"><button data-action="music-sheet">♫ ${t("music.title")}</button><button data-action="add-record">🎙 ${t("add.record")}</button><button data-action="add-audio-file">⤒ ${t("add.audioFile")}</button></div>` : "";
+  const sound = soundMenu ? `<div class="sound-menu" role="group" aria-label="${t("add.sound")}"><button data-action="music-sheet">${uiIcon("music")}${t("music.title")}</button><button data-action="add-record">${uiIcon("mic")}${t("add.record")}</button><button data-action="add-audio-file">${uiIcon("upload")}${t("add.audioFile")}</button></div>` : "";
   const mode = isDayPage() ? "" : `<div class="more-mode"><b>${t("more.mode")}</b>${pageModeHTML()}</div>`;
   const look = toolTile("paper", t("tool.paper")) + toolTile("layout", t("dock.layout")) + toolTile("font", t("more.pageFont")) + (isDayPage() ? "" : tile('data-action="date-tag-open" data-scope="page"', "dateTag", t("dt.title")));
   const make =
@@ -8895,7 +8923,7 @@ function takeHTML(where) {
     const fresh = Date.now() - takeSavedAt < 4000;
     return `<div class="take kept" data-phase="saved">${fresh ? `<p class="take-state ok" role="status"><span aria-hidden="true">✓</span> ${t("take.saved")}</p>` : ""}${voicePlayerHTML(src, jot.voice.duration)}<button class="text-button" data-action="take-again" data-where="jot">${t("take.again")}</button><button class="text-button danger" data-action="jot-voice-remove">${t("take.remove")}</button></div>`;
   }
-  if (!mine) return `<div class="take idle" data-phase="idle"><button class="take-start" data-action="take-start" data-where="${where}"><span aria-hidden="true">🎙</span>${t(where === "jot" ? "prompt.say" : "wallnote.voice")}</button>${denied ? `<small class="take-note" role="status">${t("take.denied")}</small>` : ""}</div>`;
+  if (!mine) return `<div class="take idle" data-phase="idle"><button class="take-start" data-action="take-start" data-where="${where}"><span aria-hidden="true">${uiIcon("mic")}</span>${t(where === "jot" ? "prompt.say" : "wallnote.voice")}</button>${denied ? `<small class="take-note" role="status">${t("take.denied")}</small>` : ""}</div>`;
   if (mine.phase === "preparing")
     return `<div class="take preparing" data-phase="preparing" role="status"><span class="take-spin" aria-hidden="true"></span><span class="take-state">${t("take.preparing")}</span><button class="text-button" data-action="take-cancel">${t("cancel")}</button></div>`;
   if (mine.phase === "recording")
@@ -9219,7 +9247,7 @@ function quickResultHTML() {
   const pageNow = activePage();
   const variant = (Number(pageNow.layoutVariant) || 0) % 3;
   const book = state().books.find((b) => b.id === (pageNow.bookId || editor.bookId));
-  return `<header class="studio-bar"><button class="studio-back" data-action="studio-back" aria-label="${t("studio.back")}">${icon("back")}</button><h1 class="visually-hidden">${t("studio.title")}</h1><span class="quick-result-title">${t("result.title")}</span><button class="primary" data-action="quick-done">${t("result.done")} ${icon("check")}</button></header><p class="quick-result-book">${t("result.inBook", { name: book?.title || "" })}</p><div class="studio-stage large quick-stage"><div class="canvas-wrap moment-wrap" id="canvas-wrap">${canvasHTML()}</div></div><div class="quick-result-bar"><button data-action="smart-shuffle"><span class="shuffle-glyph" aria-hidden="true">↻</span><b>${t("result.shuffle")}</b><small>${variant + 1} / 3</small></button><button data-action="smart-caption"><span aria-hidden="true">Aa</span><b>${t(pageNow.title ? "result.editLine" : "result.addLine")}</b></button><button data-action="music-sheet" class="${pageNow.music ? "has-music" : ""}"><span aria-hidden="true">♫</span><b>${t("music.short")}</b>${pageNow.music ? `<small>${esc(trackName(findTrack(catalog, pageNow.music), languageCode()))}</small>` : ""}</button><button data-action="share-story"><span aria-hidden="true">⇪</span><b>${t("share.story")}</b></button><button data-action="quick-edit"><span aria-hidden="true">✎</span><b>${t("result.edit")}</b></button></div><p class="save-help quick-result-help">${t("result.help")}</p>`;
+  return `<header class="studio-bar"><button class="studio-back" data-action="studio-back" aria-label="${t("studio.back")}">${icon("back")}</button><h1 class="visually-hidden">${t("studio.title")}</h1><span class="quick-result-title">${t("result.title")}</span><button class="primary" data-action="quick-done">${t("result.done")} ${icon("check")}</button></header><p class="quick-result-book">${t("result.inBook", { name: book?.title || "" })}</p><div class="studio-stage large quick-stage"><div class="canvas-wrap moment-wrap" id="canvas-wrap">${canvasHTML()}</div></div><div class="quick-result-bar"><button data-action="smart-shuffle"><span class="shuffle-glyph" aria-hidden="true">${uiIcon("shuffle")}</span><b>${t("result.shuffle")}</b><small>${variant + 1} / 3</small></button><button data-action="smart-caption"><span aria-hidden="true">${uiIcon("type")}</span><b>${t(pageNow.title ? "result.editLine" : "result.addLine")}</b></button><button data-action="music-sheet" class="${pageNow.music ? "has-music" : ""}"><span aria-hidden="true">${uiIcon("music")}</span><b>${t("music.short")}</b>${pageNow.music ? `<small>${esc(trackName(findTrack(catalog, pageNow.music), languageCode()))}</small>` : ""}</button><button data-action="share-story"><span aria-hidden="true">${uiIcon("share")}</span><b>${t("share.story")}</b></button><button data-action="quick-edit"><span aria-hidden="true">${uiIcon("pen")}</span><b>${t("result.edit")}</b></button></div><p class="save-help quick-result-help">${t("result.help")}</p>`;
 }
 function finishQuickPage() {
   const pageNow = activePage();
@@ -10330,6 +10358,11 @@ function pmThumb(item) {
   const ref = layer?.mediaRef || (!item.moment && item.entry.photo) || (/^(media:|photo:)/.test(p.backdrop || "") ? p.backdrop : "") || (p.media || []).find((c) => c.poster)?.poster || "";
   return ref ? safePhoto(ref) : "";
 }
+// V10.111 (CAP-045): until its cover is made, a video page is still
+// recognisable — a play mark, its length and its file name (not blank paper).
+function videoNoCoverHTML(clip) {
+  return `<i class="vnc-play" aria-hidden="true"></i><b class="vnc-time">${formatDuration(clip.duration)}</b>${clip.name ? `<small class="vnc-name">${esc(String(clip.name).slice(0, 28))}</small>` : ""}`;
+}
 function pmKinds(item) {
   const p = item.moment || item.entry;
   const layers = p.layers || [];
@@ -10364,7 +10397,8 @@ function pmRender() {
     const index = sortable.indexOf(key);
     const moves = pm.selecting || fixed ? "" : `<span class="pm-moves"><button data-action="pm-move" data-key="${esc(key)}" data-dir="-1" aria-label="${esc(t("pm.up"))}" ${index <= 0 ? "disabled" : ""}>↑</button><button data-action="pm-move" data-key="${esc(key)}" data-dir="1" aria-label="${esc(t("pm.down"))}" ${index >= sortable.length - 1 ? "disabled" : ""}>↓</button></span>`;
     const edit = pm.selecting ? "" : `<button class="pm-edit" data-action="pm-edit" data-key="${esc(key)}" aria-label="${esc(t("pm.edit"))}">${uiIcon("pen")}</button>${(p.media || []).some((c) => c.kind === "video") ? `<button class="pm-edit pm-cover" data-action="clip-cover" data-date="${esc(item.date)}" data-moment="${esc(item.moment?.id || "")}" aria-label="${esc(t("poster.pageCover"))}" title="${esc(t("poster.pageCover"))}">▶︎</button>` : ""}`;
-    return `<div class="pm-card ${on ? "selected" : ""} ${fixed ? "fixed" : ""}" data-key="${esc(key)}"><button class="pm-open" data-action="${pm.selecting ? "pm-pick" : "pm-open"}" data-key="${esc(key)}" aria-pressed="${pm.selecting ? on : "false"}"><span class="pm-thumb ${thumb ? "" : "words"}">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" draggable="false">` : `<span>${esc(String(p.title || p.body || "").slice(0, 40))}</span>`}${pm.selecting ? `<i class="pm-check" aria-hidden="true">${on ? "✓" : ""}</i>` : ""}</span><span class="pm-meta"><b>${fixed ? "" : String(n).padStart(2, "0")}</b><small>${esc(shortDate(item.date))}${item.moment?.time ? ` · ${esc(item.moment.time)}` : ""}</small>${item.moment?.dateUncertain ? `<i class="pm-unsure">${t("dates.unsure")}</i>` : ""}</span><span class="pm-title">${esc(label)}</span><span class="pm-kinds">${pmKinds(item)}</span></button>${moves}${edit}</div>`;
+    const clipNoCover = thumb ? null : (p.media || []).find((c) => c.kind === "video");
+    return `<div class="pm-card ${on ? "selected" : ""} ${fixed ? "fixed" : ""}" data-key="${esc(key)}"><button class="pm-open" data-action="${pm.selecting ? "pm-pick" : "pm-open"}" data-key="${esc(key)}" aria-pressed="${pm.selecting ? on : "false"}"><span class="pm-thumb ${thumb ? "" : clipNoCover ? "video-nocover" : "words"}">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" draggable="false">` : clipNoCover ? videoNoCoverHTML(clipNoCover) : `<span>${esc(String(p.title || p.body || "").slice(0, 40))}</span>`}${pm.selecting ? `<i class="pm-check" aria-hidden="true">${on ? "✓" : ""}</i>` : ""}</span><span class="pm-meta"><b>${fixed ? "" : String(n).padStart(2, "0")}</b><small>${esc(shortDate(item.date))}${item.moment?.time ? ` · ${esc(item.moment.time)}` : ""}</small>${item.moment?.dateUncertain ? `<i class="pm-unsure">${t("dates.unsure")}</i>` : ""}</span><span class="pm-title">${esc(label)}</span><span class="pm-kinds">${pmKinds(item)}</span></button>${moves}${edit}</div>`;
   };
   const orderBar = pm.scope === "book" ? `<div class="pm-order" role="group" aria-label="${esc(t("pm.orderLabel"))}">${["date", "date-desc", "custom"].map((o) => `<button data-action="pm-order" data-order="${o}" class="${pm.order === o ? "selected" : ""}" aria-pressed="${pm.order === o}">${t("pm.order." + o)}</button>`).join("")}<button data-action="pm-bycapture">${t("pm.byCapture")}</button></div>` : `<div class="pm-order"><button class="text-button" data-action="pm-bytime">${t("pm.byTime")}</button></div>`;
   const grid = pm.keys.length ? `${cover ? `<div class="pm-grid pm-cover-row">${card(cover, 0)}</div>` : ""}<div class="pm-grid" data-pm-grid>${sortable.map((key, i) => card(key, i + 1)).join("")}</div>` : `<p class="pm-empty">${t("pm.empty")}</p>`;
@@ -10798,7 +10832,7 @@ function openDayToc(date) {
       const title = item.moment ? PL.pageLabel(p, { t, dayPage: false }).label : t("pm.cover");
       // A row jumps to the page here; ↗ opens it full screen in the book's reader.
       const read = item.moment ? `<button class="day-toc-read" data-action="toc-read" data-date="${esc(date)}" data-moment="${esc(item.moment.id)}" aria-label="${t("day.readFull")}">↗</button>` : "";
-      return `<div class="day-toc-item"><button class="day-toc-row" data-action="day-jump" data-moment="${esc(item.moment?.id || "")}"><span class="day-toc-thumb ${src ? "" : "words"}">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ""}</span><span class="day-toc-no">${String(i + 1).padStart(2, "0")}</span><span class="day-toc-copy"><b>${esc(title)}</b><small>${esc(line)}</small></span></button>${read}</div>`;
+      return `<div class="day-toc-item"><button class="day-toc-row" data-action="day-jump" data-moment="${esc(item.moment?.id || "")}"><span class="day-toc-thumb ${src ? "" : (p.media || []).some((c) => c.kind === "video") ? "video-nocover" : "words"}">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : (p.media || []).some((c) => c.kind === "video") ? '<i class="vnc-play" aria-hidden="true"></i>' : ""}</span><span class="day-toc-no">${String(i + 1).padStart(2, "0")}</span><span class="day-toc-copy"><b>${esc(title)}</b><small>${esc(line)}</small></span></button>${read}</div>`;
     })
     .join("");
   const dialog = $("#choose-dialog");
@@ -10977,14 +11011,18 @@ function settingsPageHTML() {
   const name = String(account?.name || "").trim();
   // V10.16: the personal mark (js/profile-mark.mjs) — the sprout when nothing
   // was chosen, a monogram of the name, or an emoji chosen before (kept).
-  const me = `<section class="s2-me account-card"><span class="s2-avatar pm-host">${profileMarkHTML(account?.avatar, name, 68)}</span><div><small class="s2-kicker">My Capiday</small><b class="s2-name ${/[㐀-鿿]/.test(name || (en ? "" : "名")) ? "zh" : ""}">${esc(name || t("s2.myWorld"))}</b><p>${t("s2.localSpace")}</p><button class="s2-link" data-action="settings-sheet" data-sheet="profile">${t(name ? "s2.editProfile" : "s2.nameWorld")} ›</button></div></section>`;
+  const me = `<section class="s2-me account-card"><span class="s2-avatar pm-host">${profileMarkHTML(account?.avatar, name, 68)}</span><div><b class="s2-name ${/[㐀-鿿]/.test(name || (en ? "" : "名")) ? "zh" : ""}">${esc(name || t("s2.myWorld"))}</b><p>${t("s2.localSpace")}</p><button class="s2-link" data-action="settings-sheet" data-sheet="profile">${t(name ? "s2.editProfile" : "s2.nameWorld")} ›</button></div></section>`;
+  // V10.111 (CAP-057): four sections — 个人空间 · 陪伴与偏好 · 数据与隐私 ·
+  // 帮助与关于. Test tools, Labs and the not-connected AI switch are in a
+  // separate 内部开发 section (Labs on, or seven taps on the version).
+  const space = `<section class="s2-sec s2-space">${title("s2.secMe")}${me}</section>`;
   // -- Little Keeper: a preview and the companion mode; the rest is in its sheet.
   const k = keeperNow();
   let keeper;
   // V10.99: how Captain keeps you company — off / quiet / light (one choice).
-  if (!k.enabled) keeper = `<section class="s2-sec keeper-card">${title("s2.keeper")}${companionPickHTML(k)}</section>`;
+  if (!k.enabled) keeper = `<section class="s2-sec keeper-card">${title("s2.secPrefs")}${companionPickHTML(k)}</section>`;
   else {
-    keeper = `<section class="s2-sec keeper-card">${title("s2.keeper")}<div class="s2-keeper">${keeperArt("idle")}<span><b>${esc(Keeper.keeperName(k, languageCode()))}</b><small>${t("cap.role")}</small></span><span class="s2-keeper-links"><button class="s2-link" data-action="settings-sheet" data-sheet="keeper">${t("cap.settings")} ›</button><button class="s2-link s2-play" data-action="keeper-panel">${esc(tk("cap.open", k))} ›</button></span></div>${companionPickHTML(k)}</section>`;
+    keeper = `<section class="s2-sec keeper-card">${title("s2.secPrefs")}<div class="s2-keeper">${keeperArt("idle")}<span><b>${esc(Keeper.keeperName(k, languageCode()))}</b><small>${t("cap.role")}</small></span><span class="s2-keeper-links"><button class="s2-link" data-action="settings-sheet" data-sheet="keeper">${t("cap.settings")} ›</button><button class="s2-link s2-play" data-action="keeper-panel">${esc(tk("cap.open", k))} ›</button></span></div>${companionPickHTML(k)}</section>`;
   }
   // -- Look & preferences.
   const current = loadTheme();
@@ -10993,16 +11031,19 @@ function settingsPageHTML() {
   const reminder = readReminder();
   const app = Boolean(reminderBridge());
   const themeRow = themesOpen() ? `<div class="s2-row stack"><span><b>${t("theme.title")}</b><small>${t("theme.note")}</small></span>${palette}</div>` : "";
-  const look = `<section class="s2-sec theme-card">${title("s2.look")}${themeRow}<div class="s2-row"><span><b>${t("language")}</b><small>${t("settings.contentNote")}</small></span><div class="s2-seg s2-lang"><button data-action="language" data-language="zh-CN" class="${language === "zh-CN" ? "selected" : ""}" aria-pressed="${language === "zh-CN"}">中文</button><button data-action="language" data-language="en" class="${language === "en" ? "selected" : ""}" aria-pressed="${language === "en"}">English</button></div></div>${liveImportRowHTML()}<div class="reminder-card">${toggle('data-action="reminder-toggle"', reminder.on && app, t("reminder.toggle"), app ? t("reminder.note") : t("reminder.appOnly"), !app)}${reminder.on && app ? `<label class="reminder-time s2-row">${t("reminder.at")}<input type="time" data-reminder-time value="${esc(reminder.time)}"></label>` : ""}${reminderNote ? `<p class="reminder-warn" role="status">${esc(reminderNote)}</p>` : ""}</div></section>`;
+  const look = `<section class="s2-sec theme-card s2-cont">${themeRow}<div class="s2-row"><span><b>${t("language")}</b><small>${t("settings.contentNote")}</small></span><div class="s2-seg s2-lang"><button data-action="language" data-language="zh-CN" class="${language === "zh-CN" ? "selected" : ""}" aria-pressed="${language === "zh-CN"}">中文</button><button data-action="language" data-language="en" class="${language === "en" ? "selected" : ""}" aria-pressed="${language === "en"}">English</button></div></div>${liveImportRowHTML()}<div class="reminder-card">${toggle('data-action="reminder-toggle"', reminder.on && app, t("reminder.toggle"), app ? t("reminder.note") : t("reminder.appOnly"), !app)}${reminder.on && app ? `<label class="reminder-time s2-row">${t("reminder.at")}<input type="time" data-reminder-time value="${esc(reminder.time)}"></label>` : ""}${reminderNote ? `<p class="reminder-warn" role="status">${esc(reminderNote)}</p>` : ""}</div></section>`;
   // -- Data & privacy.
   const privacyRow = (id) => toggle(`data-action="privacy-toggle" data-privacy="${id}"`, privacyOn(id), t("privacy." + id), t("s2." + id + "Short"));
   // V10.10: backup first and easy to find; one short line each; the full
   // notes (what a backup holds, size limits) stay in 隐私说明.
-  const data = `<section class="s2-sec privacy-card">${title("s2.data")}<div class="s2-row stack s2-backup"><span><b>${t("s2.backup")}</b><small>${t("s2.backupShort")}</small></span>${backupWhenHTML()}<div class="s2-btns"><button class="primary-outline" data-action="backup">${t("settings.backup")}</button><button data-action="restore-backup">${t("settings.restore")}</button></div><p id="media-usage" class="s2-usage" role="status"></p><p id="rs-snap" class="s2-usage rs-snap"></p></div>${icloudRowHTML()}${restoreUndoRowHTML()}${more('data-action="trash-open"', t("trash.title"), trashShown().length ? tn("trash.count", { count: trashShown().length }) : "")}${more('data-action="media-check"', t("check.title"), t("check.short"))}${lockRowsHTML()}${privacyRow("hideToday")}${privacyRow("shareList")}${toggle('data-action="keeper-toggle" data-key="aiConsent"', false, `${t("s2.ai")}<i class="s2-tag">${t("s2.aiNot")}</i>`, t("s2.aiShort"), true)}${more('data-action="settings-sheet" data-sheet="privacy"', t("s2.privacyNotes"))}</section>`;
+  const data = `<section class="s2-sec privacy-card">${title("s2.data")}<div class="s2-row stack s2-backup"><span><b>${t("s2.backup")}</b><small>${t("s2.backupShort")}</small></span>${backupWhenHTML()}<div class="s2-btns"><button class="primary-outline" data-action="backup">${t("settings.backup")}</button><button data-action="restore-backup">${t("settings.restore")}</button></div><p id="media-usage" class="s2-usage" role="status"></p><p id="rs-snap" class="s2-usage rs-snap"></p></div>${icloudRowHTML()}${restoreUndoRowHTML()}${more('data-action="trash-open"', t("trash.title"), trashShown().length ? tn("trash.count", { count: trashShown().length }) : "")}${more('data-action="media-check"', t("check.title"), t("check.short"))}${lockRowsHTML()}${privacyRow("hideToday")}${more('data-action="settings-sheet" data-sheet="privacy"', t("s2.privacyNotes"))}</section>`;
   // -- About & more.
   const samples = state().entries.filter((e) => e.isDemo).length;
-  const about = `<section class="s2-sec s2-about">${title("s2.about")}<div class="s2-brand">${brandLogo(120)}<p>${t("brand.aboutLine")}</p></div>${more('data-action="whats-new"', t("news.title"), `V${esc(LATEST)}`, hasUnseen())}${more('data-action="tour-replay"', t("s2.tour"), t("s2.tourAgain"))}${more('data-action="settings-sheet" data-sheet="licenses"', t("settings.licenses"))}${samples ? more('data-action="settings-sheet" data-sheet="samples"', t("samples.title"), t("s2.sampleDays", { count: samples })) : ""}${more('data-action="settings-sheet" data-sheet="testlog"', t("testlog.title"))}${more('data-action="settings-sheet" data-sheet="labs"', t("labs.title"), t(labsOn() ? "s2.on" : "s2.off"))}${labsOn() && account ? more('data-action="sign-out"', t("s2.welcome"), t("s2.dataKept")) : ""}</section>`;
-  return `<div class="s2"><div class="settings-nav s2-nav"><button class="back-button" data-action="settings-back">‹ ${t("settings.back")}</button><span>${t("s2.kicker")}</span><i aria-hidden="true"></i></div><h1 class="page-title visually-hidden">${t("settings.title")}</h1>${me}${keeper}${look}${data}${about}<p class="s2-foot">Capiday<small>V${esc(LATEST)} · ${t("settings.subtitle")}</small></p></div>`;
+  const about = `<section class="s2-sec s2-about">${title("s2.secHelp")}<div class="s2-brand">${brandLogo(120)}<p>${t("brand.aboutLine")}</p></div>${more('data-action="whats-new"', t("news.title"), `V${esc(LATEST)}`, hasUnseen())}${more('data-action="tour-replay"', t("s2.tour"), t("s2.tourAgain"))}${more('data-action="settings-sheet" data-sheet="licenses"', t("settings.licenses"))}${samples ? more('data-action="settings-sheet" data-sheet="samples"', t("samples.title"), t("s2.sampleDays", { count: samples })) : ""}</section>`;
+  const dev = devOn()
+    ? `<section class="s2-sec s2-dev">${title("s2.secDev", `<small>${t("s2.devNote")}</small>`)}${more('data-action="settings-sheet" data-sheet="testlog"', t("testlog.title"))}${more('data-action="settings-sheet" data-sheet="labs"', t("labs.title"), t(labsOn() ? "s2.on" : "s2.off"))}${labsOn() ? privacyRow("shareList") : ""}${toggle('data-action="keeper-toggle" data-key="aiConsent"', false, `${t("s2.ai")}<i class="s2-tag">${t("s2.aiNot")}</i>`, t("s2.aiShort"), true)}${labsOn() && account ? more('data-action="sign-out"', t("s2.welcome"), t("s2.dataKept")) : ""}${devFlag() ? more('data-action="dev-mode-off"', t("s2.devOff")) : ""}</section>`
+    : "";
+  return `<div class="s2"><div class="settings-nav s2-nav"><button class="back-button" data-action="settings-back">‹ ${t("settings.back")}</button><span>${t("s2.kicker")}</span><i aria-hidden="true"></i></div><h1 class="page-title visually-hidden">${t("settings.title")}</h1>${space}${keeper}${look}${data}${about}${dev}<p class="s2-foot">Capiday<button class="s2-version" data-action="dev-tap">V${esc(LATEST)} · ${t("settings.subtitle")}</button></p></div>`;
 }
 // V10.99 · Captain's company: off (Captain hidden) / quiet (the drawing only)
 // / light (finds earlier memories, a short word when a book is done).
@@ -11133,8 +11174,18 @@ function openShelfMenu(bookId) {
   const inTrash = trashShown().length;
   const row = (attrs, label, hint) => `<button class="contribute-option" ${attrs}><b>${label}</b><small>${hint}</small></button>`;
   const b = `data-book="${esc(bookId)}"`;
+  // V10.111 (CAP-056): 往前放 / 往后放 live here now. They move past the
+  // neighbour you SEE (with a tag filter on, the shelf shows only some
+  // books; stepping in the full list could swap with a hidden book).
+  const seen = [...document.querySelectorAll(".bookshelf .spine[data-book]")].map((el) => el.dataset.book);
+  const order = seen.includes(bookId) ? seen : state().books.map((x) => x.id);
+  const at = order.indexOf(bookId);
+  const prev = order[at - 1] || "",
+    next = order[at + 1] || "";
+  const step = (dir, to, label) => `<button class="secondary" data-action="book-step" data-from="menu" ${b} data-dir="${dir}" data-to="${esc(to)}" ${to ? "" : "disabled"}>${label}</button>`;
+  const move = order.length > 1 ? `<div class="shelf-menu-move" role="group" aria-label="${t("shelf.arrange")}"><span class="smm-copy"><b>${uiIcon("arrange")}${t("shelf.arrange")}</b><small>${t("shelf.position", { n: at + 1, total: order.length })} · ${t("shelf.arrangeHint")}</small></span><span class="smm-btns">${step(-1, prev, `‹ ${t("shelf.moveEarlier")}`)}${step(1, next, `${t("shelf.moveLater")} ›`)}</span></div>` : "";
   const dialog = $("#choose-dialog");
-  dialog.innerHTML = `<div class="choose-sheet page-menu-sheet shelf-menu"><div class="choose-grabber" aria-hidden="true"></div><h2 class="shelf-menu-title">${esc(book.title)}</h2>${row(`data-action="edit-book" ${b}`, `${uiIcon("pen")}${t("shelf.editBook")}`, t("shelf.editBookHint"))}${pages ? row(`data-action="pm-open" ${b}`, `${uiIcon("list")}${t("pm.manageShelf")}`, t("pm.manageShelfHint")) + row(`data-action="book-style-open" ${b}`, `${uiIcon("style")}${t("bs.open")}`, t("bs.hint")) : ""}${row(`data-action="shelf-arrange" ${b}`, `${uiIcon("arrange")}${t("shelf.arrange")}`, t("shelf.arrangeHint"))}${inTrash ? row('data-action="trash-open"', `${uiIcon("restore")}${t("trash.title")}`, tn("trash.count", { count: inTrash })) : ""}<button class="shelf-menu-delete" data-action="book-delete" ${b}>${t("shelf.deleteBook")}</button><button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
+  dialog.innerHTML = `<div class="choose-sheet page-menu-sheet shelf-menu"><div class="choose-grabber" aria-hidden="true"></div><h2 class="shelf-menu-title">${esc(book.title)}</h2>${row(`data-action="edit-book" ${b}`, `${uiIcon("pen")}${t("shelf.editBook")}`, t("shelf.editBookHint"))}${pages ? row(`data-action="pm-open" ${b}`, `${uiIcon("list")}${t("pm.manageShelf")}`, t("pm.manageShelfHint")) + row(`data-action="book-style-open" ${b}`, `${uiIcon("style")}${t("bs.open")}`, t("bs.hint")) : ""}${move}${inTrash ? row('data-action="trash-open"', `${uiIcon("restore")}${t("trash.title")}`, tn("trash.count", { count: inTrash })) : ""}<button class="shelf-menu-delete" data-action="book-delete" ${b}>${t("shelf.deleteBook")}</button><button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
   if (!dialog.open) dialog.showModal();
 }
 // "12 页 · 30 张照片 · 2 段视频"
@@ -13213,6 +13264,11 @@ async function action(target) {
     store.update((next) => (target.dataset.to ? moveBookTo(next, target.dataset.book, target.dataset.to, dir > 0) : stepBook(next, target.dataset.book, dir)));
     logEvent("book_reorder", { kind: "step" });
     render();
+    // From the ··· sheet: the sheet stays, showing the new place.
+    if (target.dataset.from === "menu" && $("#choose-dialog").open) {
+      openShelfMenu(target.dataset.book);
+      toast(t("shelf.moved"));
+    }
   }
   if (actionName === "book-share") openShareSheet(target.dataset.book);
   if (actionName === "share-scope") {
@@ -13541,6 +13597,27 @@ async function action(target) {
     keyboardDiagnostics();
     render();
     toast(t(on ? "testlog.kbOffDone" : "testlog.kbOnDone"));
+  }
+  if (actionName === "dev-tap") {
+    const now = Date.now();
+    devTaps = now - devTaps.at < 1500 ? { n: devTaps.n + 1, at: now } : { n: 1, at: now };
+    if (devTaps.n >= 7 && !devFlag()) {
+      devTaps = { n: 0, at: 0 };
+      try {
+        localStorage.setItem(DEV_KEY, "1");
+      } catch {}
+      render();
+      toast(t("s2.devOnToast"));
+    }
+    return;
+  }
+  if (actionName === "dev-mode-off") {
+    try {
+      localStorage.removeItem(DEV_KEY);
+    } catch {}
+    render();
+    toast(t("s2.devOffToast"));
+    return;
   }
   if (actionName === "labs-toggle") {
     try {
@@ -19104,10 +19181,11 @@ async function fixVideoPosters() {
     for (const e of state().entries) {
       for (const pg of [e, ...(e.moments || [])])
         for (const c of pg.media || [])
-          if (c.kind === "video" && /^media:/.test(c.source || "") && !c.posterChosen && !c.posterChecked && !todo.has(c.id)) todo.set(c.id, { date: e.date, clip: c });
+          if (posterWanted(c, POSTER_TRIES) && !todo.has(c.id)) todo.set(c.id, { date: e.date, clip: c });
     }
+    let blocked = false;
     for (const { date, clip } of todo.values()) {
-      if (busyMedia) break;
+      if (busyMedia || blocked) break;
       let poster = "";
       const current = clip.poster ? media.resolve(clip.poster) : "";
       const needs = !current || (await darkImage(current));
@@ -19125,31 +19203,105 @@ async function fixVideoPosters() {
               URL.revokeObjectURL(url);
             }
           }
-        } catch {}
+        } catch (error) {
+          // The video did not load (no tap yet): leave the rest for taps.
+          if (/timeout/.test(error?.message || "")) blocked = true;
+        }
       }
-      store.update((next) => {
-        for (const day of readCopies(date)(next))
-          for (const pg of [day, ...(day.moments || [])])
-            for (const c of pg.media || [])
-              if (c.id === clip.id) {
-                if (poster) c.poster = poster;
-                c.posterChecked = true;
-              }
-      });
-      if (editor?.date === date)
-        for (const pg of [editor, ...(editor.moments || [])])
-          for (const c of pg.media || [])
-            if (c.id === clip.id) {
-              if (poster) c.poster = poster;
-              c.posterChecked = true;
-            }
-      if (poster && page !== "studio") render();
+      // V10.111 (CAP-045): only a cover that was made (or one that was fine
+      // already) marks the clip as checked; a failed try is counted and
+      // tried again later, and on the next tap (see posterOnGesture).
+      savePoster(date, clip.id, poster, !needs || Boolean(poster));
       await new Promise((r) => setTimeout(r, 120));
     }
   } finally {
     postersRunning = false;
+    preparePosterURLs().catch(() => {});
   }
 }
+// V10.111 (CAP-045) · Video covers on the pinned link.
+// iOS web views load a video's data only after a tap, so a cover taken in
+// the background (import, start-up) can time out there (the iOS App's own
+// web view allows it). A video with no cover is now retried, and its cover
+// is taken during the person's next tap: its file is read ahead into a
+// short-lived URL, and the tap only starts a hidden <video> on it. Only a
+// new cover image is written (with the clip's poster reference); the video
+// file and the page are never changed.
+const POSTER_TRIES = 3;
+const posterReady = new Map();
+const posterGaveUp = new Set();
+let posterGestureBusy = false;
+function posterWanted(clip, tries) {
+  return clip.kind === "video" && /^media:/.test(clip.source || "") && !clip.posterChosen && (!clip.posterChecked || !clip.poster) && (clip.posterTries || 0) < tries;
+}
+function savePoster(date, clipId, poster, checked) {
+  const apply = (c) => {
+    if (poster) c.poster = poster;
+    if (checked) {
+      c.posterChecked = true;
+      delete c.posterTries;
+    } else c.posterTries = (c.posterTries || 0) + 1;
+  };
+  store.update((next) => {
+    for (const day of readCopies(date)(next)) for (const pg of [day, ...(day.moments || [])]) for (const c of pg.media || []) if (c.id === clipId) apply(c);
+  });
+  if (editor?.date === date) for (const pg of [editor, ...(editor.moments || [])]) for (const c of pg.media || []) if (c.id === clipId) apply(c);
+  if (poster) posterShown();
+}
+// After a new cover: redraw what shows it, but never under the person's
+// typing (a redraw would drop the keyboard) or in the editor.
+function posterShown() {
+  if (typingNow() || page === "studio") return;
+  if (pm && !pmDrag?.active && pmDialog()?.open) pmRender();
+  else if (!document.querySelector("dialog[open]")) render();
+}
+function typingNow() {
+  const el = document.activeElement;
+  return Boolean(el && (el.matches?.("input, textarea, select") || el.isContentEditable));
+}
+async function preparePosterURLs() {
+  if (posterReady.size >= 2) return;
+  for (const e of state().entries) {
+    for (const pg of [e, ...(e.moments || [])])
+      for (const c of pg.media || []) {
+        if (posterReady.size >= 2) return;
+        if (posterReady.has(c.id) || posterGaveUp.has(c.id) || !posterWanted(c, POSTER_TRIES + 3)) continue;
+        const record = await media.get(c.source.slice(6)).catch(() => null);
+        const blob = record && blobOf(record);
+        if (!blob) {
+          posterGaveUp.add(c.id);
+          continue;
+        }
+        posterReady.set(c.id, { url: URL.createObjectURL(blob), date: e.date, clip: c });
+      }
+  }
+}
+function posterOnGesture() {
+  if (posterGestureBusy || !posterReady.size || busyMedia || recorder || typingNow() || page === "studio") return;
+  const [clipId, item] = posterReady.entries().next().value;
+  posterReady.delete(clipId);
+  posterGestureBusy = true;
+  // lightFrame creates the <video> and calls load() before its first await,
+  // that is, inside this tap.
+  const frame = lightFrame(item.url, item.clip.duration || 0, 720);
+  Promise.race([frame, new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 12000))])
+    .then(async (blob) => {
+      const posterId = await media.put(blob, { kind: "photo", name: "cover" }, "app");
+      savePoster(item.date, clipId, `media:${posterId}`, true);
+      logEvent("poster_tap", { ok: 1 });
+    })
+    .catch(() => {
+      posterGaveUp.add(clipId);
+      savePoster(item.date, clipId, "", false);
+    })
+    .finally(() => {
+      URL.revokeObjectURL(item.url);
+      posterGestureBusy = false;
+      preparePosterURLs().catch(() => {});
+    });
+}
+document.addEventListener("touchend", posterOnGesture, { capture: true, passive: true });
+document.addEventListener("click", posterOnGesture, true);
 async function cleanupMemoryImport() {
   let session = null;
   try {
@@ -19285,6 +19437,10 @@ async function importMemory(sources, { missing = 0 } = {}) {
     writeImportSession(written);
     return mediaId;
   };
+  // V10.111 (CAP-045): when a video does not load at all (an iOS web view
+  // without a tap), the rest of this import does not wait 8 s each; their
+  // covers are made on the next taps instead.
+  let framesBlocked = false;
   try {
     for (const [order, source] of sources.entries()) {
       if (job.cancel) break;
@@ -19305,13 +19461,16 @@ async function importMemory(sources, { missing = 0 } = {}) {
               await media.put(file, { kind: "video", name: file.name, duration: info?.duration || 0 }, "", mediaId);
               let poster = "";
               const url = URL.createObjectURL(file);
-              try {
-                // V2: a frame that is not black (a fade-in or a lens cap is never the cover).
-                const frame = await Promise.race([lightFrame(url, info?.duration || 0, 720), new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 12000))]);
-                const posterId = note(MediaStore.newId());
-                await media.put(frame, { kind: "photo", name: "cover" }, "app", posterId);
-                poster = `media:${posterId}`;
-              } catch {}
+              if (!framesBlocked)
+                try {
+                  // V2: a frame that is not black (a fade-in or a lens cap is never the cover).
+                  const frame = await Promise.race([lightFrame(url, info?.duration || 0, 720), new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 12000))]);
+                  const posterId = note(MediaStore.newId());
+                  await media.put(frame, { kind: "photo", name: "cover" }, "app", posterId);
+                  poster = `media:${posterId}`;
+                } catch (error) {
+                  if (/timeout/.test(error?.message || "")) framesBlocked = true;
+                }
               URL.revokeObjectURL(url);
               const w = info?.width || 0,
                 h = info?.height || 0;
@@ -19639,7 +19798,7 @@ function renderStorySheet() {
   const prompt = ss.promptAt >= 0 ? Stories.promptAt(ss.scope, lang, ss.promptAt) : "";
   const inspire = prompt
     ? `<div class="story-prompt" role="note"><p>${esc(prompt)}</p><div><button class="text-button" data-action="ss-prompt-next">${t("bm.promptNext")}</button><button class="text-button" data-action="ss-prompt-off">${t("bm.promptOff")}</button></div></div>`
-    : `<button class="text-button story-inspire" data-action="ss-prompt">✦ ${t("bm.inspire")}</button>`;
+    : `<button class="text-button story-inspire" data-action="ss-prompt">${uiIcon("spark")}${t("bm.inspire")}</button>`;
   const text = ss.mode === "voice" && !ss.text ? "" : `<label class="story-text"><span class="visually-hidden">${t("bm.textLabel")}</span><textarea data-story-text rows="${ss.mode === "long" ? 9 : 3}" maxlength="20000" placeholder="${esc(prompt || t(ss.mode === "long" ? "bm.placeholderLong" : "bm.placeholder"))}">${esc(ss.text)}</textarea></label>`;
   const voices = ss.audio.length ? `<div class="story-voices"><span class="small-label">${t("bm.voices")}</span>${ss.audio.map((a) => `<div class="story-voice"><audio controls preload="none" src="${esc(media.resolve(a.source) || "")}"></audio><small>${esc(recClock(a.duration || 0))}</small><button class="text-button danger-text" data-action="ss-voice-remove" data-id="${esc(a.id)}">${t("bm.voiceRemove")}</button></div>`).join("")}</div>` : "";
   const html = `<div class="choose-sheet mem-sheet story-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><button class="text-button" data-action="ss-cancel">${t("cancel")}</button><b>${t("bm.title")}</b><button class="primary" data-action="ss-save">${t("bm.save")}</button></div><p class="story-target">${esc(storyTargetLabel())}</p>${scopeRow}${placeRow}${list}${editNote}<div class="story-chips modes" role="group" aria-label="${esc(t("bm.modeLabel"))}">${modes}</div>${text}${inspire}${voices}${storyRecorderHTML()}${editing ? `<button class="text-button danger-text story-delete" data-action="ss-delete">${t("bm.delete")}</button>` : ""}<p class="s2-hint story-private">${t("bm.private")}</p></div>`;
@@ -20629,13 +20788,27 @@ function revealField(field) {
   // 写一句's box is short while the keyboard is up: all of it (the line being
   // typed may be its last) stays above the bar.
   const line = field.id === "jot-text" ? r.bottom : Math.min(r.bottom, r.top + 48);
-  if (r.top >= visibleTop + 56 && line <= visibleBottom - 12) return;
   let scroller = field.parentElement;
   while (scroller && scroller !== document.body) {
     const style = getComputedStyle(scroller);
     if (/(auto|scroll)/.test(style.overflowY) && scroller.scrollHeight > scroller.clientHeight + 2) break;
     scroller = scroller.parentElement;
   }
+  // V10.111 · 写一句 on a small phone (SE): the question (one or two quiet
+  // lines while typing) stays whole above the box — its top at the top of
+  // what can be seen — unless that would push the box under the save bar.
+  const question = field.id === "jot-text" ? field.closest(".jot-page")?.querySelector(".jot-q") : null;
+  if (question && scroller && scroller !== document.body) {
+    const q = question.getBoundingClientRect();
+    // The page's own top (under a status bar or the preview's bar), not the screen's.
+    let delta = q.top - (Math.max(visibleTop, scroller.getBoundingClientRect().top) + 6);
+    // The whole writing card (说一句 / 加照片 included) stays above the bar.
+    const card = field.closest(".jot-sheet")?.getBoundingClientRect() || r;
+    if (card.bottom - delta > visibleBottom - 8) delta = card.bottom - (visibleBottom - 8);
+    if (Math.abs(delta) > 2) scroller.scrollBy({ top: delta });
+    return;
+  }
+  if (r.top >= visibleTop + 56 && line <= visibleBottom - 12) return;
   const target = visibleTop + (visibleBottom - visibleTop) * 0.38;
   if (scroller && scroller !== document.body) scroller.scrollBy({ top: r.top - target });
   else field.scrollIntoView({ block: "center" });

@@ -304,14 +304,15 @@ async function run(browser, lang) {
     const del = sheet.querySelector('[data-action="book-delete"]');
     return { actions, danger: !!sheet.querySelector(".shelf-menu-danger"), inside: r.right <= innerWidth + 1 && r.left >= -1 && document.documentElement.scrollWidth <= innerWidth + 1, lines: Math.round(r.height / parseFloat(getComputedStyle(title).lineHeight)), delColor: getComputedStyle(del).color, delBg: getComputedStyle(del).backgroundColor };
   });
-  check(`[${lang}] M1 菜单：编辑 · 管理页面 · 整本书风格 · 调整书架位置 · 删除（最后）`, JSON.stringify(menu.actions.filter((a) => a !== "choose-close")) === JSON.stringify(["edit-book", "pm-open", "book-style-open", "shelf-arrange", "book-delete"]), JSON.stringify(menu.actions));
+  check(`[${lang}] M1 菜单：编辑 · 管理页面 · 整本书风格 · 调整书架位置 · 删除（最后）`, JSON.stringify(menu.actions.filter((a) => a !== "choose-close")) === JSON.stringify(["edit-book", "pm-open", "book-style-open", "book-step", "book-step", "book-delete"]), JSON.stringify(menu.actions));
   check(`[${lang}] M1 没有红色阻止说明；删除是安静的文字按钮`, !menu.danger && /rgba\(0, 0, 0, 0\)|transparent/.test(menu.delBg), JSON.stringify(menu));
   check(`[${lang}] M1 很长的书名换行（最多两行），不超出屏幕`, menu.inside && menu.lines <= 2, JSON.stringify(menu));
   await shot(page, `${lang}-1-menu-long-title`);
-  // 调整书架位置: the book is pulled out with ‹ 往前 / 往后 ›.
-  await page.locator('#choose-dialog [data-action="shelf-arrange"]').click();
-  await wait(page, 400);
-  check(`[${lang}] M1 调整书架位置：书被抽出，显示往前/往后`, (await page.locator('.pulled-book .shelf-move [data-action="book-step"][data-book="bTrip"]').count()) >= 1);
+  // V10.111 (CAP-056): 往前放 / 往后放 are in the sheet; the card keeps only 放回书架.
+  check(`[${lang}] M1 调整书架位置在菜单里：往前放 · 往后放`, (await page.locator('#choose-dialog .shelf-menu-move [data-action="book-step"][data-book="bTrip"]').count()) === 2);
+  check(`[${lang}] M1 抽出的书只留「放回书架」`, (await page.locator('.pulled-book [data-action="book-step"]').count()) === 0 && (await page.locator('.pulled-book [data-action="put-back"]').count()) === 1);
+  await page.locator('#choose-dialog [data-action="choose-close"]').click();
+  await wait(page, 300);
 
   // ---- T1. A truly empty journal.
   await menuOf(page, "bEmpty");
@@ -335,7 +336,7 @@ async function run(browser, lang) {
   await shelf(page);
   await page.locator('.bookshelf .spine[data-book="bLook"]').click();
   const lookCard = await page.locator(".pulled-book").innerText();
-  check(`[${lang}] T2 「看看」书架上是 0 天 · 0 页`, L(/0 天/, /0 day/i).test(lookCard), lookCard.replace(/\s+/g, " ").slice(0, 120));
+  check(`[${lang}] T2 「看看」书架上写「还没有页面」（V10.111 CAP-055：空书不写 0 页）`, L(/还没有页面/, /No pages yet/i).test(lookCard), lookCard.replace(/\s+/g, " ").slice(0, 120));
   const keepBefore = await countsIn(page, "bKeep");
   const tripBefore = await countsIn(page, "bTrip");
   await menuOf(page, "bLook");

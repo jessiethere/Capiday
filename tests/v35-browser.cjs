@@ -24,7 +24,9 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
     await page.waitForSelector(".bookshelf");
     const books = await page.$$eval(".spine[data-action='pull-book']", (els) => els.map((el) => ({ id: el.dataset.book, title: el.querySelector(".spine-title").textContent })));
     assert.ok(books.length >= 3, "sample books on the shelf");
-    assert.equal(await page.locator(".spine.add[data-action='new-book']").count(), 1);
+    // V10.111 (CAP-055): no dashed ＋ spine; the page's top-right ＋ makes a book.
+    assert.equal(await page.locator(".spine.add").count(), 0);
+    assert.equal(await page.locator(".page-top [data-action='new-book']").count(), 1);
     assert.ok((await page.locator(".shelf-plank").count()) >= 1);
     assert.equal(await page.locator(".pulled-book").count(), 0);
     assert.match(await page.locator(".shelf-hint").innerText(), /书脊/);

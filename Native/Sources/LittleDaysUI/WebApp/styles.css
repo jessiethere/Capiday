@@ -32043,3 +32043,204 @@ button.live-badge::after {
     display: none;
   }
 }
+
+/* V10.111 · Shelf (CAP-055 / 056). One way to make a book (the ＋ at the top
+   right); an empty shelf says so once, on its plank. A pulled-out book keeps
+   a light 放回书架; 往前放 / 往后放 are in its ··· sheet. */
+.shelf-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 18px 0 -6px;
+  padding: 22px 18px 18px;
+  text-align: center;
+}
+.shelf-empty b {
+  font-family: var(--serif, Georgia, serif);
+  font-size: 18px;
+  color: var(--ink);
+}
+.shelf-empty p {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.shelf-empty .primary {
+  min-height: 44px;
+  padding: 0 20px;
+}
+.bookshelf.empty-shelf .shelf-books {
+  min-height: 28px;
+}
+.shelf-move.shelf-putback {
+  justify-content: flex-start;
+  margin-top: 4px;
+}
+.shelf-move.shelf-putback .text-button {
+  min-height: 40px;
+  padding: 0 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.shelf-menu-move {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--c-e3dccf, #e3dccf);
+  border-radius: 14px;
+  background: var(--c-fffdf9, #fffdf9);
+}
+.shelf-menu-move .smm-copy {
+  display: grid;
+  gap: 2px;
+}
+.shelf-menu-move .smm-copy b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--t-2b2622, #2b2622);
+}
+.shelf-menu-move .smm-copy small {
+  font-size: 12px;
+  color: var(--t-756d63, #756d63);
+}
+.shelf-menu-move .smm-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.shelf-menu-move .smm-btns button {
+  min-height: 44px;
+}
+.shelf-menu-move .smm-btns button:disabled {
+  opacity: 0.4;
+}
+
+/* V10.111 · Settings in four sections (CAP-057). The first heading sits
+   close to the top; 外观 rows continue 陪伴与偏好 without a second heading;
+   the version line is a quiet button (seven taps: 内部开发). */
+.s2-space > .s2-h {
+  margin-top: 6px;
+}
+.s2-sec.s2-cont {
+  margin-top: 0;
+  padding-top: 0;
+}
+.s2-sec.s2-cont > :first-child {
+  margin-top: 12px;
+}
+.s2-version {
+  display: block;
+  margin: 6px auto 0;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  font: 400 12px var(--ui-sans);
+  font-style: normal;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.s2-dev .s2-h small {
+  text-align: right;
+}
+
+/* V10.111 · The quick result bar's five actions use the same line icons
+   as the rest of the App (they were ↻ Aa ♫ ⇪ ✎ glyphs). */
+.quick-result-bar button span .ui-ic {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  vertical-align: 0;
+  color: var(--primary, var(--sageDeep));
+}
+.take-start span .ui-ic {
+  margin: 0;
+}
+.music-sheet h2 .ui-ic {
+  width: 20px;
+  height: 20px;
+  vertical-align: -3px;
+}
+
+/* V10.111 · CAP-045: a video page whose cover is not made yet — a play
+   mark, its length and file name on a soft dark tile, not blank paper. */
+.pm-thumb.video-nocover,
+.day-toc-thumb.video-nocover {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  background: linear-gradient(160deg, #4a4540, #2f2b27);
+  color: #f6f1e8;
+  text-align: center;
+}
+.video-nocover .vnc-play {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  position: relative;
+}
+.video-nocover .vnc-play::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: 9px;
+  border-style: solid;
+  border-width: 6px 0 6px 9px;
+  border-color: transparent transparent transparent #2f2b27;
+}
+.day-toc-thumb.video-nocover .vnc-play {
+  width: 22px;
+  height: 22px;
+}
+.day-toc-thumb.video-nocover .vnc-play::after {
+  left: 8px;
+  top: 6px;
+  border-width: 5px 0 5px 7px;
+}
+.video-nocover .vnc-time {
+  font: 600 12px var(--ui-sans);
+  font-variant-numeric: tabular-nums;
+}
+.video-nocover .vnc-name {
+  max-width: 90%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 10px;
+  opacity: 0.75;
+}
+
+/* V10.111 · 写一句 on a small phone (iPhone SE) while typing: the question
+   is one quiet line (cut with "…", never half hidden by scrolling), so the
+   question, the box and 说一句 / 加照片 all fit above the save bar. */
+@media (pointer: coarse) and (max-height: 700px) {
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-head .jot-q {
+    -webkit-line-clamp: 1;
+    font-size: 15px;
+  }
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-head {
+    padding-bottom: 6px;
+  }
+}
+@media (pointer: coarse) and (max-height: 700px) {
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-sheet .jot-words textarea {
+    min-height: 56px;
+    max-height: 56px;
+  }
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-tools :is(.jot-tool, .take-start, .jot-add-photo) {
+    min-height: 40px;
+  }
+}
+
+/* V10.111 · On a phone, a sheet that opens puts the caret on its first
+   button (×, 取消); that is not a keyboard user's focus, so no ring there. */
+@media (hover: none) and (pointer: coarse) {
+  dialog :is(.kp-x, .choose-cancel, .kp-title .text-button):focus-visible {
+    outline: none;
+  }
+}

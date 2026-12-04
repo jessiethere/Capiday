@@ -55,14 +55,32 @@ function mediaListHTML(page, ctx) {
     : "";
 }
 
+// V10.111 (day page): the paper already shows the page's words, so the
+// title above it is not repeated when it is the same words (display only;
+// nothing the person wrote is changed). Untitled pages keep 「＋ 加标题」.
+function titleOnPaper(moment) {
+  const title = String(moment.title || "").trim();
+  if (!title) return false;
+  return (moment.layers || []).some((layer) => layer.kind === "text" && (layer.bind === "title" || String(layer.text || "").replace(/<[^>]*>/g, "").trim() === title));
+}
+// "1 page", not "1 pages": a `key1` string, where there is one, for a count of 1.
+function countLabel(t, key, count) {
+  if (count === 1) {
+    const one = t(`${key}1`, { count });
+    if (one !== `${key}1`) return one;
+  }
+  return t(key, { count });
+}
+
 export function momentChapterHTML(moment, index, ctx, date = "") {
   const { t } = ctx;
   // Reading, with a way to change it: double-click (or tap, when untitled)
   // the title to write one; ⋯ for edit / delete.
+  const hasCanvas = moment.layoutTemplate === "text" || moment.layoutTemplate === "line" || moment.backdrop || moment.layers?.some((layer) => !(layer.kind === "photo" && !layer.mediaRef));
   const title = moment.title
     ? esc(moment.title)
     : `<span class="title-add">＋ ${t("read.addTitle")}</span>`;
-  return `<section class="moment-chapter" id="moment-${esc(moment.id)}" data-moment-view="${esc(moment.id)}"><div class="chapter-head"><span class="chapter-no">${t("moment.chapter", { number: String(index + 1).padStart(2, "0") })}</span>${moment.time ? `<span class="chapter-time">${esc(moment.time)}</span>` : ""}${ctx.bookOf ? `<span class="chapter-book">${esc(ctx.bookOf(moment) || "")}</span>` : ""}${moment.mood ? `<span class="chapter-mood">${esc(moment.mood)}</span>` : ""}${moment.music && moment.music !== ctx.dayMusic ? musicChipHTML(findTrack(ctx.catalog, moment.music), ctx) : ""}${date && !moment.isDemo ? `<button class="chapter-edit" data-action="read-edit" data-date="${esc(date)}" data-moment="${esc(moment.id)}" aria-label="${t("read.edit")}"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5h3.8L18.6 9.2a2.1 2.1 0 0 0-3-3L5.3 16.5Z"/><path d="m14.3 7.6 3 3"/></svg>${t("day.edit")}</button>` : ""}${date ? `<button class="chapter-more" data-action="page-menu" data-date="${esc(date)}" data-moment="${esc(moment.id)}" aria-label="${t("read.more")}">⋯</button>` : ""}</div><h2 class="chapter-title ${moment.title ? "" : "untitled"}" ${date ? `data-title-edit data-date="${esc(date)}" data-moment="${esc(moment.id)}" tabindex="0" title="${t("read.titleHint")}"` : ""} style="font-family:${esc(fontFamily(moment.font, ctx.catalog))}">${title}</h2>${moment.tags?.length ? `<div class="chapter-tags">${moment.tags.map((tag) => `<span>#${esc(tag)}</span>`).join("")}</div>` : ""}${moment.layoutTemplate === "text" || moment.layoutTemplate === "line" || moment.backdrop || moment.layers?.some((layer) => !(layer.kind === "photo" && !layer.mediaRef)) ? `<div class="chapter-canvas">${canvasHTML(moment, ctx, { readOnly: true, dayPage: false, liveTap: true })}</div>` : ""}${moment.layoutTemplate === "text" || moment.layoutTemplate === "line" ? "" : pageBodyHTML(moment, ctx)}${mediaListHTML(moment, ctx)}<footer class="chapter-foot">${bookBadge(moment.bookId, ctx)}${moment.isDemo ? `<span class="badge">${t("entry.sample")}</span>` : ""}</footer></section>`;
+  return `<section class="moment-chapter" id="moment-${esc(moment.id)}" data-moment-view="${esc(moment.id)}"><div class="chapter-head">${ctx.onlyPage ? "" : `<span class="chapter-no">${t("moment.chapter", { number: String(index + 1).padStart(2, "0") })}</span>`}${moment.time ? `<span class="chapter-time">${esc(moment.time)}</span>` : ""}${ctx.bookOf ? `<span class="chapter-book">${esc(ctx.bookOf(moment) || "")}</span>` : ""}${moment.mood ? `<span class="chapter-mood">${esc(moment.mood)}</span>` : ""}${moment.music && moment.music !== ctx.dayMusic ? musicChipHTML(findTrack(ctx.catalog, moment.music), ctx) : ""}${date && !moment.isDemo ? `<button class="chapter-edit" data-action="read-edit" data-date="${esc(date)}" data-moment="${esc(moment.id)}" aria-label="${t("read.edit")}"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5h3.8L18.6 9.2a2.1 2.1 0 0 0-3-3L5.3 16.5Z"/><path d="m14.3 7.6 3 3"/></svg>${t("day.edit")}</button>` : ""}${date ? `<button class="chapter-more" data-action="page-menu" data-date="${esc(date)}" data-moment="${esc(moment.id)}" aria-label="${t("read.more")}">⋯</button>` : ""}</div>${hasCanvas && titleOnPaper(moment) ? "" : `<h2 class="chapter-title ${moment.title ? "" : "untitled"}" ${date ? `data-title-edit data-date="${esc(date)}" data-moment="${esc(moment.id)}" tabindex="0" title="${t("read.titleHint")}"` : ""} style="font-family:${esc(fontFamily(moment.font, ctx.catalog))}">${title}</h2>`}${moment.tags?.length ? `<div class="chapter-tags">${moment.tags.map((tag) => `<span>#${esc(tag)}</span>`).join("")}</div>` : ""}${hasCanvas ? `<div class="chapter-canvas">${canvasHTML(moment, ctx, { readOnly: true, dayPage: false, liveTap: true })}</div>` : ""}${moment.layoutTemplate === "text" || moment.layoutTemplate === "line" ? "" : pageBodyHTML(moment, ctx)}${mediaListHTML(moment, ctx)}<footer class="chapter-foot">${bookBadge(moment.bookId, ctx)}${moment.isDemo ? `<span class="badge">${t("entry.sample")}</span>` : ""}</footer></section>`;
 }
 
 function growthHTML(date, ctx) {
@@ -100,11 +118,11 @@ export function dayDetailHTML(date, ctx, helpers) {
   const pagesHere = dayCounts(state, date, { samples: entry && entry.isDemo === true ? "only" : "exclude" }).pages;
   const stats = [
     // V10.41 (counts): pages (the day's own page if shown + its Moment pages), as labelled.
-    pagesHere ? t("day.statMoments", { count: pagesHere }) : "",
-    summary.photos ? t("day.statPhotos", { count: summary.photos }) : "",
-    summary.videos ? t("day.statVideos", { count: summary.videos }) : "",
-    summary.audios ? t("day.statAudios", { count: summary.audios }) : "",
-    summary.growth ? t("day.statGrowth", { count: summary.growth }) : "",
+    pagesHere ? countLabel(t, "day.statMoments", pagesHere) : "",
+    summary.photos ? countLabel(t, "day.statPhotos", summary.photos) : "",
+    summary.videos ? countLabel(t, "day.statVideos", summary.videos) : "",
+    summary.audios ? countLabel(t, "day.statAudios", summary.audios) : "",
+    summary.growth ? countLabel(t, "day.statGrowth", summary.growth) : "",
   ].filter(Boolean);
   // D3 (V10.44): a hidden day cover is not shown; a quiet row brings it back.
   const coverHidden = entry && isDayCover(entry) && entry.dayCoverHidden === true;
@@ -119,7 +137,7 @@ export function dayDetailHTML(date, ctx, helpers) {
   const bookIds = new Set((entry?.moments || []).map((moment) => moment.bookId || entry.bookId || ""));
   const bookOf = bookIds.size > 1 ? (moment) => state.books.find((book) => book.id === (moment.bookId || entry.bookId))?.title || "" : null;
   const moments = (entry?.moments || [])
-    .map((moment, index) => momentChapterHTML(moment, index, { ...ctx, dayMusic: music?.id || "", bookOf }, date))
+    .map((moment, index) => momentChapterHTML(moment, index, { ...ctx, dayMusic: music?.id || "", bookOf, onlyPage: (entry?.moments || []).length === 1 && !dayPage }, date))
     .join("");
   const growth = growthHTML(date, ctx);
   // V10.7: a record still being made says so, quietly, with a way back in.
@@ -137,5 +155,5 @@ export function dayDetailHTML(date, ctx, helpers) {
     !dayPage && !moments && !growth
       ? `<div class="empty">${t("calendar.empty")}<br><button class="primary" data-action="edit-date" data-date="${date}">${helpers.icon("plus")} ${t("calendar.add")}</button></div>`
       : "";
-  return `<article class="day-detail"><header class="day-detail-top"><button class="back-button" data-action="day-back">${helpers.icon("back")} ${t("calendar.title")}</button><span class="day-top-actions">${pagesHere > 1 ? `<button class="secondary day-toc-open" data-action="day-toc" data-date="${date}">${t("day.toc")}</button>` : ""}<button class="secondary day-edit-all" data-action="edit-date" data-date="${date}">${t("day.edit")}</button></span></header><div class="day-masthead"><span class="day-eyebrow">CAPIDAY · ${t("day.reading")}</span><h1>${esc(helpers.friendlyDate(date))}</h1><p class="day-story-title">${t("day.storyTitle")}</p>${stats.length ? `<p class="day-stats">${stats.map(esc).join(" · ")}</p>` : ""}${music ? `<div class="day-music">${musicChipHTML(music, ctx)}</div>` : ""}<span class="day-seal">${esc(entry?.mood || "✿")}</span></div>${banner}${contents}${dayPage}${moments}${growth}<button class="moment-cta in-day" data-action="quick-open" data-date="${date}"><span><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5h3.8L18.6 9.2a2.1 2.1 0 0 0-3-3L5.3 16.5Z"/><path d="m14.3 7.6 3 3"/></svg></span><span><b>${t("moment.ctaDay")}</b><small>${t("moment.ctaHint")}</small></span><i>›</i></button>${empty}<p class="home-quote">Some days become memories. All days become you.</p></article>`;
+  return `<article class="day-detail"><header class="day-detail-top"><button class="back-button" data-action="day-back">${helpers.icon("back")} ${t("calendar.title")}</button><span class="day-top-actions">${pagesHere > 1 ? `<button class="secondary day-toc-open" data-action="day-toc" data-date="${date}">${t("day.toc")}</button>` : ""}<button class="secondary day-edit-all" data-action="edit-date" data-date="${date}">${t("day.editDay")}</button></span></header><div class="day-masthead"><span class="day-eyebrow">CAPIDAY · ${t("day.reading")}</span><h1>${esc(helpers.friendlyDate(date))}</h1>${stats.length ? `<p class="day-stats">${stats.map(esc).join(" · ")}</p>` : ""}${music ? `<div class="day-music">${musicChipHTML(music, ctx)}</div>` : ""}<span class="day-seal">${esc(entry?.mood || "✿")}</span></div>${banner}${contents}${dayPage}${moments}${growth}<button class="moment-cta in-day" data-action="quick-open" data-date="${date}"><span><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5h3.8L18.6 9.2a2.1 2.1 0 0 0-3-3L5.3 16.5Z"/><path d="m14.3 7.6 3 3"/></svg></span><span><b>${t("moment.ctaDay")}</b><small>${t("moment.ctaHint")}</small></span><i>›</i></button>${empty}<p class="home-quote">Some days become memories. All days become you.</p></article>`;
 }

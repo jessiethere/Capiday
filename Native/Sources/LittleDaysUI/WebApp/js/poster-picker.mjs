@@ -67,8 +67,14 @@ export async function lightFrame(url, duration = 0, maxSide = 1280) {
   video.setAttribute("playsinline", "");
   video.preload = "auto";
   video.src = url;
+  // V10.111 (CAP-045): start loading now. Called during a tap, this is what
+  // lets an iOS web view load the video (it does not load one on its own).
+  const loaded = waitFor(video, "loadeddata");
   try {
-    await waitFor(video, "loadeddata");
+    video.load();
+  } catch {}
+  try {
+    await loaded;
     const length = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : duration;
     let best = null;
     for (const time of frameTimes(length)) {

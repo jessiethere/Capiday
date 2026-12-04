@@ -39,8 +39,10 @@ const shots = process.env.SHOTS || "";
     // 1. The profile area says what it is: this device's own space, no cloud account; default avatar = a letter.
     await settings();
     const me = page.locator(".s2-me");
+    // V10.111 (CAP-057): the first of four sections, 个人空间.
+    assert.match(await page.locator(".s2").innerText(), /个人空间[\s\S]*陪伴与偏好[\s\S]*数据与隐私[\s\S]*帮助与关于/);
     // V10.10: no name yet → 我的小世界 and a sprout mark (not “还没有名字”, not a letter, not an emoji).
-    assert.match(await me.innerText(), /MY CAPIDAY[\s\S]*我的小世界[\s\S]*本机个人空间[\s\S]*没有云端账号[\s\S]*给这个世界起个名字吧/);
+    assert.match(await me.innerText(), /我的小世界[\s\S]*本机个人空间[\s\S]*没有云端账号[\s\S]*给这个世界起个名字吧/);
     assert.equal(await page.locator(".s2-avatar .pm-sprout-chip svg").count(), 1, "no name yet: the sprout mark");
     assert.equal(await page.locator(".s2-avatar .pm-emoji").count(), 0);
     assert.equal(await page.locator(".settings-card").count(), 0, "no stack of big cards");
@@ -121,23 +123,26 @@ const shots = process.env.SHOTS || "";
     await page.waitForSelector(`.s2-pal [data-theme-id="${themes[0]}"][aria-pressed="true"]`);
     assert.equal(await page.locator('[data-action="reminder-toggle"]').isDisabled(), true, "reminders: iPhone app only");
     await page.locator('.s2-lang [data-action="language"][data-language="en"]').tap();
-    await page.waitForFunction(() => /Look & Preferences/.test(document.querySelector(".s2")?.textContent || ""));
-    assert.match(await page.locator(".s2").innerText(), /Your space on this device[\s\S]*Data & Privacy[\s\S]*About & More/);
+    await page.waitForFunction(() => /Companion & Preferences/.test(document.querySelector(".s2")?.textContent || ""));
+    assert.match(await page.locator(".s2").innerText(), /Your Space[\s\S]*Your space on this device[\s\S]*Companion & Preferences[\s\S]*Data & Privacy[\s\S]*Help & About/);
     assert.match(await page.locator(".s2-me").innerText(), /Jess/, "my name is not translated");
     assert.match(await page.locator(".s2-keeper").innerText(), /糯米/, "the companion's name is not translated");
     await noOverflow("en 390");
     await shot("03-english");
     await page.locator('.s2-lang [data-action="language"][data-language="zh-CN"]').tap();
-    await page.waitForFunction(() => /外观与偏好/.test(document.querySelector(".s2")?.textContent || ""));
+    await page.waitForFunction(() => /陪伴与偏好/.test(document.querySelector(".s2")?.textContent || ""));
     passed.push("look & preferences: palette choice kept after reload; language switch changes the interface only; reminder row explains itself");
 
     // 5. Data & privacy: storage, backup + restore, lock, two switches, AI not available (cannot be turned on), privacy notes.
     const data = page.locator(".privacy-card");
-    assert.match(await data.innerText(), /备份与恢复[\s\S]*只在这台设备上[\s\S]*AI 小管家[\s\S]*尚未接入[\s\S]*隐私说明/);
+    assert.match(await data.innerText(), /备份与恢复[\s\S]*只在这台设备上[\s\S]*隐私说明/);
+    // V10.111 (CAP-057): the not-connected AI switch is under 内部开发 (Labs is on in this suite).
+    assert.doesNotMatch(await data.innerText(), /AI (小管家|功能)/);
+    assert.match(await page.locator(".s2-dev").innerText(), /内部开发[\s\S]*测试记录[\s\S]*实验室[\s\S]*AI 功能[\s\S]*尚未接入/);
     assert.equal(await data.locator('[data-action="backup"]').count(), 1);
     assert.equal(await data.locator('[data-action="restore-backup"]').count(), 1);
     assert.equal(await data.locator('[data-action="lock-toggle"]').count(), 1);
-    const ai = data.locator('[data-action="keeper-toggle"][data-key="aiConsent"]');
+    const ai = page.locator('.s2-dev [data-action="keeper-toggle"][data-key="aiConsent"]');
     assert.equal(await ai.isDisabled(), true);
     assert.equal(await ai.getAttribute("aria-checked"), "false");
     await data.locator('[data-action="privacy-toggle"][data-privacy="hideToday"]').tap();
@@ -152,7 +157,8 @@ const shots = process.env.SHOTS || "";
 
     // 6. About & more: rows that open sheets; the last row clears the bottom navigation.
     const about = page.locator(".s2-about");
-    assert.match(await about.innerText(), /更新记录[\s\S]*功能介绍[\s\S]*许可证[\s\S]*示例内容[\s\S]*测试记录[\s\S]*实验室/);
+    assert.match(await about.innerText(), /帮助与关于[\s\S]*更新记录[\s\S]*功能介绍[\s\S]*许可证[\s\S]*示例内容/);
+    assert.doesNotMatch(await about.innerText(), /测试记录|实验室/);
     assert.match(await (await SS.settingsSheet(page, "licenses")).innerText(), /OFL|许可|Licen/);
     await SS.closeSheet(page);
     assert.equal(await (await SS.settingsSheet(page, "samples")).locator('[data-action="samples-remove"]').count(), 1);
@@ -169,7 +175,7 @@ const shots = process.env.SHOTS || "";
     await page.evaluate(() => document.querySelector("#app-scroll").scrollTo(0, 1e6));
     await page.waitForTimeout(200);
     const clear = await page.evaluate(() => {
-      const rows = [...document.querySelectorAll(".s2-about .s2-more-row")];
+      const rows = [...document.querySelectorAll(".s2 .s2-more-row")];
       const last = rows[rows.length - 1].getBoundingClientRect();
       const nav = document.querySelector("#navigation").getBoundingClientRect();
       return { bottom: last.bottom, nav: nav.top, height: last.height };
@@ -180,8 +186,8 @@ const shots = process.env.SHOTS || "";
     passed.push("about & more: updates (dot until read), tour, licences, samples, test log, labs open as sheets; last row clears the bottom navigation");
 
     // 7. “Back to the welcome page” only with the Labs sign-in page; it keeps everything.
-    assert.equal(await about.locator('[data-action="sign-out"]').count(), 1, "Labs on in this suite");
-    assert.match(await about.locator('[data-action="sign-out"]').innerText(), /回到欢迎页[\s\S]*数据保留/);
+    assert.equal(await page.locator('.s2-dev [data-action="sign-out"]').count(), 1, "Labs on in this suite");
+    assert.match(await page.locator('.s2-dev [data-action="sign-out"]').innerText(), /回到欢迎页[\s\S]*数据保留/);
     await SS.settingsSheet(page, "labs");
     await page.locator('.s2-sheet [data-action="labs-toggle"]').tap();
     await page.waitForSelector('.s2-sheet [data-action="labs-toggle"][aria-pressed="false"]');
@@ -190,8 +196,8 @@ const shots = process.env.SHOTS || "";
     await page.waitForSelector('.s2-sheet [data-action="labs-toggle"][aria-pressed="true"]');
     await SS.closeSheet(page);
     const before = await stored();
-    await about.locator('[data-action="sign-out"]').evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await about.locator('[data-action="sign-out"]').tap();
+    await page.locator('.s2-dev [data-action="sign-out"]').evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await page.locator('.s2-dev [data-action="sign-out"]').tap();
     await page.waitForSelector("#confirm-dialog[open]");
     assert.match(await page.locator("#confirm-message").innerText(), /这不是退出账号/);
     await page.locator("#confirm-ok").tap();

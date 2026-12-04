@@ -91,7 +91,9 @@ const shots = process.env.SHOTS || "";
     assert.equal(await page.locator("#media-usage").count(), 1);
     const hints = await data.locator("small").evaluateAll((els) => els.map((el) => el.textContent.trim().length));
     assert.ok(hints.every((n) => n <= 60), `short lines (${hints})`);
-    assert.equal(await data.locator('[data-key="aiConsent"]').isDisabled(), true);
+    // V10.111 (CAP-057): the AI placeholder left 数据与隐私 for 内部开发.
+    assert.equal(await data.locator('[data-key="aiConsent"]').count(), 0);
+    assert.equal(await page.locator('.s2-dev [data-key="aiConsent"]').isDisabled(), true);
     const notes = await SS.settingsSheet(page, "privacy");
     assert.match(await notes.innerText(), /只存在这台设备上[\s\S]*备份文件里有你的私人文字和照片[\s\S]*100 MB[\s\S]*别人看到你的手机[\s\S]*当天第一页下面[\s\S]*单独征得你的同意/);
     await SS.closeSheet(page);

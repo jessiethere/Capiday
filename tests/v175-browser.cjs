@@ -160,10 +160,14 @@ async function seed(page, fill) {
       await page.waitForTimeout(300);
       check("CAP-027 · 筛选 #旅行：只看到甲本、丙本", JSON.stringify(await visibleShelf(page)) === JSON.stringify(["bA", "bC"]), JSON.stringify(await visibleShelf(page)));
       await pull(page, "bC");
-      await page.locator('.pulled-book [data-action="book-step"][data-book="bC"][data-dir="-1"]').click();
+      // V10.111: 往前 / 往后 live in the ··· sheet, which stays open after a step.
+      await page.locator('.pulled-book [data-action="shelf-menu"][data-book="bC"]').click();
+      await page.waitForSelector("#choose-dialog[open] .shelf-menu-move");
+      await page.locator('#choose-dialog [data-action="book-step"][data-book="bC"][data-dir="-1"]').click();
       await page.waitForTimeout(400);
       check("CAP-027 · ‹ 往前：看得见的顺序变成 丙本、甲本", JSON.stringify(await visibleShelf(page)) === JSON.stringify(["bC", "bA"]), JSON.stringify(await visibleShelf(page)));
-      check("CAP-027 · 丙本在第一个时「往前」不可点", await page.locator('.pulled-book [data-action="book-step"][data-book="bC"][data-dir="-1"]').isDisabled());
+      check("CAP-027 · 丙本在第一个时「往前」不可点", await page.locator('#choose-dialog [data-action="book-step"][data-book="bC"][data-dir="-1"]').isDisabled());
+      await page.evaluate(() => document.querySelector("#choose-dialog").close());
       const order = (await read(page)).books.map((b) => b.id);
       check("CAP-027 · 存下的书架顺序：丙本排到甲本前面，其他书相对顺序不变", JSON.stringify(order) === JSON.stringify(["bC", "bA", "bB", "bD", "bE"]), JSON.stringify(order));
       check("CAP-025/027 · 没有页面错误", !errors.length, errors.join(" | "));

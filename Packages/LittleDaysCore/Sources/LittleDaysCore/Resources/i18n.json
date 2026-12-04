@@ -6825,8 +6825,8 @@
     "en": "Help me write a line"
   },
   "kp.do.writeHint": {
-    "zh": "需要 AI 小管家，还没有开放",
-    "en": "Needs the AI keeper, not available yet"
+    "zh": "需要 AI 功能，还没有开放",
+    "en": "Needs AI, not available yet"
   },
   "kp.do.chat": {
     "zh": "和{name}聊聊",
@@ -6841,8 +6841,8 @@
     "en": "These replies are made on this device. Your journal is not sent anywhere."
   },
   "kp.writeLater": {
-    "zh": "代写要等 AI 小管家，现在还没有。我不想假装会——你写，我来收。",
-    "en": "Writing for you needs the AI keeper, which isn't here yet. I won't pretend — you write, I'll keep it."
+    "zh": "代写要等 AI 功能，现在还没有。我不想假装会——你写，我来收。",
+    "en": "Writing for you needs AI, which isn't here yet. I won't pretend — you write, I'll keep it."
   },
   "kp.back": {
     "zh": "返回",
@@ -7001,8 +7001,8 @@
     "en": "Backup & restore"
   },
   "s2.ai": {
-    "zh": "AI 小管家",
-    "en": "AI Keeper"
+    "zh": "AI 功能",
+    "en": "AI features"
   },
   "s2.aiNot": {
     "zh": "尚未接入",
@@ -11815,7 +11815,7 @@
   "poster.pageCover": { "zh": "视频封面", "en": "Video cover" },
   "poster.nOf": { "zh": "第 {n} 个视频，共 {total} 个", "en": "Video {n} of {total}" },
   "shelf.arrange": { "zh": "调整书架位置", "en": "Move on the shelf" },
-  "shelf.arrangeHint": { "zh": "用「往前 / 往后」，或长按书脊拖动", "en": "Use ‹ ›, or hold a spine and drag it" },
+  "shelf.arrangeHint": { "zh": "也可以在书架上按住书脊拖动", "en": "or hold a spine and drag it" },
   "trash.title": { "zh": "最近删除", "en": "Recently Deleted" },
   "trash.count": { "zh": "{count} 项", "en": "{count} items" },
   "trash.note": { "zh": "删除的手帐本和页面会在这里保留 30 天，可以随时恢复；到期后自动永久删除。", "en": "Deleted journals and pages stay here for 30 days and can be restored; after that they're removed for good." },
@@ -11899,7 +11899,7 @@
   "liveAsk.thumbLive": { "zh": "第 {n} 张：Live，点一下改成静态", "en": "Photo {n}: Live — tap for still" },
   "liveAsk.thumbStill": { "zh": "第 {n} 张：静态，点一下改成 Live", "en": "Photo {n}: still — tap for Live" },
   "liveAsk.remember": { "zh": "以后都这样，不再询问", "en": "Do this every time; don't ask again" },
-  "liveAsk.later": { "zh": "随时可以在 设置 → 外观与偏好 → 导入 Live Photo 里改。", "en": "You can change this any time in Settings → Look & Preferences → Live Photos." },
+  "liveAsk.later": { "zh": "随时可以在 设置 → 陪伴与偏好 → 导入 Live Photo 里改。", "en": "You can change this any time in Settings → Companion & Preferences → Live Photos." },
   "liveAsk.go": { "zh": "添加照片", "en": "Add photos" },
   "liveAsk.bodyEach": { "zh": "有 {count} 张是 Live Photo。点 ▶ 先看看动态，再给每张选 Live 或静态。", "en": "{count} of these are Live Photos. Tap ▶ to see each one move, then choose Live or still for each." },
   "liveAsk.bodyEach1": { "zh": "这张是 Live Photo。点 ▶ 先看看动态，再选 Live 还是静态。", "en": "This one is a Live Photo. Tap ▶ to see it move, then choose Live or still." },
@@ -11973,5 +11973,24 @@
   "jot.exitDropHint": { "zh": "移到「最近删除」，30 天内可以恢复；已经存好的手帐不受影响。", "en": "Moves to Recently Deleted for 30 days. Saved journal pages aren't touched." },
   "jot.exitDropChanges": { "zh": "放弃这次的修改", "en": "Discard these changes" },
   "jot.exitDropChangesHint": { "zh": "草稿回到打开前的样子，不会被删除。", "en": "The draft goes back to how it was — it isn't deleted." },
-  "jot.changesDropped": { "zh": "这次的修改没有保留，草稿还是原来的样子。", "en": "Changes discarded — the draft is as it was." }
+  "jot.changesDropped": { "zh": "这次的修改没有保留，草稿还是原来的样子。", "en": "Changes discarded — the draft is as it was." },
+  "shelf.emptyTitle": { "zh": "书架还空着", "en": "The shelf is empty" },
+  "shelf.emptyBody": { "zh": "先做一本手帐，给日子找个地方放。", "en": "Make a journal first — a place for your days." },
+  "shelf.createFirst": { "zh": "＋ 做第一本手帐", "en": "＋ Make your first journal" },
+  "shelf.position": { "zh": "第 {n} 本，共 {total} 本", "en": "{n} of {total}" },
+  "shelf.noPagesYet": { "zh": "还没有页面", "en": "No pages yet" },
+  "s2.secMe": { "zh": "个人空间", "en": "Your Space" },
+  "s2.secPrefs": { "zh": "陪伴与偏好", "en": "Companion & Preferences" },
+  "s2.secHelp": { "zh": "帮助与关于", "en": "Help & About" },
+  "s2.secDev": { "zh": "内部开发", "en": "Developer" },
+  "s2.devNote": { "zh": "测试用，不影响手帐", "en": "for testing; journals untouched" },
+  "s2.devOff": { "zh": "收起内部开发选项", "en": "Hide developer options" },
+  "s2.devOnToast": { "zh": "已显示内部开发选项", "en": "Developer options shown" },
+  "s2.devOffToast": { "zh": "已收起内部开发选项", "en": "Developer options hidden" },
+  "day.statMoments1": { "zh": "{count} 页", "en": "{count} page" },
+  "day.statPhotos1": { "zh": "{count} 张照片", "en": "{count} photo" },
+  "day.statVideos1": { "zh": "{count} 段视频", "en": "{count} video" },
+  "day.statAudios1": { "zh": "{count} 段声音", "en": "{count} audio clip" },
+  "day.statGrowth1": { "zh": "{count} 次成长打卡", "en": "{count} check-in" },
+  "day.editDay": { "zh": "编辑这一天", "en": "Edit day" }
 }

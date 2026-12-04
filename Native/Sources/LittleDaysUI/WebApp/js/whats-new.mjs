@@ -4,6 +4,34 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.111",
+    date: "2026-12-04",
+    zh: {
+      title: "书架、设置、日历这一天更清爽；视频页在固定链接里也有封面",
+      items: [
+        "书架只在右上角「＋」新建手帐，书架上不再有虚线「＋」；还没有页面的书，书脊不写 NO.00，卡片写「还没有页面」。一本手帐都没有时，书架上会有一句话和「做第一本手帐」按钮。",
+        "抽出的书只留「放回书架」；点书架的空白处也能放回去。「往前放 / 往后放」收进书右上角的「···」，会写着是第几本，挪完菜单不关，可以连着挪；书架顺序不会被改乱。",
+        "设置分成四部分：个人空间、陪伴与偏好、数据与隐私、帮助与关于。测试记录、实验室和还没接入的 AI 开关放进单独的「内部开发」（连点版本号七下才出现），备份、最近删除、App 锁和隐私说明都还在原处。",
+        "日历的「这一天」：日期和数量只写一次；只有一页时不写「第 01 页」；纸上已经有同样的字时，上面不再重复标题（你写的字不会被改）；顶部按钮叫「编辑这一天」，和每页的「编辑」分开。英文写成 1 page · 1 photo。",
+        "视频页的封面：在 iPhone 打开的固定链接里，视频要等你点一下屏幕才能读，所以以前封面会失败、而且不再重试。现在失败会记下来以后再试，你下一次点屏幕时就补上封面；还没有封面时，管理页面和目录显示 ▶、时长和文件名，不再是空白纸。原视频文件不会被改动。",
+        "快速结果栏、录音、音乐和墙上便签的按钮换成同一套线条图标。",
+        "iPhone SE 上写一句时，键盘打开后问题缩成一行、完整显示，写字框和「说一句 / 加照片」都在保存栏上面。",
+      ],
+    },
+    en: {
+      title: "A calmer shelf, Settings and day page; video pages get covers on the pinned link",
+      items: [
+        "New journals come from the ＋ at the top right only — no dashed ＋ on the shelf. A journal with no pages shows no NO.00 on its spine, and its card says “No pages yet”. With no journals at all, the shelf shows one line and a “Make your first journal” button.",
+        "A pulled-out book keeps just “Put it back”, and a tap on the shelf's empty space puts it back too. “Earlier / Later” moved into the book's “···” menu, which shows its place and stays open so you can move it again. Your shelf order is kept.",
+        "Settings has four sections: Your Space, Companion & Preferences, Data & Privacy, Help & About. The test log, Labs and the AI switch that isn't connected yet moved to a separate Developer section (tap the version seven times). Backup, Recently Deleted, App Lock and the privacy notes stay where they were.",
+        "The day page shows the date and counts once; a one-page day drops “Page 01”; when the paper already shows the same words, the title above it is not repeated (your words are not changed); the top button is “Edit day”, apart from each page's “Edit”. Counts read “1 page · 1 photo”.",
+        "Video covers: on the pinned link on iPhone, a video can only be read after you tap the screen, so covers used to fail and were never tried again. Now a failed try is noted and tried again, and the cover is made on your next tap. Until then, Manage Pages and Contents show ▶, the length and the file name instead of blank paper. The video file itself is never changed.",
+        "The quick result bar, recording, music and wall-note buttons use the same line icons.",
+        "On iPhone SE, with the keyboard up in “Write a line”, the question is one whole line and the box with “Say it / Add photos” stays above the save bar.",
+      ],
+    },
+  },
+  {
     version: "10.110",
     date: "2026-12-04",
     zh: {

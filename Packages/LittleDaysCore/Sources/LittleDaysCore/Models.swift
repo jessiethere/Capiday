@@ -275,6 +275,9 @@ public struct JournalMedia: Codable, Identifiable, Equatable {
     /// V2 · black thumbnails: the cover frame was picked by the person / already checked for darkness.
     public var posterChosen: Bool?
     public var posterChecked: Bool?
+    /// V10.111 (CAP-045) · how many times making a cover failed (it is tried
+    /// again, up to a few times; absent once a cover is made).
+    public var posterTries: Int?
 }
 
 public struct JournalTextStyle: Codable, Equatable {

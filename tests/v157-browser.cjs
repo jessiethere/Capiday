@@ -1,6 +1,6 @@
 // V10.61 · 日历单日：阅读优先，整理按需 (design round V10.52 §2, approved).
 //  1. A day with 4 pages: the first page's content is on the first screen —
-//     no list of pages in front of it; 这一天的故事 + a small stats line.
+//     no list of pages in front of it; the date + a small stats line.
 //  2. 目录 (2+ pages) opens a sheet: 01–04, a picture or a paper swatch, time,
 //     photos, book; a row jumps to that page; ↗ opens it full screen.
 //  3. 整理这一天 opens the page manager for that day.
@@ -70,7 +70,8 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
       // 1 · Reading first.
       await openDay(dayA);
       assert.equal(await page.locator(".day-detail .day-contents, .day-detail .day-pages-head").count(), 0, "no list of pages before the pages");
-      assert.equal((await page.locator(".day-story-title").innerText()).trim(), zh ? "这一天的故事" : "The story of this day");
+      // V10.111: the date and counts once — no generic 这一天的故事 line.
+      assert.equal(await page.locator(".day-story-title").count(), 0);
       assert.match(await page.locator(".day-detail .day-stats").innerText(), zh ? /4 页/ : /4 pages/);
       const firstTop = await page.evaluate(() => {
         const scroller = document.getElementById("app-scroll");
@@ -82,7 +83,7 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
       const firstPhoto = await page.evaluate(() => document.querySelector("#moment-v157-1 img")?.getBoundingClientRect().top ?? 9999);
       assert.ok(firstPhoto < firstTop.h, `page 1's photo starts on the first screen (${Math.round(firstPhoto)})`);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/v157-day-${run.lang}-${run.w}.png` });
-      passed.push(`${run.lang} ${run.w}: a 4-page day opens on page 1 (title at ${Math.round(firstTop.top)} px, photo at ${Math.round(firstPhoto)} px of ${firstTop.h}); 这一天的故事 + a small stats line; no list in front`);
+      passed.push(`${run.lang} ${run.w}: a 4-page day opens on page 1 (title at ${Math.round(firstTop.top)} px, photo at ${Math.round(firstPhoto)} px of ${firstTop.h}); the date + a small stats line; no list in front`);
 
       // 4 · Book labels, as the pages belong to two books.
       const labels = await page.$$eval(".day-detail .chapter-book", (els) => els.map((e) => e.innerText.trim()));
