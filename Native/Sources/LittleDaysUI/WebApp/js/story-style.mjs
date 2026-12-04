@@ -76,6 +76,8 @@ export function decorate(page, kit, { seed = 0, max = 2, caption = false, makeId
   page.layers = (page.layers || []).filter((layer) => !layer.deco);
   const taken = page.layers.map(layerBox);
   if (caption) taken.push({ x: 50, y: 90, w: 86, h: 14 });
+  // V10.108: the question a page answers (每日一问) is a line across the top.
+  if (page.prompt) taken.push({ x: 50, y: 6, w: 88, h: 9 });
   const id = makeId || (() => Math.random().toString(36).slice(2, 10));
   const w = STICKER_W * DECO_SCALE,
     h = w * PAGE_RATIO;

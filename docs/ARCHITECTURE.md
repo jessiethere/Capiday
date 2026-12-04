@@ -571,6 +571,15 @@ Vapor 继续 `bash start.sh`，Swift 6.0+；Native 用 macOS + Xcode 16+ 打开 
 - **P0 根因（CAP-037）**：旧的 `bookLinkedDays` 和计数 `bookCounts` 规则不一致；现在删除只看 `visiblePages`，只写着书名的空日子改为指向它的页所在的书。
 - 测试：`tests/v211.test.mjs`（纯函数）、`tests/v211-browser.cjs`（118 项，zh / en）。
 
+## 2026-12-04 V10.108 「写一句」打字时的排版（CAP-039）
+
+- **保存栏**：`.jot-actions` 平时仍是 `position: sticky; bottom: 0`；`html.kb-open body.typing` 时（键盘协调器 `updateVisibleArea()` 给出的状态，和工具面板同一套）改为 `position: fixed; top: calc(var(--vv-top) + var(--vv-h)); transform: translateY(-100%)`，贴在键盘线上；`#app-scroll:has(.jot-page)` 底部多留 88px。原因：sticky 的「底」跟着滚动区 / 布局视口走，iPhone 键盘弹起时 WKWebView 只缩可见区，sticky 落在屏幕中间。
+- **不在打字时重画预览**：`refreshJotPreview` 在 `kb-open` 且光标在 `#jot-text` 时只更新保存 / 不要了按钮状态，预览标记为过期，`#jot-text` focusout 后再画；空预览这时改一句「收起键盘，就能看到这一页」（保持原高度）。
+- **草稿**：输入时 `keepJotDraftSoon()`（400ms 防抖），离开 / 保存 / focusout / `visibilitychange: hidden` 立即 `keepJotDraft()`；`clearJotDraft()` 清掉待写入的计时，保存后草稿不会被写回。
+- **不自动放光标**：`openJot` 只在 `pointer: fine`（鼠标 / 触控板）时自动聚焦；iPhone 上程序聚焦不会弹键盘，却会让页面按「键盘已弹起」排版。
+- **布局**：`.jot-page` 两列网格，`说一句`（`.take.idle`）和 `.jot-photos` 同一行；录音中 / 已保留录音时 `.take` 占整行。输入框 `field-sizing: content`（不支持的浏览器保持原高度），键盘弹起时最大高度按 `--vv-h` 计算；`revealField` 对 `#jot-text` 以整个框的底边（而不是第一行）判断是否在保存栏上方。键盘弹起时 `.jot-suggest` 收起、`.jot-prompt` 只留问题（最多两行）、`不要了` 不在这一行。
+- **其他**：`askConfirm({ danger })` 给确认按钮加 `.danger`；`DRAFT_LONG` 改成 i18n 键；`decorate()` 在有 `page.prompt` 的页面避开顶部问题行；新 i18n 键 `draft.*Long`、`jot.discardAskWords`、`jot.count`、`jot.previewLater`。没有新的存储键、数据字段或 Swift 改动。
+
 ## 2026-12-04 V10.107 Live Photo 预览与逐张选择
 
 - `askLiveOrStill(count, { items })`：`items[i] = { thumb, motion: () => Promise<Blob|null> }`，每张 Live Photo 一项；没有 items 时退回 V10.106 的整批两选项。返回值不变（每张一个布尔，或取消时 null）。

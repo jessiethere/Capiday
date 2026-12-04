@@ -31034,3 +31034,158 @@ button.live-badge::after {
   height: 100%;
   object-fit: contain;
 }
+
+/* ---------- V10.108 · 写一句 while typing (CAP-039) ----------
+   The save bar was "sticky to the bottom of the page", which with the iPhone
+   keyboard up landed in the middle of the screen, over 说一句 / 加照片. While
+   the keyboard is up it now rides just above the keyboard (the same visible
+   area the type bar and panels use), in one short row, and the page keeps
+   room under its last line for it. 不要了 keeps its place when it is not
+   offered, so the row never re-wraps as the first letter is typed. */
+.jot-actions .jot-discard.is-off {
+  visibility: hidden;
+  pointer-events: none;
+}
+.jot-preview {
+  min-height: 64px;
+}
+@media (pointer: coarse) {
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-actions {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: calc(var(--vv-top, 0px) + var(--vv-h, 52dvh));
+    bottom: auto;
+    transform: translateY(-100%);
+    z-index: 40;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 8px 16px;
+    border-top: 1px solid var(--line, #e3dccf);
+    background: var(--cream, var(--c-f6f1e8, #f6f1e8));
+    /* iOS's ⌃ ⌄ ✓ bar floats a little below the keyboard line it reports:
+       no strip of the page shows between the two. */
+    box-shadow: 0 28px 0 0 var(--cream, var(--c-f6f1e8, #f6f1e8));
+  }
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-actions .jot-discard {
+    display: none;
+  }
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-actions .jot-studio {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-actions .jot-save {
+    flex: none;
+    min-height: 40px;
+    min-width: 96px;
+  }
+  html.kb-open body.typing:not(.typing-dialog) #app-scroll:has(.jot-page) {
+    padding-bottom: calc(var(--kb, 0px) + 88px);
+  }
+}
+/* V10.108 · From the customer pass:
+   - answering 每日一问 the question card is taller, so 说一句 still went under
+     the bar: while the keyboard is up the question shows as one quiet block
+     (no kicker, no 不用这个问题), and the "try today's question" card steps
+     aside — what you write and 说一句 stay above the bar;
+   - how much is left near the 4000-character limit;
+   - 不要了 in the confirmation reads as throwing away;
+   - 加照片 / Add photos fits its tile. */
+@media (pointer: coarse) {
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-suggest {
+    display: none;
+  }
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-prompt {
+    padding: 8px 12px;
+  }
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-prompt :is(small, .text-button) {
+    display: none;
+  }
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-prompt p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 15px;
+  }
+}
+.jot-words {
+  display: grid;
+  gap: 4px;
+}
+.jot-count {
+  justify-self: end;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--t-6f675d, #6F675D);
+}
+.jot-count[hidden] {
+  display: none;
+}
+#confirm-ok.danger {
+  background: var(--c-a0504f, #A0504F);
+  border-color: var(--c-a0504f, #A0504F);
+  color: var(--t-ffffff, #ffffff);
+}
+/* 说一句 and 加照片 side by side (one row instead of two): with the keyboard
+   up both stay above the save bar, and a finger reaching for 加照片 no longer
+   lands on 到手帐工作室里继续 (customer pass). A recording or a kept voice
+   note takes the whole row again. */
+.jot-page {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.jot-page > * {
+  grid-column: 1 / -1;
+}
+.jot-page > .take.idle {
+  grid-column: 1;
+}
+.jot-page > .take.idle + .jot-photos {
+  grid-column: 2;
+  align-items: center;
+}
+.jot-add-photo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 15px;
+}
+.jot-add-photo svg {
+  width: 20px;
+  height: 20px;
+}
+/* The box grows with what is written (where the browser can), up to a
+   comfortable height; with the keyboard up, up to what fits above the bar. */
+.jot-words textarea {
+  field-sizing: content;
+  max-height: 50dvh;
+  resize: none;
+}
+/* The bar keeps one row on a small phone too. */
+.jot-actions {
+  flex-wrap: nowrap;
+}
+.jot-actions .jot-studio {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.jot-actions .jot-save {
+  flex: none;
+  min-width: 96px;
+}
+@media (pointer: coarse) {
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-words textarea {
+    max-height: max(96px, calc(var(--vv-h, 50dvh) - var(--sat, 0px) - 250px));
+    /* a small phone (SE): the box fits between the title and the bar */
+    min-height: min(110px, max(72px, calc(var(--vv-h, 50dvh) - var(--sat, 0px) - 160px)));
+  }
+}

@@ -151,7 +151,10 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
       await page.locator('[data-action="today-write"]').tap();
       await page.waitForSelector('.jot-page[data-from="free"]');
       await page.waitForTimeout(150);
-      check("自己写：直接可以输入（光标在输入框）", await page.evaluate(() => document.activeElement?.id === "jot-text"));
+      // V10.108 (CAP-039): on a phone the page no longer puts the caret in the
+      // field by itself (an iPhone shows no keyboard for it; the page was laid
+      // out for one anyway). A tap on the field starts typing.
+      check("自己写：手机上不自己放光标（点一下输入框才弹键盘，CAP-039）", await page.evaluate(() => document.activeElement?.id !== "jot-text"));
       check("自己写：没有内容时不能保存", await page.locator(".jot-save").isDisabled());
       const line = "今天在 café 写下 a mixed line 🙂";
       await page.locator("#jot-text").fill(line);

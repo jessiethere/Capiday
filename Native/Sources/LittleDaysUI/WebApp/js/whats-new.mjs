@@ -4,6 +4,30 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.108",
+    date: "2026-12-04",
+    zh: {
+      title: "「写一句」打字更顺了：保存栏贴着键盘，页面不再跳",
+      items: [
+        "键盘弹起时，「到手帐工作室里继续 / 保存」贴在键盘正上方，排成一行，不再停在屏幕中间盖住「说一句」「加照片」。",
+        "打字时页面不动：手帐预览等收起键盘再画，草稿在停手后自动存（离开页面或切到后台时立刻存）。",
+        "「说一句」和「加照片」并排放在输入框下面；回答每日一问时，问题会缩成一小行，写的字和这两个按钮都在键盘上方。",
+        "输入框会随着字数长高，写长一点也看得全；快到 4000 字时会显示还剩多少。",
+        "「不要了」的确认说得更清楚（没录音就不提录音），确认按钮是红色；打开页面时不再假装键盘已经弹起。",
+      ],
+    },
+    en: {
+      title: "Writing a line feels calm now: Save rides on the keyboard, nothing jumps",
+      items: [
+        "With the keyboard up, “Continue in the Journal Studio / Save” sits right on top of the keyboard in one row, instead of floating mid-screen over “Say it” and “Add photos”.",
+        "Nothing moves while you type: the page preview waits until the keyboard closes, and the draft is kept a moment after you stop (at once when you leave or switch apps).",
+        "“Say it” and “Add photos” sit side by side under the text; answering the daily question, the question shrinks to one line so your words and both buttons stay above the keyboard.",
+        "The text box grows as you write; close to the 4,000-character limit it shows how much is used.",
+        "“Discard” asks more plainly (no mention of a voice note when there is none) with a red button; opening the page no longer acts as if the keyboard were up.",
+      ],
+    },
+  },
+  {
     version: "10.107",
     date: "2026-12-04",
     zh: {

@@ -515,7 +515,8 @@ function scheduleDraft() {
 // The save state at the top of the editor: saved / saving / not saved (tap to
 // retry). The long wording stays for screen readers.
 let draftState = "saved";
-const DRAFT_LONG = { saved: "已保存在本机", saving: "正在保存…", failed: "还没保存下来，请勿关闭页面" };
+// V10.108: interface keys (the English screen reader read the Chinese words).
+const DRAFT_LONG = { saved: "draft.savedLong", saving: "draft.savingLong", failed: "draft.failedLong" };
 // Saved is about the device (the words are stored); Draft / Completed is
 // about the record (still being made, or finished). Both show at the top.
 let studioTouched = false; // something changed since the editor was opened
@@ -8124,7 +8125,16 @@ function readJotDraft() {
 function jotHasContent(j = jot) {
   return Boolean(j && (String(j.text || "").trim() || j.voice || j.photos?.length));
 }
+// V10.108 (CAP-039) · Typing writes the draft a moment after the last key
+// (not on every key); leaving the page, saving or the App going to the
+// background writes it at once.
+let jotDraftTimer = 0;
+function keepJotDraftSoon() {
+  clearTimeout(jotDraftTimer);
+  jotDraftTimer = setTimeout(keepJotDraft, 400);
+}
 function keepJotDraft() {
+  clearTimeout(jotDraftTimer);
   if (!jot) return;
   try {
     if (jotHasContent()) localStorage.setItem(JOT_KEY, JSON.stringify({ from: jot.from, date: jot.date, prompt: jot.prompt, text: jot.text, voice: jot.voice, photos: jot.photos, book: jot.book, at: new Date().toISOString() }));
@@ -8132,6 +8142,7 @@ function keepJotDraft() {
   } catch {}
 }
 function clearJotDraft() {
+  clearTimeout(jotDraftTimer);
   try {
     localStorage.removeItem(JOT_KEY);
   } catch {}
@@ -8174,7 +8185,10 @@ function openJot({ from = "free" } = {}) {
   render();
   $("#app-scroll").scrollTop = 0;
   if (from === "say") startTake("jot");
-  else if (from !== "reminder" || !jotHasContent()) setTimeout(() => $("#jot-text")?.focus({ preventScroll: true }), 60);
+  // V10.108 (CAP-039): only with a mouse / trackpad. On an iPhone a field
+  // focused by the page gets no keyboard, yet it counted as typing — the
+  // page was laid out for a keyboard that was not there.
+  else if ((from !== "reminder" || !jotHasContent()) && !matchMedia("(pointer: coarse)").matches) setTimeout(() => $("#jot-text")?.focus({ preventScroll: true }), 60);
 }
 function jotBookName() {
   return state().books.find((b) => b.id === jot?.book)?.title || "";
@@ -8202,11 +8216,11 @@ function jotPage() {
   const asked = jot.prompt
     ? `<div class="jot-prompt"><small>${t("prompt.kicker")}</small><p>${esc(Prompts.pagePromptText(jot, languageCode()))}</p><button class="text-button" data-action="jot-prompt-off">${t("jot.promptOff")}</button></div>`
     : `<button class="jot-suggest" data-action="jot-prompt-on"><small>${t("jot.tryPrompt")}</small><span>${esc(promptLine(todayPromptItem()))}</span></button>`;
-  const words = `<label class="jot-words"><span class="visually-hidden">${t("jot.words")}</span><textarea id="jot-text" data-jot-text rows="4" maxlength="4000" placeholder="${esc(t(jot.prompt ? "jot.answerHint" : "jot.wordsHint"))}" lang="">${esc(jot.text)}</textarea></label>`;
+  const words = `<label class="jot-words"><span class="visually-hidden">${t("jot.words")}</span><textarea id="jot-text" data-jot-text rows="4" maxlength="${JOT_MAX}" placeholder="${esc(t(jot.prompt ? "jot.answerHint" : "jot.wordsHint"))}" lang="">${esc(jot.text)}</textarea>${jotCountHTML()}</label>`;
   const photos = `<div class="jot-photos" role="group" aria-label="${t("jot.photos")}">${jot.photos.map((p, i) => `<span class="jot-thumb"><img src="${esc(safePhoto(p.reference))}" alt=""><button data-action="jot-photo-remove" data-at="${i}" aria-label="${t("jot.photoRemove")}">×</button></span>`).join("")}<button class="jot-add-photo" data-action="jot-photo">${icon("photo")}<span>${t(jot.photos.length ? "jot.morePhotos" : "jot.addPhoto")}</span></button></div>`;
   const where = `<div class="story-where jot-where"><button class="story-book-btn" data-action="jot-book" aria-haspopup="dialog" aria-label="${esc(jot.book ? t("pick.intoLabel", { name: jotBookName() }) : t("jot.chooseBook"))}"><span class="sb-into">${t("story.into")}</span><b class="sb-name">${esc(jot.book ? jotBookName() : t("jot.chooseBook"))}</b><svg class="sb-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><label class="story-day"><span>${t("story.day")}</span><input type="date" data-jot-date value="${esc(jot.date)}" max="${dateKey()}" aria-label="${t("story.day")}"></label></div>`;
   const ready = jotHasContent();
-  return `<header class="story-bar jot-bar">${back}<h1>${esc(title)}</h1><span class="jot-bar-end"></span></header><section class="jot-page" data-from="${esc(jot.from)}">${asked}${words}${takeHTML("jot")}${photos}${where}<div class="jot-preview-wrap"><small class="jot-preview-label">${t("jot.preview")}</small><div class="jot-preview" aria-live="polite">${jotPreviewHTML()}</div></div><div class="jot-actions"><button class="text-button jot-studio" data-action="jot-studio">${t("jot.toStudio")}</button>${ready ? `<button class="text-button jot-discard" data-action="jot-discard">${t("jot.discard")}</button>` : ""}<button class="primary jot-save" data-action="jot-save" ${ready && !jotSaving ? "" : "disabled"}>${t(jotSaving ? "draft.saving" : "save")}</button></div></section>`;
+  return `<header class="story-bar jot-bar">${back}<h1>${esc(title)}</h1><span class="jot-bar-end"></span></header><section class="jot-page" data-from="${esc(jot.from)}">${asked}${words}${takeHTML("jot")}${photos}${where}<div class="jot-preview-wrap"><small class="jot-preview-label">${t("jot.preview")}</small><div class="jot-preview" aria-live="polite">${jotPreviewHTML()}</div></div><div class="jot-actions"><button class="text-button jot-studio" data-action="jot-studio">${t("jot.toStudio")}</button><button class="text-button jot-discard${ready ? "" : " is-off"}" data-action="jot-discard"${ready ? "" : ' tabindex="-1" aria-hidden="true"'}>${t("jot.discard")}</button><button class="primary jot-save" data-action="jot-save" ${ready && !jotSaving ? "" : "disabled"}>${t(jotSaving ? "draft.saving" : "save")}</button></div></section>`;
 }
 function jotPreviewHTML() {
   if (!jotHasContent()) return `<p class="jot-preview-empty">${t("jot.previewEmpty")}</p>`;
@@ -8218,13 +8232,47 @@ function jotPreviewHTML() {
   }
 }
 let jotPreviewTimer = 0;
+// V10.108 (CAP-039) · While the words are being typed on a phone the page
+// preview (behind the keyboard anyway) is not redrawn: redrawing it changed
+// the page height on every pause and the page jumped under the caret. It is
+// drawn once the caret leaves the words.
+let jotPreviewStale = false;
+// V10.108: close to the limit, how much is left (it used to stop silently).
+const JOT_MAX = 4000;
+function jotCountHTML() {
+  const n = String(jot?.text || "").length;
+  return `<small class="jot-count" aria-live="polite"${n >= JOT_MAX - 400 ? "" : " hidden"}>${t("jot.count", { n: n.toLocaleString(locale()), max: JOT_MAX.toLocaleString(locale()) })}</small>`;
+}
+function jotTypingWords() {
+  return document.documentElement.classList.contains("kb-open") && document.activeElement?.id === "jot-text";
+}
 function refreshJotPreview(now = false) {
   clearTimeout(jotPreviewTimer);
+  const ready = jotHasContent();
+  const save = $(".jot-save");
+  if (save) save.disabled = !ready || jotSaving;
+  const discard = $(".jot-discard");
+  if (discard) {
+    discard.classList.toggle("is-off", !ready);
+    if (ready) discard.removeAttribute("aria-hidden"), discard.removeAttribute("tabindex");
+    else discard.setAttribute("aria-hidden", "true"), discard.setAttribute("tabindex", "-1");
+  }
   const paint = () => {
+    if (page !== "jot") return;
+    if (jotTypingWords()) {
+      jotPreviewStale = true;
+      // The words were taken: the empty preview says when the page shows
+      // (same size, so nothing moves).
+      const empty = $(".jot-preview-empty");
+      if (empty && ready && empty.textContent !== t("jot.previewLater")) {
+        empty.style.minHeight = `${empty.offsetHeight}px`;
+        empty.textContent = t("jot.previewLater");
+      }
+      return;
+    }
+    jotPreviewStale = false;
     const box = $(".jot-preview");
-    if (box && page === "jot") box.innerHTML = jotPreviewHTML();
-    const save = $(".jot-save");
-    if (save) save.disabled = !jotHasContent() || jotSaving;
+    if (box) box.innerHTML = jotPreviewHTML();
   };
   if (now) paint();
   else jotPreviewTimer = setTimeout(paint, 280);
@@ -8232,8 +8280,21 @@ function refreshJotPreview(now = false) {
 document.addEventListener("input", (event) => {
   if (!jot || !event.target.matches?.("[data-jot-text]")) return;
   jot.text = event.target.value;
-  keepJotDraft();
+  const count = $(".jot-count");
+  if (count) count.outerHTML = jotCountHTML();
+  keepJotDraftSoon();
   refreshJotPreview();
+});
+document.addEventListener("focusout", (event) => {
+  if (!jot || event.target?.id !== "jot-text") return;
+  keepJotDraft();
+  // A long text read from its start once the keyboard is down.
+  event.target.scrollTop = 0;
+  // after typing mode has ended (focusout below clears it 120 ms later)
+  if (jotPreviewStale) setTimeout(() => jot && !jotTypingWords() && refreshJotPreview(true), 160);
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && jot) keepJotDraft();
 });
 document.addEventListener("change", (event) => {
   if (!jot || !event.target.matches?.("[data-jot-date]")) return;
@@ -8317,7 +8378,8 @@ async function jotAction(actionName, target) {
   if (actionName === "jot-save") return saveJot();
   if (actionName === "jot-studio") return jotToStudio();
   if (actionName === "jot-discard") {
-    if (!(await askConfirm(t("jot.discardAsk"), { ok: t("jot.discard") }))) return;
+    // V10.108: only mention the voice note when there is one.
+    if (!(await askConfirm(t(jot.voice || take ? "jot.discardAsk" : "jot.discardAskWords"), { ok: t("jot.discard"), danger: true }))) return;
     dropTake();
     clearJotDraft();
     jot = null;
@@ -11827,11 +11889,13 @@ function openReflectionDialog(period, key) {
 }
 // In-page confirmation: works the same on localhost, in the iOS shell and on a
 // hosted link (where browser confirm() dialogs are unavailable).
-function askConfirm(message, { ok = "", cancel = "" } = {}) {
+function askConfirm(message, { ok = "", cancel = "", danger = false } = {}) {
   const dialog = $("#confirm-dialog");
   $("#confirm-message").textContent = message;
   $("#confirm-cancel").textContent = cancel || t("cancel");
   $("#confirm-ok").textContent = ok || t("confirm.ok");
+  // V10.108: an answer that throws something away looks like one.
+  $("#confirm-ok").classList.toggle("danger", danger);
   dialog.returnValue = "";
   dialog.showModal();
   $("#confirm-cancel").focus();
@@ -20016,9 +20080,14 @@ function revealField(field) {
   const band = visibleBand();
   if (!band.up) return field.scrollIntoView({ block: "nearest" });
   const visibleTop = band.top;
-  const visibleBottom = band.bottom;
+  let visibleBottom = band.bottom;
+  // V10.108 (CAP-039): 写一句's save bar rides on the keyboard.
+  const bar = field.closest(".jot-page")?.querySelector(".jot-actions");
+  if (bar && getComputedStyle(bar).position === "fixed") visibleBottom = Math.min(visibleBottom, bar.getBoundingClientRect().top);
   const r = field.getBoundingClientRect();
-  const line = Math.min(r.bottom, r.top + 48);
+  // 写一句's box is short while the keyboard is up: all of it (the line being
+  // typed may be its last) stays above the bar.
+  const line = field.id === "jot-text" ? r.bottom : Math.min(r.bottom, r.top + 48);
   if (r.top >= visibleTop + 56 && line <= visibleBottom - 12) return;
   let scroller = field.parentElement;
   while (scroller && scroller !== document.body) {

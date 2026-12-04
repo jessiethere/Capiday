@@ -10829,6 +10829,30 @@
     "zh": "不要了",
     "en": "Discard"
   },
+  "draft.savedLong": {
+    "zh": "已保存在本机",
+    "en": "Saved on this device"
+  },
+  "draft.savingLong": {
+    "zh": "正在保存…",
+    "en": "Saving…"
+  },
+  "draft.failedLong": {
+    "zh": "还没保存下来，请勿关闭页面",
+    "en": "Not saved yet. Please keep this page open."
+  },
+  "jot.discardAskWords": {
+    "zh": "不要这一篇了吗？这里写的内容都会清掉（已经保存的手帐不受影响）。",
+    "en": "Discard this? Everything written here will be cleared (saved pages stay as they are)."
+  },
+  "jot.count": {
+    "zh": "{n} / {max} 字",
+    "en": "{n} / {max} characters"
+  },
+  "jot.previewLater": {
+    "zh": "收起键盘，就能看到这一页。",
+    "en": "Close the keyboard to see the page."
+  },
   "jot.discardAsk": {
     "zh": "不要这一篇了吗？写的字和录的声音都会清掉（已经保存的手帐不受影响）。",
     "en": "Discard this? The words and the voice note here will be cleared (saved pages stay as they are)."
