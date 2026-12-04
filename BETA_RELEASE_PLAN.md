@@ -425,6 +425,26 @@
 
 **上传（成功）**：Founder 在 Xcode → Settings → Accounts 重新登录（不退出 Xcode）后，2026-12-03 **13:55 EST** 用同一个归档「Capiday 0.2.0 (7)」和 `ExportOptions-internal.plist` 运行 `xcodebuild -exportArchive … -allowProvisioningUpdates`：`Upload succeeded`、`Uploaded package is processing`、**EXPORT SUCCEEDED**。分发日志（`LittleDays_2026-12-03_13-54-35.876.xcdistributionlogs`）：BundleVersion 7、0.2.0、`testFlightInternalTestingOnly: true`（只限内部测试）、发布描述文件里有 `iCloud.com.capiday.app`。下午这次会话里先失败了 3 次（13:49、13:51、13:52，其中一次在命令沙盒外运行，排除沙盒原因），原因与上午相同（Xcode 账号列表为空）；Founder 重新登录后第 4 次成功。**Apple 处理完成 TBD；发给测试者 TBD。**
 
+### Gate 检查：0.3.0 (11)（2026-12-04，V10.110，提交 7a62d21；**未上传**）
+
+| # | 结果 |
+|---|---|
+| 1 | ✅ BUG_BACKLOG 没有 P0（V10.110 审查也没有发现 P0） |
+| 2 | ✅ 没有未修的 P1。CAP-046 / 047 / 048 都是 Fixed — Pending Device Verification；CAP-037–043 仍在等真机 |
+| 3 | ⚠️ 网页：148 个浏览器测试文件全部通过（v132 修好后通过；v201–v208 是缺 Pillow 的环境问题，换 Python 重跑通过；v203、v210 在并行时超时，单独跑通过）。<br>Debug 模拟器编译 BUILD SUCCEEDED。模拟器里检查了：写一句新布局、软键盘时保存栏贴在键盘上方、返回时的四个选项、保存草稿后回首页。<br>**录音没在模拟器测；真机 TBD** |
+| 4 | ✅ 模拟器升级测试 `run-upgrade.sh 99afb03 7a62d21`，即 0.3.0 (10) → (11)，用合成数据，专用模拟器测完已删除。<br>旧版、新版第一次启动、新版第二次启动读到的数据**完全相同**（md5 一致）：书、页、正文、日草稿、写一句草稿（文字、问题、手帐本、时间、2 个文件可读）、计划、打卡、Captain、媒体 5/5、schemaVersion 1、没有救援页 |
+| 5 | ✅ 网页回归里 v161、v163 通过；真机 TBD |
+| 6 | ✅ `npm test` 446/446；Python 外壳 25/25；`sync_native_web.py --check` 一致；LittleDaysCore `swift test` 9/9；新测试 v215 共 68 项 |
+| 7 | ✅ 从干净副本（`git archive` 7a62d21）做 Release 归档：ARCHIVE SUCCEEDED（`~/Library/Developer/Xcode/Archives/2026-12-04/Capiday 0.3.0 (11).xcarchive`）。<br>`com.capiday.app`、Capiday、0.3.0 (11)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`；包内网页是 V10.110 |
+| 8 | ⚠️ 已知问题见下面的发布记录；真机检查清单见 docs/UIUX_AUDIT_V10_110.md 第 8 节 |
+| 9 | ✅ 构建号 11 > 10（10 已归档但没有上传）；Bundle ID、存储键不变；数据模型没有变 |
+
+**上传：没有做**，等 Founder 同意。同意后在项目目录运行：
+
+`xcodebuild -exportArchive -archivePath "$HOME/Library/Developer/Xcode/Archives/2026-12-04/Capiday 0.3.0 (11).xcarchive" -exportOptionsPlist tools/mac/testflight/ExportOptions-internal.plist -exportPath /tmp/capiday-rel11/export -allowProvisioningUpdates`
+
+（只限内部测试。0.3.0 (10) 不用再上传，(11) 已经包含它的全部内容。）
+
 ### Gate 检查：0.3.0 (10)（2026-12-04，V10.103–V10.109，提交 99afb03；**未上传**）
 
 | # | 结果 |
@@ -550,6 +570,29 @@
 ## 5. 发布记录
 
 每个 Build 一条，追加在最上面。
+
+### 0.3.0 (11)
+
+- **Version / Build Number**：0.3.0 (11)
+- **Release Date**：
+  - 上传：**还没有**（Release 归档已经做好，等 Founder 同意）；
+  - Apple 处理：TBD；
+  - 发给测试者：TBD。
+- **代码**：7a62d21（网页 V10.110）。包含 V10.103–V10.110，比 (10) 多了：
+  - 写一句 / 每日一问改成一页手帐；
+  - 返回时给选择；
+  - 主题颜色归档；
+  - 主按钮颜色和线条图标统一。
+- **Known Issues**：
+  - **真机全部 TBD**。重点：
+    - 写一句里中文拼音输入时，保存栏和光标的位置；
+    - iPhone SE 打字时，问题标题被切掉一半；
+    - 「记录日期」打开系统日期选择器；
+    - 预览的安全区；
+    - 录音。
+  - CAP-045（固定链接里视频没有封面）还没修。
+- **Regression Test Results**：见上面 Gate 0.3.0 (11)。
+- **TestFlight Status**：未上传。
 
 ### 0.3.0 (10)
 

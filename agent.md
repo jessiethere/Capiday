@@ -136,6 +136,9 @@
     - 收起键盘后返回，出现「这次写的要怎么放？」四个选项；
     - 选保存草稿，回到首页，提示「草稿留着了…」。
     - 模拟器里多了一份合成草稿「Rainy morning, warm tea by the window.」。
+  - Release：从干净副本（`git archive` 7a62d21）归档 ARCHIVE SUCCEEDED，`com.capiday.app` 0.3.0 (11)，包内网页是 V10.110；**未上传**。
+  - 升级测试 0.3.0 (10) 99afb03 → (11) 7a62d21：旧版和新版两次启动读到的数据 md5 完全一致（写一句草稿、媒体 5/5、schemaVersion 1）；专用模拟器测完已删除。
+  - 固定链接第 153 版（`1796404187-886b`，label「V10.110 写一句像手帐、设计统一」），只替换 index.html、app.js、styles.css、js/day-view.mjs、js/personal-ui.mjs、js/whats-new.mjs、shared/i18n.json。
   - **录音没有在模拟器里测；真机全部 TBD**。
   - 截图在本机 scratchpad（before / after4–8 / flow），没有提交。
 - **已知问题**：
