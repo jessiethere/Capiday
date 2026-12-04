@@ -64,6 +64,16 @@
 
 ## 更新日志
 
+### 2026-12-04 — 记录 Bug CAP-039：「写一句 / 自己写」页打字不顺（未改代码）
+
+- **需求**：Founder「write a line 有bug 页面 每次输入文字都很不顺畅」，附 3 张 iPhone 截图（英文 Write freely：键盘弹起后 Continue in the Journal Studio / Save 一栏浮在屏幕中间，盖住 Say it；Into 那一行被顶出屏幕上方；打字后预览出现、页面跳动）。按 BUG_BACKLOG §3 记录，**不改代码**。
+- **做了什么**：查重（CAP-002、CAP-012、CAP-028 都是键盘排版，但不是这一页的保存栏和预览，不算重复）→ 新建 **CAP-039**（P2，New）→ 写入总表和条目（复现步骤、预期 / 实际、推测原因、修复建议、目标 0.3.0 (10)）。
+- **复现**：Xcode 模拟器「Capiday Memory Check」V10.107 构建：首页「写一句」→ 点输入框 → 保存栏停在「说一句」上（约在键盘上方 80pt），「放进 / 日期 / 手帐预览」露在栏和键盘之间；输入英文后预览在键盘后面重画。与 Founder 截图一致。
+- **推测原因**（看过代码，未逐项验证）：`.jot-actions` 用 `position: sticky; bottom: 0`，跟着布局视口而不是 App 已有的键盘坐标（`html.kb-open` / `--vv-h`）；每个字同步写 `localStorage` 草稿，并在 280ms 后用 `sharedCanvasHTML` 整页重画预览，页面高度变化、iOS 重新滚动；「舍弃」按钮出现 / 消失也让这一栏换行。
+- **文件**：`BUG_BACKLOG.md`、`agent.md`、`README.md`。没有改 `Public/`，没有重新发布固定链接（界面没变）。
+- **测试**：没有代码改动，未跑测试；模拟器复现截图在 scratchpad，没有提交。
+- **下一步**：等 Founder 说「修复 CAP-039」。修复后要在模拟器中英文各走一遍，并在 0.3.0 (10) 真机上按复现步骤确认才能标 Verified。
+
 ### 2026-12-04 — V10.107 Live Photo 先预览再选，几张 Live、几张静态（不单独发 TestFlight）
 
 - **需求**（Founder，看完 V10.106 后）：「选择动态的话最好可以选之前预览一下」「要考虑我同时选几张照片只有几张想 live 几张不想」。

@@ -84,6 +84,7 @@
 | [CAP-036](#cap-036) | 「把这一页存成图片」打开分享面板（和「分享这一页」重复），面板里还没有「存储图像」 | P2 | Fixed — Pending Device Verification | 2026-11-18（Founder 真机） | 下一个构建（V10.82） |
 | [CAP-037](#cap-037) | 书架显示「0 天 · 0 页」的手帐删不掉（「这本书还连着 1 天的记录……暂时不能删除」） | P1 | Fixed — Pending Device Verification | 2026-12-03（Founder 真机截图「看看」） | 下一个构建 0.3.0 (10)（未上传，V10.105） |
 | [CAP-038](#cap-038) | 「今天怎么记 / 工作室」从相册选 Live Photo 时，动态没有一起导入（只有「分享与创作」会带动态） | P2 | Fixed — Pending Device Verification | 2026-12-03（V10.106 模拟器核对时发现） | 下一个构建 0.3.0 (10)（未上传，V10.106） |
+| [CAP-039](#cap-039) | 「写一句 / 自己写」页打字不顺：键盘弹起后「保存 / 到手帐工作室里继续」那一栏停在屏幕中间，盖住「说一句」「加照片」，下面的内容在栏和键盘之间露出来；每打一个字页面都在动 | P2 | New | 2026-12-04（Founder 真机截图，英文 Write freely；模拟器已复现） | 0.3.0 (10)（待 Founder 批准修复） |
 
 **功能改进（Enhancement）**
 
@@ -1241,6 +1242,32 @@
 - **Root Cause（代码确认 + 模拟器确认）**：`LittleDaysPhotoPicker.swift` 普通选图用 `preferredAssetRepresentationMode = .compatible`（系统直接给转好的 JPEG），这种方式下拿不到 Live Photo 的配对视频；「分享与创作」用的是 `.current`（原始文件），所以只有那条路径有动态。
 - **Fix**（V10.106）：需要动态时（「Live」或「每次询问」）普通选图也用 `.current`；静态照片仍由 `copyOne` 转成 JPEG（和「分享与创作」同一段代码）。用户选了「静态」时仍用 `.compatible`，并且不复制动态。
 - **Verification**：Xcode 模拟器（「Capiday Memory Check」）用 V10.106 构建按上面的步骤：选两张 Live Photo + 一张普通照片 → 出现「Live Photo」询问，两张都列出 → 第二张切成静态 → 保存后第一页有 LIVE、第二页没有。**真机未确认**：iPhone 上 HEIC 原图、iCloud 里的照片要在 0.3.0 (10) 上确认。
+
+<a id="cap-039"></a>
+### CAP-039 · 「写一句 / 自己写」页打字时保存栏浮在屏幕中间、页面跟着每个字跳动
+
+- **Reported Date**：2026-12-04 · **Source**：Founder 真机反馈（「write a line 有bug 页面 每次输入文字都很不顺畅」，3 张 iPhone 截图，英文界面 Write freely）· **Severity**：P2（凡是从首页「写一句」或每日一问「写下来」进来打字的人都会遇到，按钮被遮、内容乱跳，体验明显受损；没有数据丢失，草稿每个字都会存下）· **Status**：New（**未改代码**，等 Founder 说「修复 CAP-039」）
+- **Related**：CAP-002（标题编辑时键盘遮挡）、CAP-012（打字时面板布局，V10.95 键盘估算）、CAP-028。同属「键盘弹起后的排版」，但本条是「写一句」页自己的保存栏和预览，不是重复。
+- **Steps to Reproduce**（V10.107，Xcode 模拟器「Capiday Memory Check」已复现；Founder 的 iPhone 上同样）：
+  1. 首页往下 → 小卡片「写一句 / Write a line」（或每日一问卡片「写下来」）→ 进入「自己写 / Write freely」。
+  2. 点输入框，键盘弹起。
+  3. 输入几个字（中文或英文）。
+- **Expected**：保存栏贴在键盘上方（或在内容最后面），不盖住任何按钮；打字时页面不动，只有输入框里的字在变。
+- **Actual**：
+  - 键盘一弹起，「到手帐工作室里继续 / 保存」那一栏就停在屏幕中间（模拟器里约在键盘上方 80pt 处），盖住「说一句」的下半截和「加照片」；「放进 · 选一本手帐 / 日期」和「手帐预览」反而露在这一栏和键盘之间（Founder 截图 1–3、模拟器截图一致）。
+  - 打字后约 0.3 秒，下面的「手帐预览」整页重画一次，页面高度变化，iOS 为了让光标保持可见会重新滚动，所以每打几个字画面就跳一下；英文截图里「放进」那一行被顶出屏幕上方、「说一句」被栏盖住。
+- **Root Cause（推测，代码已看过，尚未逐项验证）**：
+  1. `.jot-actions` 用 `position: sticky; bottom: 0`（`Public/styles.css` 「保存 stays in reach」一段）。sticky 的「底」是页面滚动区 / 布局视口的底，而 iPhone 键盘弹起后 WKWebView 只缩可见区域（visualViewport），不缩布局视口；App 里已经有的键盘坐标（`html.kb-open`、`--vv-h`、`--vv-top`，见 `updateVisibleArea()`）这一页没有用上，所以这一栏落在两者之间的错误位置。
+  2. 输入事件（`app.js` 的 `[data-jot-text]` input 监听）每个字都同步写一次 `localStorage` 草稿（`keepJotDraft`，含照片列表），并在 280ms 后用 `sharedCanvasHTML` 把整页预览重画（`refreshJotPreview` → `.jot-preview` innerHTML）。预览高度一变，整页高度跟着变，加上 sticky 栏的位置随滚动重新计算，就造成「每次输入都不顺」。
+  3. 「舍弃」按钮、保存按钮可用状态随内容出现 / 变化，也会让这一栏换行、高度改变。
+- **Fix 建议**（待批准后再做）：
+  - 键盘弹起（`html.kb-open`）时，「写一句」页的保存栏不再 sticky：要么跟着可见区域固定在键盘正上方（`top: calc(var(--vv-top) + var(--vv-h))` 再上移自身高度），要么放回内容末尾、不浮动；同时给页面底部留出等高的空间，内容不再被盖住。
+  - 打字时不重画预览：键盘弹起时把「手帐预览」收起或停止刷新，收起键盘 / 停止输入 1 秒后再画一次；预览容器固定最小高度，避免高度跳动。
+  - 草稿写入改为节流（例如停止输入 500ms 后再写，离开页面 / App 进入后台时立刻写一次），保证不丢字。
+  - 保存栏的按钮一开始就占好位置（「舍弃」用 visibility 而不是出现 / 消失），避免换行。
+  - 验证：Xcode 模拟器中英文各走一遍复现步骤（空白、打字、长段落、带照片、带每日一问），并补浏览器测试（iPhone 尺寸 + 键盘估算）；最后在 0.3.0 (10) 真机上按复现步骤确认后才能标 Verified。
+- **Target Version**：0.3.0 (10)（和 V10.104–V10.107 一起，待 Founder 批准修复）。
+- **Verification**：未修复。复现：2026-12-04 模拟器 V10.107 构建，中文「自己写」页，键盘弹起后保存栏停在「说一句」上，输入英文后预览在键盘后面重画。
 
 ## 5b. 功能改进（Enhancement）
 
