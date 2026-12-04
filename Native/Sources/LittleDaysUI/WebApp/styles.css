@@ -29338,6 +29338,49 @@ html:lang(zh) .mem-bar h1 {
 .phone.sv:has(.sv-where) .studio-stage.large .canvas-wrap:has(.ratio-916) {
   width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 238px) * 0.5625));
 }
+/* V10.112 · CAP-E006 · Square pages (1:1): the same places as 9:16 take
+   the page's own shape; the Reader fits it by width and height. */
+.journal-canvas.ratio-11 {
+  aspect-ratio: 1 / 1;
+}
+.journal-canvas.ratio-11 .video-layer.shape-portrait,
+.journal-canvas.ratio-11 .video-layer.shape-square,
+.journal-canvas.ratio-11 .video-layer.shape-landscape {
+  padding: 0;
+}
+.reader .flip-page.reader-page:has(> .ratio-11),
+.reader .flip-page.reader-page:has(.journal-canvas.ratio-11) {
+  width: min(calc(100cqw - 8px), calc(100cqh * 1));
+  aspect-ratio: 1 / 1;
+}
+.reader-thumb-paper:has(.ratio-11) {
+  aspect-ratio: 1 / 1;
+}
+.pw-tile.pw-page:has(.ratio-11) {
+  aspect-ratio: 1 / 1 !important;
+}
+/* The Journal Studio: the paper fits the space by its height (× 9/16). */
+.phone.sv .studio-stage.large .canvas-wrap:has(.ratio-11) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 204px) * 1));
+}
+.phone.sv .studio-stage:not(.large) .canvas-wrap:has(.ratio-11) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 204px - var(--sheet-max)) * 1));
+}
+.phone.sv #app:has(.tool-sheet[data-tool-row="details"]) .studio-stage .canvas-wrap:has(.ratio-11) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 204px - var(--sheet-max-more)) * 1));
+}
+.phone.sv #app:has(.tool-sheet[data-tool-row="textstyle"]) .studio-stage .canvas-wrap:has(.ratio-11) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 204px - 190px) * 1));
+}
+.phone.sv #app:has(.layout-hint) .studio-stage.large .canvas-wrap:has(.ratio-11) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 260px) * 1));
+}
+.phone.sv .studio-stage.large.strip-open .canvas-wrap:has(.ratio-11) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 204px - var(--strip-h, min(210px, 32dvh))) * 1));
+}
+.phone.sv:has(.sv-where) .studio-stage.large .canvas-wrap:has(.ratio-11) {
+  width: min(100%, calc((var(--studio-h, 100dvh - 40px) - 238px) * 1));
+}
 .mem-ratios {
   margin-bottom: 4px;
 }
@@ -29642,6 +29685,14 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
 .reader-thumb-paper:has(.reader-thumb-cover.cover-45) {
   aspect-ratio: 4 / 5;
 }
+.reader .flip-page.reader-page.is-cover.cover-11 {
+  width: min(calc(100cqw - 8px), calc(100cqh * 1));
+  aspect-ratio: 1 / 1;
+}
+.reader-thumb-paper:has(.reader-thumb-cover.cover-11) {
+  aspect-ratio: 1 / 1;
+}
+.reader-thumb-cover.cover-11 .book-cover,
 .reader-thumb-cover.cover-916 .book-cover,
 .reader-thumb-cover.cover-45 .book-cover {
   width: 100%;
@@ -32243,4 +32294,194 @@ button.live-badge::after {
   dialog :is(.kp-x, .choose-cancel, .kp-title .text-button):focus-visible {
     outline: none;
   }
+}
+
+/* ---------- V10.112 · CAP-064: a sheet opened with a tap holds the focus itself ----------
+   (app.js moves the focus from its first button to the sheet). The sheet has
+   no ring of its own; buttons inside still show one when reached by keyboard. */
+dialog.tap-focus:focus {
+  outline: none;
+}
+
+/* ---------- V10.112 · CAP-E005: page manager ----------
+   Three orders; 按拍摄时间整理 is a text action; the small arrows only in 自定义. */
+.pm-sub .pm-bycapture {
+  font-size: 13px;
+}
+.pm-kinds .pm-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pm-kinds .pm-kind svg {
+  width: 12px;
+  height: 12px;
+}
+.pm-moves.pm-moves-mini {
+  justify-content: flex-end;
+  gap: 2px;
+  margin-top: -2px;
+}
+.pm-moves.pm-moves-mini button {
+  flex: 0 0 30px;
+  min-height: 26px;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--t-756d63, #756d63);
+}
+.pm-moves.pm-moves-mini button:disabled {
+  opacity: 0.25;
+}
+
+/* ---------- V10.112 · CAP-063: Book Style preview and how to apply ---------- */
+.bs-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font: 500 13px var(--ui-sans, system-ui);
+  color: var(--ink);
+}
+.bs-nav .bs-step {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--c-fffdf9, #fffdf9);
+  font-size: 18px;
+  line-height: 1;
+  color: var(--ink);
+}
+.bs-nav .bs-step:disabled {
+  opacity: 0.3;
+}
+.bs-preview .bs-page-state {
+  font-weight: 600;
+}
+.bs-preview .bs-page-state.changes {
+  color: var(--primary, #56704a);
+}
+.bs-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  max-width: 340px;
+  font: 400 12.5px/1.45 var(--ui-sans, system-ui);
+  color: var(--muted, var(--t-8a8178, #8a8178));
+  text-align: center;
+}
+.bs-scope-note {
+  margin: 4px 0 0;
+  font: 400 12.5px/1.45 var(--ui-sans, system-ui);
+  color: var(--muted, var(--t-8a8178, #8a8178));
+}
+.bs-summary.none {
+  color: var(--ink);
+  font-weight: 600;
+}
+.bs-undo-row {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.bs-undo-row svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- V10.112 · CAP-E006 · Page shape choices ----------
+   A small picture of each shape (new journal form, Book Style). */
+.ratio-thumb {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.ratio-thumb rect {
+  fill: var(--c-fffdf8, #fffdf8);
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+.ratio-field {
+  border: 0;
+  padding: 0;
+  margin: 4px 0 14px;
+  min-width: 0;
+}
+.ratio-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ratio-choice {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 6px;
+  border: 1px solid var(--line, #e6ded2);
+  border-radius: 12px;
+  text-align: center;
+  cursor: pointer;
+}
+.ratio-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.ratio-choice .ratio-thumb {
+  width: 30px;
+  height: 30px;
+}
+.ratio-choice > span {
+  display: grid;
+  gap: 2px;
+}
+.ratio-choice b {
+  display: block;
+  font-size: 15px;
+}
+.ratio-choice small {
+  display: block;
+}
+.ratio-field legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted, #6f675d);
+}
+.ratio-choice small {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted, #6f675d);
+}
+.ratio-choice:has(input:checked) {
+  border-color: var(--sageDeep, #5d6b4b);
+  box-shadow: inset 0 0 0 1px var(--sageDeep, #5d6b4b);
+}
+.ratio-choice:has(input:focus-visible) {
+  outline: 2px solid var(--sageDeep, #5d6b4b);
+  outline-offset: 2px;
+}
+.bs-ratio button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.bs-unsafe {
+  margin-bottom: 2px;
+}
+.bs-unsafe-next {
+  align-self: flex-start;
+  margin-bottom: 8px;
+}
+.bs-force {
+  margin: 6px auto 0;
+  display: block;
 }

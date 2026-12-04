@@ -229,6 +229,7 @@ const readerKeys = (page) => page.evaluate(async () => (await import("./js/pages
     await page.locator('.mem-tools [data-action="pm-open"]').tap();
     await page.waitForSelector("#page-manager[open]");
     const firstKey = await page.locator("#page-manager [data-pm-grid] .pm-card").first().getAttribute("data-key");
+    await page.locator('#page-manager [data-order="custom"]').tap(); // V10.112: ↑ ↓ only in 自定义
     await page.locator('#page-manager [data-action="pm-move"][data-dir="1"]').first().tap();
     await page.locator('#page-manager [data-action="pm-done"]').tap();
     await wait(page, 400);

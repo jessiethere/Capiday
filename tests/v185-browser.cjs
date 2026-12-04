@@ -213,7 +213,8 @@ const captionsOnPaper = (page) => page.evaluate(() => [...document.querySelector
       await openAddPhotos(page);
       await page.evaluate(() => (window.__pick.next = { fail: true }));
       await page.locator('#choose-dialog [data-action="choose-album"]').click();
-      await page.waitForSelector(".toast.visible");
+      // Wait for this toast (the 写进「…」 toast from opening the page may still be up).
+      await page.waitForFunction(() => /没能读进来/.test(document.querySelector(".toast.visible")?.textContent || ""), null, { timeout: 6000 }).catch(() => {});
       const failToast = await page.locator(".toast").innerText();
       check("A4 a photo that can't be read says so and adds nothing", /没能读进来/.test(failToast) && JSON.stringify(await draftOf(page)) === beforeCancel, failToast);
 

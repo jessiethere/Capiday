@@ -105,14 +105,20 @@ export function layoutPhonePage(input = {}, styleId = "editorial", variant = 0) 
   const layers = [];
   // Words: the date tag at the top (a natural sans); the person's line (if any) under the media.
   if (date) layers.push({ kind: "text", scale: 1, rotation: 0, weight: 600, spacing: 0.6, align: "left", color: look.ink, gen: true, bind: "date", dateTag: true, text: date, fontId: DATE_TAG_FONT, fontSize: 6.5, ...DATE_TAG_SPOT });
-  const titleSize = 14;
   const titleW = 100 - SIDE * 2;
-  const perLine = Math.max(1, (titleW * 3.2) / titleSize);
-  const titleLines = title ? Math.min(4, Math.max(1, Math.ceil(textUnits(title) / perLine))) : 0;
-  const titleH = title ? (titleLines * titleSize * 0.3375 * 1.35 * PAGE_W * 1.25) / PAGE_H + 1.6 : 0; // % of the height
   const audioH = audio.length ? audio.length * 6.2 : 0;
-  // The box the media may use (height in % of the width, like the width).
   const boxTop = date ? TOP : TOP_BARE;
+  // V10.112 (CAP-E006): 写一句 pages in a 9:16 journal can hold many words:
+  // every line is counted (it used to stop at four, so a long text ran off
+  // the page) and the words get smaller, down to a still readable size,
+  // until they fit with room left for the photos.
+  const wordsRoom = 100 - BOTTOM - boxTop - audioH - (visuals.length ? 34 : 2);
+  const linesAt = (size) => (title ? Math.max(1, Math.ceil(textUnits(title) / Math.max(1, (titleW * 3.2) / size))) : 0);
+  const heightAt = (size) => (title ? (linesAt(size) * size * 0.3375 * 1.35 * PAGE_W * 1.25) / PAGE_H + 1.6 : 0); // % of the height
+  let titleSize = 14;
+  while (titleSize > 7 && heightAt(titleSize) > wordsRoom) titleSize -= 0.5;
+  const titleH = heightAt(titleSize);
+  // The box the media may use (height in % of the width, like the width).
   const boxBottom = 100 - BOTTOM - titleH - audioH;
   const boxW = 100 - SIDE * 2;
   const boxH = ((boxBottom - boxTop) / 100) * H_W;

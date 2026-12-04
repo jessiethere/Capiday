@@ -3,6 +3,7 @@
 import { normalizeMoment } from "./model.mjs";
 import { daysOf, dayPageShown } from "./pages.mjs";
 import { smartLayout, SMART_VARIANTS } from "./smart-layout.mjs";
+import { ratioKey, refitLayers } from "./page-ratio.mjs";
 
 const newId = () => globalThis.crypto.randomUUID();
 const clamp = (value, min, max) =>
@@ -459,7 +460,16 @@ export function fillEmptySlots(page, references) {
   return queue;
 }
 
+// V10.112 (CAP-E006): the photo arrangements are made for a 4:5 page; on a
+// 9:16 or square page the arranged photos are fitted into its shape (each
+// keeps its own proportions; nothing else on the page moves).
 export function applyLayout(page, template, region) {
+  const shape = ratioKey(page);
+  const count = arrangePhotos(page, template, region);
+  if (shape !== "4:5") refitLayers({ layers: page.layers.filter(framedPhoto) }, shape, "4:5");
+  return count;
+}
+function arrangePhotos(page, template, region) {
   const photos = page.layers.filter(framedPhoto);
   if (template === "smart") {
     // Photos keep their own shape; layoutVariant picks one of three looks.

@@ -21,6 +21,8 @@ import {
   coverShowsSample,
   coverSampleToKeep,
   bookDialogHTML,
+  RATIO_CHOICES,
+  ratioThumbHTML,
   coverBrowserGridHTML,
   coverBrowserPhotosHTML,
   coverPhotoQuickHTML,
@@ -161,6 +163,7 @@ import * as Bot from "./js/botanicals.mjs";
 import * as Cap from "./js/captain.mjs";
 import * as Mem from "./js/memory-book.mjs";
 import { layoutPhonePage, PHONE_RATIO, PHONE_VARIANTS, DATE_TAG_SPOT } from "./js/phone-layout.mjs";
+import * as Ratio from "./js/page-ratio.mjs";
 import * as DateTag from "./js/date-tag.mjs";
 import * as Stories from "./js/stories.mjs";
 import { StoryRecorder, clock as recClock } from "./js/story-recorder.mjs";
@@ -1600,7 +1603,7 @@ function photoWallHTML() {
       const at = Wall.pageForKey(state(), card.key);
       if (!at) return "";
       const label = t("wall.pageOf", { date: shortDate(card.date) });
-      return `<button class="pw-tile pw-page ready ${picked ? "picked" : ""}" data-action="${wallManage ? "wall-pick" : "wall-page"}" data-key="${esc(card.key)}" aria-pressed="${picked}" style="aspect-ratio:${(at.moment || at.entry)?.pageRatio === PHONE_RATIO ? "0.5625" : "0.8"}" aria-label="${esc(label)}"><span class="pw-paper" inert>${sharedCanvasHTML(at.moment || at.entry, ctx(), { readOnly: true, dayPage: !at.moment })}</span><i class="pw-badge">${t("wall.pageBadge")}</i>${pick(card)}</button>`;
+      return `<button class="pw-tile pw-page ready ${picked ? "picked" : ""}" data-action="${wallManage ? "wall-pick" : "wall-page"}" data-key="${esc(card.key)}" aria-pressed="${picked}" style="aspect-ratio:${Ratio.aspectOf(Ratio.ratioKey(at.moment || at.entry))}" aria-label="${esc(label)}"><span class="pw-paper" inert>${sharedCanvasHTML(at.moment || at.entry, ctx(), { readOnly: true, dayPage: !at.moment })}</span><i class="pw-badge">${t("wall.pageBadge")}</i>${pick(card)}</button>`;
     }
     const ratio = wallRatios.get(card.ref);
     const thumb = wallThumbs.get(card.ref);
@@ -2279,6 +2282,31 @@ function v9Icon(kind) {
 function keeperMiniHTML() {
   const k = keeperNow();
   return k.enabled ? `<span class="keeper-mini" aria-hidden="true">${keeperArt("idle", { follow: false })}</span>` : "";
+}
+// V10.112 (CAP-064): a sheet opened with a tap. showModal() puts the focus on
+// its first button (取消, ×), and iOS then draws a focus ring on it that
+// stays. After a tap (not a key), the sheet itself takes the focus instead,
+// so nothing looks chosen. A text field the sheet focuses on purpose is left
+// alone, and after a key press the ring is still shown for keyboard use.
+let lastInputWasKey = false;
+document.addEventListener("keydown", (event) => {
+  if (!["Shift", "Meta", "Control", "Alt"].includes(event.key)) lastInputWasKey = true;
+}, true);
+document.addEventListener("pointerdown", () => (lastInputWasKey = false), true);
+{
+  const nativeShowModal = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function showModalQuietly(...args) {
+    const result = nativeShowModal.apply(this, args);
+    try {
+      const focused = document.activeElement;
+      if (!lastInputWasKey && focused && focused !== this && this.contains(focused) && focused.matches("button, a, [role=button], summary")) {
+        if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "-1");
+        this.classList.add("tap-focus");
+        this.focus({ preventScroll: true });
+      }
+    } catch {}
+    return result;
+  };
 }
 // While typing on the paper, it writes quietly too.
 document.addEventListener("focusin", (event) => {
@@ -3543,14 +3571,22 @@ let flipIndex = 0,
 // V2 · One canvas for the whole book: the cover takes the shape of the
 // book's pages (9:16 for a phone memory book, else 4:5), so turning from the
 // cover to page one never changes the book's size or centre.
+// V10.112 (CAP-E006): the shape most of its pages have (9:16, 4:5 or 1:1);
+// a journal without pages yet takes the shape its new pages will have.
 function bookRatioOf(book) {
   if (!book) return "4:5";
   if (book.memory?.ratio === PHONE_RATIO) return PHONE_RATIO;
   if (book.memory) return "4:5";
   const pages = bookSharePages(state(), book.id);
-  const tall = pages.filter((p) => (p.moment || p.entry)?.pageRatio === PHONE_RATIO).length;
-  return pages.length && tall * 2 > pages.length ? PHONE_RATIO : "4:5";
+  if (!pages.length) return Ratio.bookRatioKey(book);
+  const count = new Map();
+  for (const p of pages) {
+    const key = Ratio.ratioKey(p.moment || p.entry);
+    count.set(key, (count.get(key) || 0) + 1);
+  }
+  return [...count].sort((a, b) => b[1] - a[1] || (a[0] === Ratio.bookRatioKey(book) ? -1 : 1))[0][0];
 }
+const coverRatioClass = (book) => ({ "9:16": "cover-916", "1:1": "cover-11" })[bookRatioOf(book)] || "cover-45";
 function flipPages(bookId) {
   // V10.41 (S1): sample days are not part of reading a book.
   return bookSharePages(state(), bookId);
@@ -3680,7 +3716,7 @@ function readerHTML() {
     // V10.99: the cover is the reading canvas itself (no paper card around
     // it), as large as the screen allows. Title, dates and the page count
     // stay for screen readers. A book with no pages offers its first page.
-    paper = `<article class="flip-page reader-page is-cover ${bookRatioOf(book) === PHONE_RATIO ? "cover-916" : "cover-45"} ${turn}"><div class="reader-cover-art">${coverHTML(book, ctx())}</div><div class="visually-hidden"><h2>${esc(book.title)}</h2>${book.description && !book.memory ? `<p>${esc(book.description)}</p>` : ""}<small>${esc(span)} · ${t("bookShare.pages", { count })}</small></div></article>`;
+    paper = `<article class="flip-page reader-page is-cover ${coverRatioClass(book)} ${turn}"><div class="reader-cover-art">${coverHTML(book, ctx())}</div><div class="visually-hidden"><h2>${esc(book.title)}</h2>${book.description && !book.memory ? `<p>${esc(book.description)}</p>` : ""}<small>${esc(span)} · ${t("bookShare.pages", { count })}</small></div></article>`;
     if (!count && !isOurBook(book)) paper += `<div class="reader-first"><button class="primary" data-action="book-write" data-book="${esc(book.id)}">${t("lib.writeFirst")} →</button></div>`;
     else if (!count) paper += `<p class="reader-first quiet">${t("reader.empty")}</p>`;
     caption = "";
@@ -4193,7 +4229,7 @@ function openReaderThumbs() {
   const when = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { month: "short", day: "numeric" });
   // Not a <button>: a page can hold its own play button, and buttons cannot nest.
   const item = (at, inner, label, extra = "") => `<div class="reader-thumb ${at === flipIndex ? "current" : ""}" role="button" tabindex="0" data-action="reader-go" data-at="${at}" aria-current="${at === flipIndex}" aria-label="${at ? esc(label) : t("reader.coverEntry")}"><span class="reader-thumb-paper" inert>${inner}</span><small>${label}${extra}</small></div>`;
-  const cover = item(0, `<span class="reader-thumb-cover ${bookRatioOf(book) === PHONE_RATIO ? "cover-916" : "cover-45"}">${coverHTML(book, ctx())}</span>`, t("reader.coverEntry"));
+  const cover = item(0, `<span class="reader-thumb-cover ${coverRatioClass(book)}">${coverHTML(book, ctx())}</span>`, t("reader.coverEntry"));
   const rest = pages.map(({ date, entry, moment }, i) => item(i + 1, sharedCanvasHTML(moment || entry, ctx(), { readOnly: true, dayPage: !moment }), `${i + 1} · ${esc(when(date))}`, entry.isDemo || moment?.isDemo ? ` <span class="badge">${t("entry.sample")}</span>` : draftTagHTML(date))).join("");
   const dialog = $("#choose-dialog");
   dialog.innerHTML = `<div class="choose-sheet kp reader-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("reader.thumbs")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div><p class="reader-sheet-note">${t("reader.thumbsHint", { count: pages.length })}</p><div class="reader-thumbs">${cover}${rest}</div></div>`;
@@ -5487,9 +5523,15 @@ document.addEventListener("click", (event) => {
       const page = activePage();
       if (typeTarget.kind === "layer") {
         const layer = page.layers.find((l) => l.id === typeTarget.id);
-        if (layer) layer.fontId = id;
-      } else if (typeTarget.kind === "body") page.bodyFont = id;
-      else {
+        if (layer) {
+          layer.fontId = id;
+          markStyleOwn(layer, "font");
+        }
+      } else if (typeTarget.kind === "body") {
+        page.bodyFont = id;
+        markStyleOwn(page, "font");
+      } else {
+        markStyleOwn(page, "font");
         // Only the title changes: the words keep the font they had.
         page.bodyFont ||= page.font || "serif";
         page.font = id;
@@ -6487,17 +6529,24 @@ function renderQuickRecord() {
 // writeInBook) → the editor shows that book's pages only (CAP-016). Home's
 // ＋ quick record picks a book for the new page but is a day's record, so it
 // keeps showing the whole day, as before V10.76.
-function startPage(book, date = dateKey(), remember = true, scoped = false) {
+function startPage(book, date = dateKey(), remember = true, scoped = false, claimDay = false) {
   try {
     if (remember) localStorage.setItem(QUICK_BOOK_KEY, book);
   } catch {}
   if ($("#choose-dialog")?.open) $("#choose-dialog").close();
   openStudio(date);
   if (scoped) studioScope = book;
+  // A blank day first written from a journal is that journal's day (as with
+  // the day page); leaving the new page blank still puts everything back.
+  if (claimDay && editor) editor.bookId = book;
   pageBase = dayShape(editor);
   addMomentNow();
   changeTarget((m) => {
-    if (m !== editor) m.bookId = book;
+    if (m !== editor) {
+      m.bookId = book;
+      // V10.112 (CAP-E006): a new, still empty page takes its journal's shape.
+      if (!(m.layers || []).length) Ratio.setPageRatio(m, newPageRatioFor(book));
+    }
   }, false);
   return state().books.find((b) => b.id === book)?.title || "";
 }
@@ -6608,7 +6657,11 @@ function writeInBook(bookId) {
   // book, as before — nothing of another book is moved, and the book's own
   // 记录项 (its fields, kept on the day page) are there to fill in.
   // (Home's 随手写 keeps its own book: writing from a book here does not change it.)
-  if (blankDay(state().drafts[date] || state().entries.find((entry) => entry.date === date))) {
+  // V10.112 (CAP-E006): a journal whose pages are not 4:5 (new journals are
+  // 9:16) gets a page of its own shape instead — the day page stays 4:5.
+  const ownShape = Ratio.bookRatioKey(state().books.find((b) => b.id === bookId)) !== "4:5";
+  const blank = blankDay(state().drafts[date] || state().entries.find((entry) => entry.date === date));
+  if (!ownShape && blank) {
     openStudio(date);
     studioScope = bookId;
     changeEditor((entry) => {
@@ -6619,7 +6672,7 @@ function writeInBook(bookId) {
   }
   const draft0 = state().drafts[date];
   const draft = draft0 ? structuredClone(draft0) : null;
-  const name = startPage(bookId, date, false, true);
+  const name = startPage(bookId, date, false, true, blank);
   freshPage = { id: activeMomentId, date, base: pageBase, hadDraft: Boolean(draft0), draft };
   logEvent("book_write", { way: "shelf" });
   toast(t("book.writingIn", { name }));
@@ -6799,7 +6852,14 @@ setDateLabelResolver((p) => pageDateLabel(p));
 // A page with a date tag the layout makes (memory-book pages; any page the
 // person gave one): it keeps the day its photos were taken.
 const hasDateTag = (p) => DateTag.validDate(p?.captureDate);
-const pageRatioOf = (page) => (page?.pageRatio === PHONE_RATIO ? 9 / 16 : PAGE_RATIO);
+// V10.112 (CAP-E006): the shape new pages of a journal take (journals made
+// before V10.112 keep 4:5; memory books their own ratio).
+function newPageRatioFor(bookId) {
+  const book = state().books.find((b) => b.id === bookId) || (buildingBook?.id === bookId ? buildingBook : null);
+  return Ratio.bookRatioKey(book);
+}
+// V10.112 (CAP-E006): 9:16, 4:5 (no field) or 1:1.
+const pageRatioOf = (page) => Ratio.aspectOf(Ratio.ratioKey(page));
 const layerAspect = (l, page) => l.aspect || (l.w && l.h ? (l.w / l.h) * pageRatioOf(page) : 1);
 // ---------- V10.33 (L1) · Words measured in their real font ----------
 // The layout engine asks how tall some words will be; they are rendered off
@@ -6917,7 +6977,7 @@ function layoutStoryPage(target, isCover, date = null) {
     } else
     // V10.19: each photo's own words (on the photo layer, by its id) are laid
     // out right by that photo; the page's quick type comes along.
-    result = layoutMoment({ visuals: visuals.map((l) => ({ id: l.id, aspect: layerAspect(l), caption: l.kind === "photo" ? l.caption || "" : "" })), audio: audio.map((l) => ({ id: l.id })), title: target.title, time: target.prompt ? "" : target.time, folio, type: target.typeStyle, measure: measureWords }, style, variant);
+    result = layoutMoment({ visuals: visuals.map((l) => ({ id: l.id, aspect: layerAspect(l, target), caption: l.kind === "photo" ? l.caption || "" : "" })), audio: audio.map((l) => ({ id: l.id })), title: target.title, time: target.prompt ? "" : target.time, folio, type: target.typeStyle, measure: measureWords }, style, variant);
     target.layers = target.layers.filter((l) => !l.gen && !l.deco);
     // A date tag the person placed themselves stays; the layout adds no second one.
     if (target.layers.some((l) => l.bind === "date")) result.layers = result.layers.filter((l) => l.bind !== "date");
@@ -6938,7 +6998,11 @@ function layoutStoryPage(target, isCover, date = null) {
   // V10.101 · Book Style: the book's background, frame, font and "no decorations" follow every new layout.
   const bs = isCover ? {} : bookOfPage(target)?.bookStyle || {};
   if (target.pageRatio !== PHONE_RATIO && bs.deco !== "off") decorate(target, { stickers: look.stickers }, { seed: variant + (isCover ? 1 : 0), max: look.deco, makeId: id });
-  if (!isCover) applyBookStyleLook(target, bs, { keepBg });
+  // V10.112 (CAP-E006): a square page is laid out as a paper page, then the
+  // whole composition is fitted into the square (photos keep their shape).
+  if (!isCover && target.pageRatio === "1:1") Ratio.refitLayers(target, "1:1", "4:5");
+  const styleNotes = isCover ? new Set() : applyBookStyleLook(target, bs, { keepBg, ...(bookStyleRun || {}), auto: true });
+  if (result) result.styleNotes = styleNotes;
   target.layoutEdited = false;
   // V10.34: how this page did against the quality rules (kept on the story while it is made, not in the data).
   if (!isCover && story && result.quality && editor && findMoment(editor, target.id) === target) (story.quality ||= {})[target.id] = result.quality;
@@ -6985,6 +7049,7 @@ function makeStory() {
     changeEditor((entry) => {
       created = createMoment(entry, { time: clockLabel(group.start) });
       created.bookId = story.book;
+      Ratio.setPageRatio(created, newPageRatioFor(story.book));
       // A3: the words exactly as written (a long text continued over pages joins back to the same text).
       created.title = String(group.line || "").trim() ? group.line : "";
       created.layoutTemplate = "scrapbook";
@@ -7137,7 +7202,7 @@ function storySplitFor(current) {
   story.splits ||= {};
   if (story.splits[m.id]?.sig !== sig) {
     const day = new Date(`${story.date}T12:00:00`);
-    const input = { visuals: photos.map((l) => ({ id: l.id, aspect: layerAspect(l), caption: l.kind === "photo" ? l.caption || "" : "" })), audio: m.layers.filter((l) => l.kind === "audio").map((l) => ({ id: l.id })), title: m.title, time: m.time, folio: `CAPIDAY · NO. ${String(day.getDate()).padStart(2, "0")}`, type: m.typeStyle, measure: measureWords };
+    const input = { visuals: photos.map((l) => ({ id: l.id, aspect: layerAspect(l, m), caption: l.kind === "photo" ? l.caption || "" : "" })), audio: m.layers.filter((l) => l.kind === "audio").map((l) => ({ id: l.id })), title: m.title, time: m.time, folio: `CAPIDAY · NO. ${String(day.getDate()).padStart(2, "0")}`, type: m.typeStyle, measure: measureWords };
     const style = styleOf(m.layoutStyle || story.style);
     // The photos over more pages first; when the words are what does not
     // fit (A3), the words continue on the pages after (cut between sentences).
@@ -8500,6 +8565,8 @@ function jotBookName() {
 function buildJotMoment(j = jot, { book = j.book } = {}) {
   const moment = { id: id(), title: String(j.text || ""), body: "", time: clockLabel(Date.now()), layers: [], media: [], layoutTemplate: "scrapbook", layoutStyle: "editorial", layoutVariant: 0 };
   if (book) moment.bookId = book;
+  // V10.112 (CAP-E006): 写一句 / 每日一问 pages take the journal's shape (9:16 in new journals).
+  Ratio.setPageRatio(moment, newPageRatioFor(book));
   if (j.prompt) moment.prompt = { id: j.prompt.id, text: j.prompt.text };
   j.photos.forEach((p, order) => moment.layers.push(photoLayer(p.reference, p.name, { ...photoTimeFields(p, order), ...(p.aspect ? { aspect: Math.round(p.aspect * 1000) / 1000 } : {}) })));
   if (j.voice) {
@@ -9306,6 +9373,8 @@ async function drawOnPage(layerId = null) {
     base: layer ? { src: safePhoto(layer.mediaRef), x: layer.x, y: layer.y, w: layer.w, h: layer.h, scale: layer.scale, rotation: layer.rotation } : null,
     t,
     confirmDiscard: () => askConfirm(t("draw.discard")),
+    // V10.112 (CAP-E006): the board has the page's own shape.
+    pageH: isDayPage() ? 1350 : Ratio.heightOf(Ratio.ratioKey(pageNow)),
   });
   if (!result) return;
   if (result.empty) {
@@ -10188,7 +10257,7 @@ async function shareBook(bookId, { only = null, opts = null } = {}) {
   try {
     const when = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "short", day: "numeric" });
     const line = `${range.from === range.to ? when(range.from) : `${when(range.from)} – ${when(range.to)}`} · ${t("bookShare.pages", { count: pages.length })}`;
-    const images = [await jpeg(await renderBookTitleCanvas({ title: book.title, description: book.description || "", coverSrc: safePhoto(coverPhotoRef(book, catalog)), line, height: bookRatioOf(book) === PHONE_RATIO ? 1920 : 1350, brand: Boolean(o.sign) }))];
+    const images = [await jpeg(await renderBookTitleCanvas({ title: book.title, description: book.description || "", coverSrc: safePhoto(coverPhotoRef(book, catalog)), line, height: Ratio.heightOf(bookRatioOf(book)), brand: Boolean(o.sign) }))];
     for (let i = 0; i < pages.length; i++) {
       if (cancelled) throw Object.assign(new Error("cancelled"), { code: "cancelled" });
       const { date, entry, moment } = pages[i];
@@ -10366,14 +10435,18 @@ function videoNoCoverHTML(clip) {
 function pmKinds(item) {
   const p = item.moment || item.entry;
   const layers = p.layers || [];
+  // V10.112 (CAP-E005): the card's line already says "1 张照片" when the page
+  // is named by what it holds, so the marks only add what the line does not.
+  const named = PL.pageLabel(p, { t, dayPage: !item.moment }).source;
   const photos = layers.filter((l) => l.kind === "photo" && l.mediaRef && !l.drawing && !l.gen).length;
+  const clips = p.media || [];
   const marks = [];
-  if (photos) marks.push(`<i title="${esc(t("pm.kindPhoto"))}">▢ ${photos}</i>`);
+  if (named !== "media") {
+    if (photos) marks.push(`<i class="pm-kind" title="${esc(t("pm.kindPhoto"))}">${uiIcon("camera")}${photos}</i>`);
+    if (clips.some((c) => c.kind === "video")) marks.push(`<i class="pm-kind" title="${esc(t("pm.kindVideo"))}">${uiIcon("video")}</i>`);
+    if (clips.some((c) => c.kind === "audio")) marks.push(`<i class="pm-kind" title="${esc(t("pm.kindSound"))}">${uiIcon("sound")}</i>`);
+  } else if (String(p.title || p.body || "").trim()) marks.push(`<i class="pm-kind" title="${esc(t("pm.kindText"))}">${uiIcon("type")}</i>`);
   if (layers.some((l) => !l.gen && Live.liveShown(l))) marks.push(`<i class="pm-live" title="Live Photo">LIVE</i>`);
-  if (String(p.title || p.body || "").trim()) marks.push(`<i title="${esc(t("pm.kindText"))}">Aa</i>`);
-  if ((p.media || []).some((c) => c.kind === "audio")) marks.push(`<i title="${esc(t("pm.kindSound"))}">♪</i>`);
-  if ((p.media || []).some((c) => c.kind === "video")) marks.push(`<i title="${esc(t("pm.kindVideo"))}">▶</i>`);
-  if (layers.some((l) => l.drawing)) marks.push(`<i title="${esc(t("pm.kindDrawing"))}">✎</i>`);
   return marks.join("");
 }
 function pmRender() {
@@ -10395,19 +10468,20 @@ function pmRender() {
     const on = pm.selected.has(key);
     const fixed = key === cover;
     const index = sortable.indexOf(key);
-    const moves = pm.selecting || fixed ? "" : `<span class="pm-moves"><button data-action="pm-move" data-key="${esc(key)}" data-dir="-1" aria-label="${esc(t("pm.up"))}" ${index <= 0 ? "disabled" : ""}>↑</button><button data-action="pm-move" data-key="${esc(key)}" data-dir="1" aria-label="${esc(t("pm.down"))}" ${index >= sortable.length - 1 ? "disabled" : ""}>↓</button></span>`;
+    const handOrder = pm.scope === "day" || pm.order === "custom";
+    const moves = pm.selecting || fixed || !handOrder ? "" : `<span class="pm-moves pm-moves-mini"><button data-action="pm-move" data-key="${esc(key)}" data-dir="-1" aria-label="${esc(t("pm.up"))}" ${index <= 0 ? "disabled" : ""}>↑</button><button data-action="pm-move" data-key="${esc(key)}" data-dir="1" aria-label="${esc(t("pm.down"))}" ${index >= sortable.length - 1 ? "disabled" : ""}>↓</button></span>`;
     const edit = pm.selecting ? "" : `<button class="pm-edit" data-action="pm-edit" data-key="${esc(key)}" aria-label="${esc(t("pm.edit"))}">${uiIcon("pen")}</button>${(p.media || []).some((c) => c.kind === "video") ? `<button class="pm-edit pm-cover" data-action="clip-cover" data-date="${esc(item.date)}" data-moment="${esc(item.moment?.id || "")}" aria-label="${esc(t("poster.pageCover"))}" title="${esc(t("poster.pageCover"))}">▶︎</button>` : ""}`;
     const clipNoCover = thumb ? null : (p.media || []).find((c) => c.kind === "video");
     return `<div class="pm-card ${on ? "selected" : ""} ${fixed ? "fixed" : ""}" data-key="${esc(key)}"><button class="pm-open" data-action="${pm.selecting ? "pm-pick" : "pm-open"}" data-key="${esc(key)}" aria-pressed="${pm.selecting ? on : "false"}"><span class="pm-thumb ${thumb ? "" : clipNoCover ? "video-nocover" : "words"}">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" draggable="false">` : clipNoCover ? videoNoCoverHTML(clipNoCover) : `<span>${esc(String(p.title || p.body || "").slice(0, 40))}</span>`}${pm.selecting ? `<i class="pm-check" aria-hidden="true">${on ? "✓" : ""}</i>` : ""}</span><span class="pm-meta"><b>${fixed ? "" : String(n).padStart(2, "0")}</b><small>${esc(shortDate(item.date))}${item.moment?.time ? ` · ${esc(item.moment.time)}` : ""}</small>${item.moment?.dateUncertain ? `<i class="pm-unsure">${t("dates.unsure")}</i>` : ""}</span><span class="pm-title">${esc(label)}</span><span class="pm-kinds">${pmKinds(item)}</span></button>${moves}${edit}</div>`;
   };
-  const orderBar = pm.scope === "book" ? `<div class="pm-order" role="group" aria-label="${esc(t("pm.orderLabel"))}">${["date", "date-desc", "custom"].map((o) => `<button data-action="pm-order" data-order="${o}" class="${pm.order === o ? "selected" : ""}" aria-pressed="${pm.order === o}">${t("pm.order." + o)}</button>`).join("")}<button data-action="pm-bycapture">${t("pm.byCapture")}</button></div>` : `<div class="pm-order"><button class="text-button" data-action="pm-bytime">${t("pm.byTime")}</button></div>`;
+  const orderBar = pm.scope === "book" ? `<div class="pm-order" role="group" aria-label="${esc(t("pm.orderLabel"))}">${["date", "date-desc", "custom"].map((o) => `<button data-action="pm-order" data-order="${o}" class="${pm.order === o ? "selected" : ""}" aria-pressed="${pm.order === o}">${t("pm.order." + o)}</button>`).join("")}</div>` : `<div class="pm-order"><button class="text-button" data-action="pm-bytime">${t("pm.byTime")}</button></div>`;
   const grid = pm.keys.length ? `${cover ? `<div class="pm-grid pm-cover-row">${card(cover, 0)}</div>` : ""}<div class="pm-grid" data-pm-grid>${sortable.map((key, i) => card(key, i + 1)).join("")}</div>` : `<p class="pm-empty">${t("pm.empty")}</p>`;
   // V10.101: 复制 · 移到其他日期 · 删除 for the chosen pages (the day cover is not copied or moved).
   const movable = [...pm.selected].filter((k) => !k.endsWith("|")).length;
   const redate = pm.redate ? `<div class="pm-redate" role="group"><label class="field">${t("pm.redateLabel", { count: movable })}<input type="date" data-pm-date value="${esc(pm.redateTo || [...pm.selected][0]?.split("|")[0] || dateKey())}"></label><div class="pm-redate-row"><button class="secondary" data-action="pm-redate-cancel">${t("cancel")}</button><button class="primary" data-action="pm-redate-go">${t("pm.redateGo")}</button></div><label class="pm-fix"><input type="checkbox" data-pm-fix ${pm.redateFix ? "checked" : ""}><span>${t("dates.fixLabel")}</span></label><p class="save-help">${t(pm.redateFix ? "dates.fixNote" : "pm.redateNote")}</p></div>` : "";
   const foot = pm.selecting ? `${redate}<div class="pm-foot"><button class="secondary" data-action="pm-select">${t("pm.selectDone")}</button><button class="secondary" data-action="pm-dup" ${movable ? "" : "disabled"}>${t("pm.dup")}</button><button class="secondary" data-action="pm-redate" ${movable ? "" : "disabled"}>${t("pm.redate")}</button><button class="secondary" data-action="pm-tobook" ${pm.selected.size ? "" : "disabled"}>${t("pm.toBook")}</button><button class="primary danger-fill" data-action="pm-delete" ${pm.selected.size ? "" : "disabled"}>${t("pm.delete", { count: pm.selected.size })}</button></div>` : "";
-  const add = pm.scope === "book" && !pm.selecting ? `<button class="text-button pm-add" data-action="pm-add">＋ ${t("pm.add")}</button>` : "";
-  dialog.innerHTML = `<header class="pm-top"><button class="text-button" data-action="pm-cancel">${t("cancel")}</button><b>${esc(title)}</b><button class="primary" data-action="pm-done">${t("pm.done")}</button></header><div class="pm-sub">${orderBar}${add}<button class="text-button pm-select" data-action="pm-select">${pm.selecting ? t("pm.selectDone") : t("pm.select")}</button></div>${pm.notice ? `<p class="pm-notice" role="status">${esc(pm.notice)}</p>` : `<p class="pm-hint">${t(pm.selecting ? "pm.selectHint" : "pm.hint")}</p>`}<div class="pm-body">${grid}</div>${foot}`;
+  const add = pm.scope === "book" && !pm.selecting ? `<button class="text-button pm-add" data-action="pm-add">＋ ${t("pm.add")}</button><button class="text-button pm-bycapture" data-action="pm-bycapture">${t("pm.byCaptureAct")}</button>` : "";
+  dialog.innerHTML = `<header class="pm-top"><button class="text-button" data-action="pm-cancel">${t("cancel")}</button><b>${esc(title)}</b><button class="primary" data-action="pm-done">${t("pm.done")}</button></header><div class="pm-sub">${orderBar}${add}<button class="text-button pm-select" data-action="pm-select">${pm.selecting ? t("pm.selectDone") : t("pm.select")}</button></div>${pm.notice ? `<p class="pm-notice" role="status">${esc(pm.notice)}</p>` : `<p class="pm-hint">${t(pm.selecting ? "pm.selectHint" : pm.scope === "book" && pm.order !== "custom" ? "pm.hintDate" : "pm.hint")}</p>`}<div class="pm-body">${grid}</div>${foot}`;
   dialog.querySelector("[data-pm-date]")?.addEventListener("change", (event) => (pm.redateTo = event.target.value));
   dialog.querySelector("[data-pm-fix]")?.addEventListener("change", (event) => {
     pm.redateFix = event.target.checked;
@@ -10565,6 +10639,19 @@ function pmByCapture() {
   pm.order = "custom";
   pm.notice = t("pm.byCaptureDone");
 }
+// V10.112 (CAP-E005): 按拍摄时间整理 asks first and says what happens to
+// pages with no time taken. Nothing is saved until 完成 (取消 drops it).
+async function pmByCaptureAsk() {
+  const count = pm.keys.filter((k) => !k.endsWith("|")).length;
+  if (!(await askConfirm(t("pm.byCaptureAsk", { count }), { ok: t("pm.byCaptureGo") }))) return;
+  if (!pm) return;
+  if (pm.order === "custom") {
+    pm.custom = [...pm.keys];
+    pm.customTouched = true;
+  }
+  pmByCapture();
+  pmRender();
+}
 function closePageManager() {
   pm = null;
   const dialog = $("#page-manager");
@@ -10591,6 +10678,7 @@ async function pmSave() {
       if (!book) return;
       book.pageOrder = done.order;
       if (done.order === "custom") book.customOrder = [...done.keys];
+      else if (done.customTouched && done.custom.length) book.customOrder = [...done.custom];
     });
     logEvent("pages_order_saved", { kind: done.order });
   } else {
@@ -10678,6 +10766,12 @@ function pmAction(name, target) {
   if (name === "pm-cancel") return closePageManager(), true;
   if (name === "pm-done") return pmSave(), true;
   if (name === "pm-order") {
+    // V10.112 (CAP-E005): leaving 自定义 keeps that order (here and, with
+    // 完成, in the book), so coming back to it brings the same order back.
+    if (pm.order === "custom" && target.dataset.order !== "custom") {
+      pm.custom = [...pm.keys];
+      pm.customTouched = true;
+    }
     pm.order = target.dataset.order;
     pm.notice = "";
     pm.keys = pmOrdered(pm.order === "custom" && !pm.custom.length ? "date" : pm.order);
@@ -10719,7 +10813,8 @@ function pmAction(name, target) {
     pmRedate();
     return true;
   } else if (name === "pm-bycapture") {
-    pmByCapture();
+    pmByCaptureAsk();
+    return true;
   } else if (name === "pm-add") {
     const bookId = pm.bookId;
     closePageManager();
@@ -10747,7 +10842,7 @@ let pmDrag = null;
 let pmDragEnded = 0;
 document.addEventListener("pointerdown", (event) => {
   const cardEl = event.target.closest?.("#page-manager [data-pm-grid] .pm-card");
-  if (!cardEl || !pm || pm.selecting || event.target.closest(".pm-moves, .pm-edit") || event.button > 0) return;
+  if (!cardEl || !pm || pm.selecting || (pm.scope === "book" && pm.order !== "custom") || event.target.closest(".pm-moves, .pm-edit") || event.button > 0) return;
   const start = { x: event.clientX, y: event.clientY };
   pmDrag = {
     card: cardEl,
@@ -13122,15 +13217,9 @@ async function action(target) {
     return;
   }
   if (actionName === "book-style-open") return openBookStyle(target.dataset.book || readerBook || selectedBook || memoryStudio?.bookId);
-  if (actionName === "bs-set" && bsSheet) {
-    bsSheet.draft[target.dataset.key] = target.dataset.value;
-    return renderBookStyle();
-  }
-  if (actionName === "bs-include" && bsSheet) {
-    bsSheet.includeEdited = !bsSheet.includeEdited;
-    return renderBookStyle();
-  }
+  if (bsSheet && ["bs-set", "bs-unify", "bs-deco-custom", "bs-page", "bs-ratio-force", "bs-unsafe-next"].includes(actionName)) return bookStyleAction(actionName, target);
   if (actionName === "bs-apply" && bsSheet) return applyBookStyle();
+  if (actionName === "bs-undo") return undoBookStyle();
   if (actionName === "date-tag-open") return openDateTagSheet({ scope: target.dataset.scope || "page", bookId: target.dataset.book || "" });
   if (actionName === "dt-set" && dtSheet) {
     const { key, value } = target.dataset;
@@ -15480,6 +15569,8 @@ function openBookDialog(book = null) {
     : {
         // The id the new book is created with (its example cover photo is picked by it — CAP-018).
         pendingId: id(),
+        // V10.112 · CAP-E006: new journals are 9:16 unless another shape is chosen.
+        pageRatio: Ratio.DEFAULT_NEW_RATIO,
         title: "",
         description: "",
         category: "Daily Life",
@@ -15584,7 +15675,7 @@ async function saveBookForm() {
       // change made while the dialog was open (管理页面, 整本书风格) is kept.
       store.update((next) => {
         const live = next.books.find((b) => b.id === book.id);
-        if (live) for (const key of ["pageOrder", "customOrder", "bookStyle", "memory", "stories"]) key in live ? (book[key] = structuredClone(live[key])) : delete book[key];
+        if (live) for (const key of ["pageOrder", "customOrder", "bookStyle", "memory", "stories", "pageRatio"]) key in live ? (book[key] = structuredClone(live[key])) : delete book[key];
         saveBook(next, book);
       });
     } catch (error) {
@@ -16233,6 +16324,8 @@ function addMomentNow() {
           : "",
     });
     if (studioScope) created.bookId = studioScope;
+    // V10.112 (CAP-E006): the page takes the shape of the journal it is in.
+    Ratio.setPageRatio(created, newPageRatioFor(created.bookId || entry.bookId));
     entry.moments.push(created);
   }, false);
   studioTool = null;
@@ -17154,6 +17247,7 @@ async function v31Action(target) {
       changeTarget((moment) => {
         if (moment !== editor) {
           moment.template = target.dataset.template;
+          markStyleOwn(moment, "paper");
           if (/^(scene|photo):/.test(moment.backdrop || "")) delete moment.backdrop;
         }
       });
@@ -17674,10 +17768,14 @@ function handleV3Input(event) {
     const key = target.dataset.layerText;
     changeTarget((entry) => {
       const layer = entry.layers.find((item) => item.id === selectedLayer);
-      if (layer)
+      if (layer) {
         layer[key] = ["fontSize", "weight", "spacing"].includes(key)
           ? Number(target.value)
           : target.value;
+        // V10.112 (CAP-063): a frame or font chosen here is the person's own.
+        if (key === "frame") markStyleOwn(layer, "frame");
+        if (key === "fontId") markStyleOwn(layer, "font");
+      }
     }, key === "frame");
   }
   if (target.dataset.layerFlag) {
@@ -20237,121 +20335,322 @@ function updateMemoryPage(date, momentId, change) {
 // can still be changed on its own in Journal Studio afterwards.
 const BS_FRAMES = ["bare", "border", "polaroid"];
 const BS_FONTS = ["hei", "song", "kai", "zh-wenkai", "handwritten"];
-function applyBookStyleLook(target, bs, { keepBg = false } = {}) {
-  if (bs.paper && !keepBg && !/^(media|photo):/.test(target.backdrop || "")) {
-    target.template = bs.paper;
-    if (/^scene:color-/.test(target.backdrop || "")) delete target.backdrop;
+// ---------- V10.112 · CAP-063 · Book Style: inherited and set by hand ----------
+// A page (or one photo / one text on it) follows the book's style unless the
+// person set that thing themselves: `styleOwn` ({ paper, font } on a page,
+// { frame, font } on a layer) is written when they choose a paper, a frame or
+// a font in the studio. Older pages have no mark: a value that is not one of
+// the App's defaults (and not what the book's style set before) counts as
+// their own and is kept — kept, not guessed over. 「统一」 changes those too
+// (never photos, words, videos, sounds, stickers or where things are).
+const BS_PAPER_DEFAULTS = ["", "minimal", "cute"];
+const BS_FRAME_DEFAULTS = ["", "bare", "border"];
+const BS_FONT_DEFAULTS = ["", "serif"];
+function markStyleOwn(target, key) {
+  if (target) target.styleOwn = { ...(target.styleOwn || {}), [key]: true };
+}
+function ownsStyle(target, key, value, defaults, before) {
+  if (target.styleOwn && key in target.styleOwn) return Boolean(target.styleOwn[key]);
+  const v = value == null ? "" : String(value);
+  return !(defaults.includes(v) || (before && v === String(before)));
+}
+function clearStyleOwn(target, key) {
+  if (!target.styleOwn || !(key in target.styleOwn)) return;
+  delete target.styleOwn[key];
+  if (!Object.keys(target.styleOwn).length) delete target.styleOwn;
+}
+// Words that take the book's font: the person's own, a title or a caption —
+// not the date tag, the page number or other words the App put there.
+const bookFontText = (l) => l.kind === "text" && !l.dateTag && l.bind !== "date" && !l.deco && (!l.gen || l.bind === "title" || l.bind === "caption");
+const bookFramePhoto = (l) => l.kind === "photo" && l.mediaRef && !l.gen && !l.deco && !l.drawing && !l.shape;
+// Applies the book's look to one page and says why anything stayed:
+// notes = Set of "paperPhoto" | "paperScene" | "paperOwn" | "frameNone" |
+// "frameOwn" | "fontNone" | "fontOwn" | "decoAsk".
+// opts: unify (also what was set by hand), before (the book's style before
+// this change), auto (the App laid the page out), decoCustom (decorate pages
+// the person arranged), keepBg (a background chosen in the day story).
+function applyBookStyleLook(target, bs, { keepBg = false, unify = false, before = {}, auto = false, decoCustom = false } = {}) {
+  const notes = new Set();
+  if (bs.paper) {
+    const backdrop = target.backdrop || "";
+    const photoBg = /^(media|photo):/.test(backdrop);
+    const sceneBg = Boolean(backdrop) && !photoBg;
+    const appScene = /^scene:color-/.test(backdrop) && (auto || unify);
+    if (photoBg || (keepBg && backdrop)) notes.add("paperPhoto");
+    else if (sceneBg && !appScene && !unify) notes.add("paperScene");
+    else if (!unify && !auto && ownsStyle(target, "paper", target.template, BS_PAPER_DEFAULTS, before.paper)) notes.add("paperOwn");
+    else {
+      target.template = bs.paper;
+      if (appScene) delete target.backdrop;
+      if (unify) clearStyleOwn(target, "paper");
+    }
   }
   if (BS_FRAMES.includes(bs.frame)) {
+    const photos = (target.layers || []).filter(bookFramePhoto);
+    if (!photos.length) notes.add("frameNone");
     const ratio = pageRatioOf(target);
-    for (const l of target.layers || [])
-      if (l.kind === "photo" && l.mediaRef && !l.gen && !l.deco && !l.drawing && !l.shape && (l.frame || "bare") !== bs.frame) {
+    for (const l of photos) {
+      if (!unify && ownsStyle(l, "frame", l.frame, BS_FRAME_DEFAULTS, before.frame)) {
+        notes.add("frameOwn");
+        continue;
+      }
+      if ((l.frame || "bare") !== bs.frame) {
         const box = fitPhoto(layerAspect(l, target), Number(l.w) || 42, Number(l.h) || 34, bs.frame, ratio);
         Object.assign(l, { frame: bs.frame, w: Math.round(box.w * 100) / 100, h: Math.round(box.h * 100) / 100 });
       }
+      if (unify) clearStyleOwn(l, "frame");
+    }
   }
   if (bs.font) {
-    target.font = bs.font;
-    for (const l of target.layers || []) if (l.kind === "text" && (l.bind === "title" || l.bind === "caption")) l.fontId = bs.font;
+    const base = target.font || "serif";
+    const words = (target.layers || []).filter(bookFontText);
+    const fixedWords = ["text", "line", "smart"].includes(target.layoutTemplate) && String(target.title || target.body || "").trim();
+    if (!words.length && !fixedWords) notes.add("fontNone");
+    if (!unify && ownsStyle(target, "font", target.font, BS_FONT_DEFAULTS, before.font)) {
+      if (fixedWords) notes.add("fontOwn");
+    } else {
+      if (target.bodyFont && target.bodyFont === base) target.bodyFont = bs.font;
+      target.font = bs.font;
+      if (unify) clearStyleOwn(target, "font");
+    }
+    for (const l of words) {
+      const appWords = (l.bind === "title" || l.bind === "caption") && !l.styleOwn?.font;
+      if (!unify && !appWords && ownsStyle(l, "font", l.fontId, [...BS_FONT_DEFAULTS, base], before.font)) {
+        notes.add("fontOwn");
+        continue;
+      }
+      l.fontId = bs.font;
+      if (unify) clearStyleOwn(l, "font");
+    }
   }
   if (bs.deco === "off") target.layers = (target.layers || []).filter((l) => !l.deco);
+  else if (bs.deco === "on" && !auto) {
+    // Pages the person arranged: only when asked, only in empty corners.
+    if (decoCustom) decorate(target, { stickers: STYLE_LOOK[styleOf(target.layoutStyle)].stickers }, { seed: String(target.id || "").length, max: 2, makeId: id });
+    else notes.add("decoAsk");
+  }
+  return notes;
 }
+// The run that is applying a book style now (read by layoutStoryPage).
+let bookStyleRun = null;
 let bsSheet = null;
+let bsUndo = null;
 function openBookStyle(bookId) {
   const book = state().books.find((b) => b.id === bookId);
   if (!book) return;
   if ($("#form-dialog")?.open) $("#form-dialog").close();
   flushDraft();
   const st = book.bookStyle || {};
-  bsSheet = { bookId, draft: { ratio: book.memory ? (book.memory.ratio === PHONE_RATIO ? PHONE_RATIO : "4:5") : "", paper: st.paper || "", frame: st.frame || "", font: st.font || "", deco: st.deco || "", folio: st.folio || "" }, includeEdited: false };
+  // V10.112 (CAP-E006): ratio "" = every page keeps its shape until another is chosen.
+  bsSheet = { bookId, draft: { ratio: "", paper: st.paper || "", frame: st.frame || "", font: st.font || "", deco: st.deco || "", folio: st.folio || "" }, unify: false, decoCustom: false, force: [], at: null, cache: null };
   renderBookStyle();
   logEvent("book_style_open", {});
 }
-// What a batch change would do: the pages it would change, and those it skips.
-function bookStylePlan(bookId, includeEdited) {
-  const pages = memoryPagesOrBook(bookId);
-  // A page being edited counts as arranged by hand if its draft copy is.
-  const live = new Map(bookMomentsWithDrafts(bookId).map((m) => [m.id, m]));
-  const byHand = (p) => Boolean(p.moment.layoutEdited || live.get(p.moment.id)?.layoutEdited);
-  const edited = pages.filter(byHand);
-  return { pages, edited, changed: includeEdited ? pages : pages.filter((p) => !byHand(p)) };
+// What 应用 would change on the book itself (not on its pages).
+function bookStyleBookChanges(book, d) {
+  const st = book.bookStyle || {};
+  if (["paper", "frame", "font", "deco", "folio"].some((k) => (d[k] || "") !== (st[k] || ""))) return true;
+  return Ratio.validRatio(d.ratio) && d.ratio !== Ratio.bookRatioKey(book);
 }
-// A page with the draft applied (a copy: nothing is saved until 应用).
-function bookStylePreviewPage(page, book, draft, date) {
-  const copy = structuredClone(page);
+// One page with the draft applied — the same steps 应用 takes, on a copy.
+// V10.112 (CAP-E006) · The page shape: an auto-layout page is laid out
+// again in the new shape; a page arranged by hand is fitted as a whole
+// (Ratio.refitLayers: photos keep their proportions, nothing leaves the
+// page) — unless its words would get too small, then it keeps its shape
+// (note ratioUnsafe) until the person chooses this page too (`force`).
+function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false, force = [] } = {}) {
   const bs = { ...(book.bookStyle || {}), ...Object.fromEntries(["paper", "frame", "font", "deco", "folio"].map((k) => [k, draft[k]])) };
-  const fake = { ...book, bookStyle: bs, memory: book.memory ? { ...book.memory, ratio: draft.ratio || book.memory.ratio } : book.memory };
-  const before = buildingBook;
+  for (const k of Object.keys(bs)) if (!bs[k]) delete bs[k];
+  const shape = Ratio.validRatio(draft.ratio) ? draft.ratio : "";
+  const fake = { ...book, bookStyle: bs, ...(shape && !book.memory ? { pageRatio: shape } : {}), memory: book.memory ? { ...book.memory, ratio: shape || book.memory.ratio } : book.memory };
+  const run = { unify, decoCustom, before: book.bookStyle || {} };
+  const keepBuilding = buildingBook;
+  const keepRun = bookStyleRun;
   buildingBook = fake;
+  bookStyleRun = run;
+  let notes = new Set();
+  let shapeNote = "";
   try {
-    if (draft.ratio && copy.layoutTemplate === "scrapbook") {
-      if (draft.ratio === PHONE_RATIO) copy.pageRatio = PHONE_RATIO;
-      else delete copy.pageRatio;
+    const auto = m.layoutTemplate === "scrapbook" && !m.layoutEdited;
+    if (shape && Ratio.ratioKey(m) !== shape) {
+      if (auto) {
+        Ratio.setPageRatio(m, shape);
+        shapeNote = "ratioRelayout";
+      } else if (Ratio.refitSafe(m, shape)) {
+        Ratio.refitLayers(m, shape);
+        shapeNote = "ratioFit";
+      } else if (force.includes(m.id)) {
+        Ratio.refitLayers(m, shape);
+        shapeNote = "ratioForced";
+      } else shapeNote = "ratioUnsafe";
     }
-    if (copy.layoutTemplate === "scrapbook" && !copy.layoutEdited) layoutStoryPage(copy, false, date);
-    else applyBookStyleLook(copy, bs);
+    if (auto) notes = layoutStoryPage(m, false, date)?.styleNotes || new Set();
+    else notes = applyBookStyleLook(m, bs, run);
+    if (shapeNote) notes.add(shapeNote);
   } finally {
-    buildingBook = before;
+    buildingBook = keepBuilding;
+    bookStyleRun = keepRun;
   }
-  return copy;
+  return notes;
 }
+// What a page looks like (for "did it change?"): ids of layers the App makes
+// again on every layout are left out.
+function pageLook(m) {
+  const layers = (m.layers || []).map((l) => (l.gen || l.deco ? { ...l, id: "" } : l));
+  return JSON.stringify([m.template || "", m.backdrop || "", m.font || "", m.bodyFont || "", m.pageRatio || "", m.layoutStyle || "", layers]);
+}
+// Every page of the book with the draft applied: which change, which stay and why.
+function bookStyleResults(book, draft, opts) {
+  const key = JSON.stringify([draft, opts.unify, opts.decoCustom, opts.force || [], book.bookStyle || {}, book.memory?.ratio || "", book.pageRatio || ""]);
+  if (bsSheet?.cache?.key === key) return bsSheet.cache.results;
+  const results = memoryPagesOrBook(book.id).map((p) => {
+    const copy = structuredClone(p.moment);
+    const notes = styleOnePage(copy, book, draft, p.date, opts);
+    return { page: p, copy, notes, changed: pageLook(copy) !== pageLook(p.moment) };
+  });
+  if (bsSheet) bsSheet.cache = { key, results };
+  return results;
+}
+const BS_NOTE_KEYS = ["ratioRelayout", "ratioFit", "ratioForced", "ratioUnsafe", "paperPhoto", "paperScene", "paperOwn", "frameOwn", "fontOwn", "frameNone", "fontNone", "decoAsk"];
+const BS_OWN_NOTES = ["paperOwn", "frameOwn", "fontOwn"];
 function renderBookStyle() {
   const b = bsSheet;
   const book = state().books.find((x) => x.id === b.bookId);
   if (!book) return;
   const d = b.draft;
-  const plan = bookStylePlan(book.id, b.includeEdited);
-  const sample = plan.pages.find((p) => !p.moment.layoutEdited) || plan.pages[0];
+  const results = bookStyleResults(book, d, b);
+  const changed = results.filter((r) => r.changed);
+  const kept = results.filter((r) => BS_OWN_NOTES.some((n) => r.notes.has(n)));
+  // The page shown: the one chosen with ‹ ›, else the first that changes.
+  if (b.at == null || b.at >= results.length) b.at = Math.max(0, results.findIndex((r) => r.changed));
+  const shown = results[b.at];
   const seg = (key, values) => `<div class="dt-seg" role="group">${values.map(([v, text]) => `<button data-action="bs-set" data-key="${key}" data-value="${esc(v)}" aria-pressed="${String(d[key]) === String(v)}">${esc(text)}</button>`).join("")}</div>`;
   const keep = ["", t("bs.keep")];
   const en = languageCode() === "en";
-  const fontName = (f) => (TYPE_FONTS.find(([id]) => id === f) || [f, f, f])[en ? 2 : 1];
-  const preview = sample ? `<div class="bs-preview"><span class="reader-thumb-paper" inert>${sharedCanvasHTML(bookStylePreviewPage(sample.moment, book, d, sample.date), ctx(), { readOnly: true })}</span><small>${t("bs.previewNote")}</small></div>` : "";
+  const fontName = (f) => (TYPE_FONTS.find(([fid]) => fid === f) || [f, f, f])[en ? 2 : 1];
+  const notes = shown ? BS_NOTE_KEYS.filter((n) => shown.notes.has(n) && (n !== "decoAsk" || d.deco === "on") && (!n.startsWith("paper") || d.paper) && (!n.startsWith("frame") || d.frame) && (!n.startsWith("font") || d.font)) : [];
+  const nav = results.length > 1 ? `<div class="bs-nav"><button class="bs-step" data-action="bs-page" data-dir="-1" aria-label="${esc(t("bs.prevPage"))}" ${b.at <= 0 ? "disabled" : ""}>‹</button><span>${esc(t("bs.pageOf", { n: b.at + 1, total: results.length }))}</span><button class="bs-step" data-action="bs-page" data-dir="1" aria-label="${esc(t("bs.nextPage"))}" ${b.at >= results.length - 1 ? "disabled" : ""}>›</button></div>` : "";
+  const preview = shown ? `<div class="bs-preview"><span class="reader-thumb-paper" inert>${sharedCanvasHTML(shown.copy, ctx(), { readOnly: true })}</span>${nav}<small class="bs-page-state ${shown.changed ? "changes" : "same"}">${t(shown.changed ? "bs.pageChanges" : "bs.pageSame")}</small>${notes.length ? `<ul class="bs-notes">${notes.map((n) => `<li>${esc(t("bs.note." + n))}</li>`).join("")}</ul>` : ""}${shown.notes.has("ratioUnsafe") || shown.notes.has("ratioForced") ? `<button class="secondary bs-force" data-action="bs-ratio-force" aria-pressed="${shown.notes.has("ratioForced")}">${t(shown.notes.has("ratioForced") ? "bs.ratioPageKeep" : "bs.ratioPageAlso")}</button>` : ""}<small>${t("bs.previewNote")}</small></div>` : `<p class="bs-summary">${t("bs.noPages")}</p>`;
   const dateRow = `<button class="contribute-option bs-date" data-action="date-tag-open" data-scope="book" data-book="${esc(book.id)}"><b>${t("dt.title")}</b><small>${esc(DateTag.dateTagSettings(book, null).show ? DateTag.formatDateTag(dateKey(), DateTag.dateTagSettings(book, null), tagLang()) : t("dt.hiddenPreview"))} ›</small></button>`;
-  const edited = plan.edited.length ? `<button class="privacy-row s2-toggle" data-action="bs-include" role="switch" aria-checked="${b.includeEdited}"><span><b>${t("bs.includeEdited", { count: plan.edited.length })}</b><small>${t("bs.includeEditedNote")}</small></span><i class="switch ${b.includeEdited ? "on" : ""}" aria-hidden="true"></i></button>` : "";
-  $("#choose-dialog").innerHTML = `<div class="choose-sheet dt-sheet bs-sheet" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="bg-head"><button class="bg-cancel" data-action="choose-close">${t("cancel")}</button><b>${t("bs.open")}</b><button class="primary" data-action="bs-apply" ${plan.pages.length ? "" : "disabled"}>${t("bs.apply")}</button></div>${preview}${book.memory ? `<span class="small-label">${t("ms.ratio")}</span>${seg("ratio", [[PHONE_RATIO, t("ms.ratioPhone")], ["4:5", t("ms.ratioPaper")]])}` : ""}${dateRow}<span class="small-label">${t("bs.paper")}</span>${seg("paper", [keep, ...features.templates.slice(0, 6).map((tp) => [tp.id, t("template." + tp.id)])])}<span class="small-label">${t("bs.frame")}</span>${seg("frame", [keep, ...BS_FRAMES.map((f) => [f, t("bs.frame." + f)])])}<span class="small-label">${t("bs.font")}</span>${seg("font", [keep, ...BS_FONTS.map((f) => [f, fontName(f)])])}<span class="small-label">${t("bs.deco")}</span>${seg("deco", [keep, ["on", t("bs.deco.on")], ["off", t("bs.deco.off")]])}<span class="small-label">${t("bs.folio")}</span>${seg("folio", [["", t("bs.folio.reader")], ["on", t("bs.folio.on")], ["off", t("bs.folio.off")]])}<p class="bs-summary">${esc(t("bs.summary", { count: plan.changed.length }))}</p>${edited}</div>`;
+  const anyCustom = results.some((r) => !(r.page.moment.layoutTemplate === "scrapbook" && !r.page.moment.layoutEdited));
+  const decoCustom = d.deco === "on" && anyCustom ? `<button class="privacy-row s2-toggle" data-action="bs-deco-custom" role="switch" aria-checked="${b.decoCustom}"><span><b>${t("bs.decoCustom")}</b><small>${t("bs.decoCustomNote")}</small></span><i class="switch ${b.decoCustom ? "on" : ""}" aria-hidden="true"></i></button>` : "";
+  const mode = kept.length || b.unify ? `<span class="small-label">${t("bs.scope")}</span><div class="dt-seg bs-scope" role="group"><button data-action="bs-unify" data-value="false" aria-pressed="${!b.unify}">${t("bs.scopeKeep")}</button><button data-action="bs-unify" data-value="true" aria-pressed="${b.unify}">${t("bs.scopeUnify")}</button></div><p class="bs-scope-note">${esc(b.unify ? t("bs.scopeUnifyNote") : tn("bs.scopeKeepNote", { count: kept.length }))}</p>` : "";
+  // V10.112: a change to the book itself (its page shape for new pages, its
+  // style for pages made later, the reader's footer) can be saved even when
+  // no page changes now.
+  const bookOnly = !changed.length && bookStyleBookChanges(book, d);
+  const summary = changed.length ? tn("bs.summaryReal", { count: changed.length, total: results.length }) : t(bookOnly ? "bs.summaryBook" : "bs.summaryNone");
+  // V10.112 (CAP-E006) · 页面比例 for every journal: a picture of each shape,
+  // pages that would get words too small are listed and can be chosen one by one.
+  const shapeNow = d.ratio || Ratio.bookRatioKey(book);
+  const shapes = book.memory ? ["9:16", "4:5"] : RATIO_CHOICES;
+  const ratioSeg = `<span class="small-label">${t("bs.ratio")}</span><div class="dt-seg bs-ratio" role="group" aria-label="${esc(t("bs.ratio"))}">${shapes.map((k) => `<button data-action="bs-set" data-key="ratio" data-value="${k}" aria-pressed="${k === shapeNow}">${ratioThumbHTML(k)}<span>${t("ratio.short." + k.replace(":", ""))}</span></button>`).join("")}</div>${book.memory ? `<p class="bs-scope-note">${t("bs.ratioMemoryNote")}</p>` : ""}`;
+  const unsafe = results.filter((r) => r.notes.has("ratioUnsafe"));
+  const unsafeRow = unsafe.length ? `<p class="bs-scope-note bs-unsafe">${esc(tn("bs.ratioUnsafeRow", { count: unsafe.length }))}</p><button class="text-button bs-unsafe-next" data-action="bs-unsafe-next">${t("bs.ratioUnsafeShow")}</button>` : "";
+  const undo = bsUndo && bsUndo.bookId === book.id ? `<button class="text-button bs-undo-row" data-action="bs-undo">${uiIcon("restore")}${t("bs.undoLast")}</button>` : "";
+  $("#choose-dialog").innerHTML = `<div class="choose-sheet dt-sheet bs-sheet" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="bg-head"><button class="bg-cancel" data-action="choose-close">${t("cancel")}</button><b>${t("bs.open")}</b><button class="primary" data-action="bs-apply" ${changed.length || bookOnly ? "" : "disabled"}>${t("bs.apply")}</button></div>${preview}${ratioSeg}${unsafeRow}${dateRow}<span class="small-label">${t("bs.paper")}</span>${seg("paper", [keep, ...features.templates.slice(0, 6).map((tp) => [tp.id, t("template." + tp.id)])])}<span class="small-label">${t("bs.frame")}</span>${seg("frame", [keep, ...BS_FRAMES.map((f) => [f, t("bs.frame." + f)])])}<span class="small-label">${t("bs.font")}</span>${seg("font", [keep, ...BS_FONTS.map((f) => [f, fontName(f)])])}<span class="small-label">${t("bs.deco")}</span>${seg("deco", [keep, ["on", t("bs.deco.on")], ["off", t("bs.deco.off")]])}${decoCustom}<span class="small-label">${t("bs.folio")}</span>${seg("folio", [["", t("bs.folio.reader")], ["on", t("bs.folio.on")], ["off", t("bs.folio.off")]])}${mode}<p class="bs-summary ${changed.length ? "" : "none"}">${esc(summary)}</p>${undo}</div>`;
   if (!$("#choose-dialog").open) $("#choose-dialog").showModal();
+}
+function bookStyleAction(name, target) {
+  const b = bsSheet;
+  if (name === "bs-set") {
+    b.draft[target.dataset.key] = target.dataset.value;
+    b.at = null;
+  } else if (name === "bs-unify") b.unify = target.dataset.value === "true";
+  else if (name === "bs-deco-custom") b.decoCustom = !b.decoCustom;
+  else if (name === "bs-page") b.at = Math.max(0, (b.at || 0) + Number(target.dataset.dir));
+  else if (name === "bs-ratio-force" || name === "bs-unsafe-next") {
+    const book = state().books.find((x) => x.id === b.bookId);
+    const results = book ? bookStyleResults(book, b.draft, b) : [];
+    if (name === "bs-unsafe-next") {
+      const list = results.map((r, i) => (r.notes.has("ratioUnsafe") ? i : -1)).filter((i) => i >= 0);
+      if (list.length) b.at = list.find((i) => i > (b.at ?? -1)) ?? list[0];
+    } else {
+      const shown = results[b.at];
+      if (!shown) return false;
+      const pid = shown.page.moment.id;
+      b.force = b.force.includes(pid) ? b.force.filter((x) => x !== pid) : [...b.force, pid];
+    }
+  } else return false;
+  renderBookStyle();
+  return true;
 }
 async function applyBookStyle() {
   const b = bsSheet;
   const book = state().books.find((x) => x.id === b.bookId);
   if (!book) return;
   const d = { ...b.draft };
-  const plan = bookStylePlan(book.id, b.includeEdited);
-  if (b.includeEdited && plan.edited.length) {
+  const opts = { unify: b.unify, decoCustom: b.decoCustom, force: [...b.force] };
+  const results = bookStyleResults(book, d, b);
+  const touch = new Set(results.filter((r) => r.changed).map((r) => r.page.moment.id));
+  if (!touch.size && !bookStyleBookChanges(book, d)) return;
+  // V10.112 (CAP-E006): a new page shape for pages with content is confirmed first.
+  const reshaped = results.filter((r) => r.changed && Ratio.ratioKey(r.copy) !== Ratio.ratioKey(r.page.moment)).length;
+  if (b.unify || reshaped) {
     $("#choose-dialog").close();
-    if (!(await askConfirm(t("bs.confirmEdited", { count: plan.edited.length }), { ok: t("bs.apply") }))) return renderBookStyle();
+    const ask = [reshaped ? tn("bs.confirmRatio", { count: reshaped, ratio: d.ratio }) : "", b.unify && touch.size ? tn("bs.confirmUnify", { count: touch.size }) : ""].filter(Boolean).join("\n\n");
+    if (ask && !(await askConfirm(ask, { ok: t("bs.apply") }))) return renderBookStyle();
   }
-  const touch = new Set(plan.changed.map((p) => p.moment.id));
-  const dates = [...new Set(plan.pages.map((p) => p.date))];
+  const dates = [...new Set(results.map((r) => r.page.date))];
+  const undo = { bookId: book.id, book: null, pages: [] };
   store.update((s) => {
     const bk = s.books.find((x) => x.id === book.id);
     if (!bk) return;
+    undo.book = { bookStyle: structuredClone(bk.bookStyle ?? null), memoryRatio: bk.memory ? bk.memory.ratio ?? null : undefined, pageRatio: bk.pageRatio ?? null };
+    const fresh = structuredClone(bk);
     const next = { ...(bk.bookStyle || {}) };
     for (const key of ["paper", "frame", "font", "deco", "folio"]) d[key] ? (next[key] = d[key]) : delete next[key];
-    bk.bookStyle = next;
-    if (bk.memory && d.ratio) bk.memory.ratio = d.ratio;
-    buildingBook = bk;
     for (const day of [...s.entries, ...Object.values(s.drafts || {})])
       for (const m of day.moments || [])
         if ((m.bookId || day.bookId) === bk.id && touch.has(m.id)) {
-          if (bk.memory && d.ratio && m.layoutTemplate === "scrapbook") {
-            if (d.ratio === PHONE_RATIO) m.pageRatio = PHONE_RATIO;
-            else delete m.pageRatio;
-          }
-          if (m.layoutTemplate === "scrapbook" && !m.layoutEdited) layoutStoryPage(m, false, day.date);
-          else applyBookStyleLook(m, next);
+          undo.pages.push({ id: m.id, data: structuredClone(m) });
+          styleOnePage(m, fresh, d, day.date, opts);
         }
-    buildingBook = null;
+    bk.bookStyle = next;
+    if (bk.memory && Ratio.validRatio(d.ratio)) bk.memory.ratio = d.ratio;
+    else if (Ratio.validRatio(d.ratio)) bk.pageRatio = d.ratio;
   });
   buildingBook = null;
+  bsUndo = undo;
   reloadEditorFor(dates);
-  if (d.ratio) resyncStories(book.id);
-  logEvent("book_style_applied", { pages: touch.size, edited: b.includeEdited });
+  if (book.memory && d.ratio) resyncStories(book.id);
+  logEvent("book_style_applied", { pages: touch.size, unify: b.unify });
   bsSheet = null;
   if ($("#choose-dialog")?.open) $("#choose-dialog").close();
   render();
-  toast(t("bs.applied", { count: touch.size }));
+  toast(touch.size ? tn("bs.appliedReal", { count: touch.size }) : t("bs.savedBook"), { action: "bs-undo", label: t("studio.undo") });
+}
+// 撤销: the pages as they were (each copy of a page — saved and being edited —
+// gets its own earlier copy back) and the book's style before.
+function undoBookStyle() {
+  const undo = bsUndo;
+  if (!undo) return;
+  const byId = new Map();
+  for (const p of undo.pages) (byId.get(p.id) || byId.set(p.id, []).get(p.id)).push(p.data);
+  const dates = new Set();
+  store.update((s) => {
+    const bk = s.books.find((x) => x.id === undo.bookId);
+    if (bk && undo.book) {
+      undo.book.bookStyle ? (bk.bookStyle = undo.book.bookStyle) : delete bk.bookStyle;
+      if (bk.memory && undo.book.memoryRatio !== undefined) undo.book.memoryRatio == null ? delete bk.memory.ratio : (bk.memory.ratio = undo.book.memoryRatio);
+      undo.book.pageRatio == null ? delete bk.pageRatio : (bk.pageRatio = undo.book.pageRatio);
+    }
+    for (const day of [...s.entries, ...Object.values(s.drafts || {})])
+      for (const m of day.moments || []) {
+        const copies = byId.get(m.id);
+        if (!copies?.length) continue;
+        const was = copies.shift();
+        for (const k of Object.keys(m)) delete m[k];
+        Object.assign(m, structuredClone(was));
+        dates.add(day.date);
+      }
+  });
+  bsUndo = null;
+  reloadEditorFor([...dates]);
+  if ($("#choose-dialog")?.open && bsSheet) bsSheet = null, $("#choose-dialog").close();
+  render();
+  logEvent("book_style_undone", { pages: undo.pages.length });
+  toast(t("bs.undone"));
 }
 // ---------- V10.101 · Date Tag settings ----------
 // One sheet for a page (from Journal Studio) or the whole book (Book Style):

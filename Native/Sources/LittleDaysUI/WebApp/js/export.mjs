@@ -267,7 +267,8 @@ function drawPaper(ctx, template) {
 // (9:16, a phone memory book page: `pageRatio: "9:16"`). Set at the start of
 // each page drawing (pages are drawn one at a time).
 let PH = 1350;
-export const pageHeightOf = (page) => (page?.pageRatio === "9:16" ? 1920 : 1350);
+// V10.112: 1080 for a square (1:1) page.
+export const pageHeightOf = (page) => (page?.pageRatio === "9:16" ? 1920 : page?.pageRatio === "1:1" ? 1080 : 1350);
 export async function renderJournalCanvas(editor, options = {}) {
   PH = pageHeightOf(editor);
   const resolvePhoto = options.resolvePhoto || safePhoto;
@@ -659,7 +660,7 @@ function download(href, name) {
 // phone memory book, 4:5 otherwise): turning from the cover to page one in a
 // PDF never changes the page size. `height` 1920 or 1350.
 export async function renderBookTitleCanvas({ title = "", description = "", coverSrc = "", line = "", color = "#7D8E66", height = 1350, brand = true } = {}) {
-  const H = height === 1920 ? 1920 : 1350;
+  const H = height === 1920 ? 1920 : height === 1080 ? 1080 : 1350;
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = H;
@@ -683,7 +684,7 @@ export async function renderBookTitleCanvas({ title = "", description = "", cove
     ctx.fillText("C A P I D A Y", 540, 120);
   }
   // Cover photo in a soft frame (or the book's colour).
-  const box = H === 1920 ? { x: 110, y: 190, w: 860, h: 1240 } : { x: 150, y: 190, w: 780, h: 700 };
+  const box = H === 1920 ? { x: 110, y: 190, w: 860, h: 1240 } : H === 1080 ? { x: 300, y: 150, w: 480, h: 430 } : { x: 150, y: 190, w: 780, h: 700 };
   const below = box.y + box.h;
   ctx.save();
   ctx.shadowColor = "rgba(60,45,30,.18)";

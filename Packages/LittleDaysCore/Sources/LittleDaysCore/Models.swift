@@ -84,6 +84,10 @@ public struct JournalBook: Codable, Identifiable, Equatable {
     public var stories: [BookStory]?
     /// V2 · Creative Studio: the share choices last used for this book.
     public var share: BookShareSettings?
+    /// V10.112 (CAP-E006): the shape new pages of this book take ("9:16",
+    /// "4:5" or "1:1"). Optional: books made before have none and keep
+    /// making 4:5 pages (memory books keep `memory.ratio`). New books: "9:16".
+    public var pageRatio: String?
 }
 
 /// V2 · One story of a book (`Public/js/stories.mjs`).
@@ -437,6 +441,10 @@ public struct StickerLayer: Codable, Identifiable, Equatable {
     public var storyRole: String?
     /// V2: line spacing of a text layer (story words: 1.55).
     public var lineHeight: Double?
+    /// V10.112 (CAP-063): which looks the person chose on this layer by hand
+    /// ("font", "frame" → true), so Book Style keeps them. Optional; older
+    /// layers have none (Book Style then protects any look that is not a default).
+    public var styleOwn: [String: Bool]?
 
     public init(text: String, x: Double = 80, y: Double = 60) {
         self.id = UUID().uuidString
@@ -534,7 +542,11 @@ public struct JournalMoment: Codable, Identifiable, Equatable {
     /// V6.5: layoutTemplate "scrapbook" (Quick Create V2): editorial / cozy / playful.
     public var layoutStyle: String?
     /// V10.99: "9:16" for a phone page (new memory books); nil = the 4:5 page.
+    /// V10.112 (CAP-E006): also "1:1" (a square page).
     public var pageRatio: String?
+    /// V10.112 (CAP-063): looks chosen on this page by hand ("paper", "font"
+    /// → true); Book Style keeps them unless 统一 is chosen. Optional.
+    public var styleOwn: [String: Bool]?
     /// V10.101: the day its photos were taken ("yyyy-MM-dd"), for its date tag.
     public var captureDate: String?
     /// V10.101: this page's own date tag settings (only where it differs from its book).

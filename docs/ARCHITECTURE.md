@@ -571,6 +571,15 @@ Vapor 继续 `bash start.sh`，Swift 6.0+；Native 用 macOS + Xcode 16+ 打开 
 - **P0 根因（CAP-037）**：旧的 `bookLinkedDays` 和计数 `bookCounts` 规则不一致；现在删除只看 `visiblePages`，只写着书名的空日子改为指向它的页所在的书。
 - 测试：`tests/v211.test.mjs`（纯函数）、`tests/v211-browser.cjs`（118 项，zh / en）。
 
+## 2026-12-04 V10.112 页面比例系统、整本书风格的「谁选的」、弹层焦点
+
+- **`Public/js/page-ratio.mjs`**（纯函数）：`RATIOS = ["9:16","4:5","1:1"]`、`DEFAULT_NEW_RATIO = "9:16"`；`ratioKey(page)`（没有字段 = "4:5"）、`aspectOf`、`heightOf`（1920 / 1350 / 1080）、`setPageRatio`（4:5 删除字段，和旧数据一样）、`bookRatioKey(book)`（`book.pageRatio` → 回忆书 `memory.ratio` → "4:5"）、`refitScale` / `refitSafe`（`SAFE_SCALE = 0.7`）、`refitLayers(page, to, from)`：以页面中心统一缩放 s = min(1, H_B / H_A)，x' = 50 + (x − 50)s，y' 按绝对高度换算；照片 / 视频 w、h 一起换算（宽高比不变），文字和贴纸乘 `scale`，录音 / 成长卡乘 `w`。
+- **数据**（都可选，旧数据不迁移）：`book.pageRatio`（新手帐 "9:16"）；`moment.pageRatio` 增加 "1:1"；`moment.styleOwn`、`layer.styleOwn`（`{ paper | font | frame: true }`，工作室里手动选时写入）。`Models.swift` 同步，Core 测试覆盖。
+- **排版**：9:16 自动排版用 `layoutPhonePage`（长文字逐步缩小字号直到放得下）；1:1 自动排版 = 4:5 `layoutMoment` + `decorate` 后 `refitLayers(…, "1:1", "4:5")`；`applyLayout`（智能 / 网格照片排版）在非 4:5 页上把照片按 4:5 排好再放进页面比例；手绘画板 `openDrawBoard({ pageH })`。
+- **整本书风格**：`styleOnePage(page, book, draft, date, { unify, decoCustom, force })` 是预览和应用共用的唯一路径（预览在副本上跑，`pageLook()` 比较前后决定「会不会变」）；比例在前（自动页 `setPageRatio` + 重新排版；自由页 `refitSafe` 时 `refitLayers`，否则 `ratioUnsafe`，除非在 `force` 里），然后 `applyBookStyleLook(target, bs, { keepBg, unify, before, auto, decoCustom })` 返回说明集合。撤销保存每页原样（存档和草稿各自一份）和书的 `bookStyle` / `pageRatio` / `memory.ratio`。
+- **CAP-064**：包一层 `HTMLDialogElement.prototype.showModal`：上一次输入不是键盘、焦点落在按钮 / 链接上时，把焦点移到弹层自身（`tabindex=-1`、`.tap-focus { outline: none }` 只作用于弹层本身）；键盘打开时不动。不全局去掉 outline。
+- **CSS**：`.journal-canvas.ratio-11` 及阅读器 / 缩略图 / 分享选择 / 工作室规则（和 `.ratio-916` 同一套，用 ×1 代替 ×0.5625）；封面 `cover-11`；`.ratio-choice`、`.bs-ratio`。
+
 ## 2026-12-04 V10.110 写一句改版、退出选择、主题归档
 
 - **写一句**（`Public/app.js`）：

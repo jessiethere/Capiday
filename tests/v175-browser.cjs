@@ -40,11 +40,13 @@ async function fresh(browser) {
   await page.waitForSelector(".hero");
   return { page, errors, context };
 }
-async function newBook(page, title) {
+async function newBook(page, title, ratio = "") {
   await SS.goTab(page, "books");
   await page.locator('[data-action="new-book"]').first().click();
   await page.waitForSelector("#form-dialog[open]");
   await page.locator('#form-dialog input[name="title"]').fill(title);
+  // V10.112: new journals are 9:16 (pages of their own); a 4:5 journal keeps the day page.
+  if (ratio) await page.evaluate((r) => (document.querySelector(`#form-dialog input[name="pageRatio"][value="${r}"]`).checked = true), ratio);
   await page.locator('#form-dialog button[type="submit"]').first().click();
   await page.waitForFunction(() => !document.querySelector("#form-dialog[open]"), null, { timeout: 10000 });
   await page.waitForTimeout(400);
@@ -103,7 +105,7 @@ async function seed(page, fill) {
     // CAP-024 · a page still a draft (the app closed while writing) is listed on its book's page.
     {
       const { page, errors, context } = await fresh(browser);
-      const D = await newBook(page, "草稿本");
+      const D = await newBook(page, "草稿本", "4:5");
       await page.locator('[data-action="book-new-entry"]').click();
       await page.waitForSelector('#journal-canvas [data-inline="title"]', { timeout: 8000 });
       await page.locator('#journal-canvas [data-inline="title"]').click();

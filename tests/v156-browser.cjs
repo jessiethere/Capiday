@@ -84,8 +84,10 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
     await page.locator('[data-action="reader-more"]').first().tap();
     await page.locator('#choose-dialog [data-action="pm-open"]').tap();
     await page.locator('#page-manager [data-order="date"]').tap();
+    // V10.112 (CAP-E005): ↑ ↓ are only shown in 自定义; 自定义 starts from the order on screen.
+    assert.equal(await page.locator('#page-manager [data-dir]').count(), 0, "no arrows in date order");
+    await page.locator('#page-manager [data-order="custom"]').tap();
     await page.locator('#page-manager .pm-card[data-key="2026-10-01|a"] [data-dir="1"]').tap();
-    assert.match(await page.locator("#page-manager .pm-notice").innerText(), /自定义/);
     assert.equal(await page.locator('#page-manager [data-order="custom"].selected').count(), 1);
     assert.deepEqual(mine(await keys()), ["2026-10-01|b", "2026-10-01|a", "2026-10-02|c", "2026-10-03|d"]);
     // Drag d before b.
@@ -119,7 +121,7 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
     assert.deepEqual(mine(await keys()), custom);
     await page.locator('#page-manager [data-action="pm-done"]').tap();
     await page.waitForFunction(() => !document.querySelector("#page-manager[open]"));
-    passed.push("↓ switches to 自定义 with a note; long-press drag; saved; date ↔ custom keeps the custom order");
+    passed.push("自定义 then ↓; long-press drag; saved; date ↔ custom keeps the custom order");
 
     // A new page joins the end of the custom order.
     await page.evaluate(() => {

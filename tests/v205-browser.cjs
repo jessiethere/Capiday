@@ -12,7 +12,8 @@
 //  M2. 复制 adds a page; 移到日期 moves a page to another day, its date tag still
 //      the capture day; 按拍摄时间 sorts by capture.
 //  B1. Book Style: a preview; 应用 changes the pages laid out automatically and
-//      leaves a hand-arranged page alone; including it asks first.
+//      keeps a hand-arranged page's content and places (V10.112: its look
+//      follows the book too); 统一所有页 asks first.
 //  B2. The book's CAPIDAY footer setting shows the footer in the Reader.
 //  E.  Older pages untouched; no page errors or system dialogs.
 const { chromium } = require("playwright");
@@ -220,6 +221,9 @@ const shotOf = (ms) => JSON.stringify(ms.map((m) => [m.id, m.captureDate, m.laye
       await toReview(book.id);
       await page.locator('.mem-tools [data-action="pm-open"]').tap();
       await page.waitForSelector("#page-manager[open] .pm-card");
+      // V10.112 (CAP-E005): moving pages by hand is 自定义's (↑ ↓ and drag only there).
+      await page.locator('#page-manager [data-order="custom"]').tap();
+      await wait(page, 150);
       const keysBefore = await page.evaluate(() => [...document.querySelectorAll("#page-manager [data-pm-grid] .pm-card")].map((c) => c.dataset.key));
       const a = await page.locator("#page-manager [data-pm-grid] .pm-card").nth(0).boundingBox();
       const b = await page.locator("#page-manager [data-pm-grid] .pm-card").nth(2).boundingBox();
@@ -272,6 +276,8 @@ const shotOf = (ms) => JSON.stringify(ms.map((m) => [m.id, m.captureDate, m.laye
       const moved = ms.find((m) => m.id === movedId);
       check(`M2 ${L}: 移到日期 · the page is on 11-22, its capture date still 11-20`, moved?.date === "2026-11-22" && moved.captureDate === "2026-11-20", JSON.stringify(moved && [moved.date, moved.captureDate]));
       await page.locator('#page-manager [data-action="pm-bycapture"]').tap();
+      // V10.112 (CAP-E005): 按拍摄时间整理 is its own action and asks first.
+      await page.locator("#confirm-dialog[open] #confirm-ok").click();
       await wait(page, 200);
       const sorted = await page.evaluate(() => [...document.querySelectorAll("#page-manager [data-pm-grid] .pm-card")].map((c) => c.dataset.key));
       await page.locator('#page-manager [data-action="pm-done"]').tap();
@@ -299,8 +305,9 @@ const shotOf = (ms) => JSON.stringify(ms.map((m) => [m.id, m.captureDate, m.laye
       await page.waitForSelector("#choose-dialog[open] .bs-sheet");
       await page.locator('.bs-sheet [data-action="bs-set"][data-key="frame"][data-value="border"]').tap();
       await page.locator('.bs-sheet [data-action="bs-set"][data-key="folio"][data-value="on"]').tap();
-      const sheet = await page.evaluate(() => ({ summary: document.querySelector(".bs-summary")?.textContent || "", include: Boolean(document.querySelector('.bs-sheet [data-action="bs-include"]')), framed: document.querySelector(".bs-preview .journal-canvas")?.innerHTML.includes("frame-border") }));
-      check(`B1 ${L}: the sheet counts the pages it will change and offers the hand-arranged one apart`, /\d/.test(sheet.summary) && sheet.include, JSON.stringify(sheet));
+      const sheet = await page.evaluate(() => ({ summary: document.querySelector(".bs-summary")?.textContent || "", include: Boolean(document.querySelector('.bs-sheet [data-action="bs-unify"][data-value="true"]')), framed: document.querySelector(".bs-preview .journal-canvas")?.innerHTML.includes("frame-border") }));
+      // V10.112 (CAP-063): no page here has a paper / frame / font of its own, so there is nothing to keep apart (保留个人修改 / 统一所有页 shows when there is).
+      check(`B1 ${L}: the sheet counts the pages it will change and the preview shows the border`, /\d/.test(sheet.summary) && sheet.framed, JSON.stringify(sheet));
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/v205-bookstyle-${zh ? "zh" : "en"}.png` });
       await page.locator('.bs-sheet [data-action="bs-apply"]').tap();
       await wait(page, 500);
@@ -309,12 +316,30 @@ const shotOf = (ms) => JSON.stringify(ms.map((m) => [m.id, m.captureDate, m.laye
       const after = ms;
       const frames = (m) => m.layers.filter((l) => l.kind === "photo" && l.mediaRef && !l.gen && !l.deco).map((l) => l.frame || "bare");
       check(`B1 ${L}: 应用 · automatic pages get the border`, after.filter((m) => m.id !== handId).every((m) => frames(m).every((f) => f === "border")));
-      check(`B1 ${L}: the hand-arranged page is untouched`, JSON.stringify(after.find((m) => m.id === handId).layers) === JSON.stringify(handBefore.layers));
-      // Including it asks first; 取消 changes nothing.
+      // V10.112 (CAP-063): the style reaches hand-arranged pages too, but keeps
+      // their content, positions, sizes and layers (保留个人修改).
+      // A photo's box is fitted inside its old box so the new frame does not stretch the picture.
+      const place = (m) => JSON.stringify((m.layers || []).filter((l) => !l.gen && !l.deco).map((l) => [l.id, l.kind, l.x, l.y, l.rotation || 0, l.mediaRef || "", l.text || ""]));
+      const handAfter = after.find((m) => m.id === handId);
+      const inside = handBefore.layers.filter((l) => l.kind === "photo").every((l) => { const n = handAfter.layers.find((x) => x.id === l.id); return n && Number(n.w) <= Number(l.w) + 0.5 && Number(n.h) <= Number(l.h) + 0.5; });
+      check(`B1 ${L}: the hand-arranged page keeps its content and places; photos stay inside their boxes`, place(handAfter) === place(handBefore) && inside, JSON.stringify([place(handBefore), place(handAfter)]).slice(0, 400));
+      // 统一所有页 (V10.112) asks first; 取消 changes nothing. (One photo
+      // with a frame the person chose in the studio — styleOwn — is what
+      // 保留个人修改 keeps and 统一 would change.)
+      await page.evaluate((mid) => {
+        const s = JSON.parse(localStorage.getItem("little-days.v1"));
+        for (const d of [...s.entries, ...Object.values(s.drafts || {})]) for (const m of d.moments || []) if (m.id === mid) { const ph = (m.layers || []).find((l) => l.kind === "photo" && l.mediaRef && !l.gen && !l.deco); if (ph) ph.styleOwn = { frame: true }; }
+        localStorage.setItem("little-days.v1", JSON.stringify(s));
+      }, handId);
+      await page.reload();
+      await page.waitForSelector(".hero, .mem-review", { timeout: 15000 });
+      await toReview(book.id);
+      ms = await readPages(page, book.id);
+      const owned = ms.map((m) => m.layers);
       await page.locator('.mem-tools [data-action="book-style-open"]').tap();
       await page.waitForSelector("#choose-dialog[open] .bs-sheet");
       await page.locator('.bs-sheet [data-action="bs-set"][data-key="frame"][data-value="polaroid"]').tap();
-      await page.locator('.bs-sheet [data-action="bs-include"]').tap();
+      await page.locator('.bs-sheet [data-action="bs-unify"][data-value="true"]').tap();
       await page.locator('.bs-sheet [data-action="bs-apply"]').tap();
       await page.waitForSelector("#confirm-dialog[open]", { timeout: 3000 }).catch(() => {});
       const ask2 = await page.evaluate(() => document.querySelector("#confirm-dialog")?.open);
@@ -322,7 +347,7 @@ const shotOf = (ms) => JSON.stringify(ms.map((m) => [m.id, m.captureDate, m.laye
       await wait(page, 300);
       [book] = await H.readBooks(page);
       ms = await readPages(page, book.id);
-      check(`B1 ${L}: including hand-arranged pages asks first; 取消 changes nothing`, ask2 && JSON.stringify(ms.map((m) => m.layers)) === JSON.stringify(after.map((m) => m.layers)));
+      check(`B1 ${L}: 统一所有页 asks first; 取消 changes nothing`, ask2 && JSON.stringify(ms.map((m) => m.layers)) === JSON.stringify(owned));
       await page.evaluate(() => document.querySelector("#choose-dialog")?.open && document.querySelector("#choose-dialog").close());
 
       // B2 · the book's footer setting in the Reader.

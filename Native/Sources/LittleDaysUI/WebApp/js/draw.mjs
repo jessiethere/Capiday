@@ -52,13 +52,15 @@ export function inkBounds(data, width, height, pad = 14) {
 
 // Where a trimmed drawing sits on the page, as a picture layer (percent of
 // the page; x / y are the centre).
-export function boxToLayer(box) {
+// V10.112 (CAP-E006): `pageH` is the page's height for its shape (1350 for
+// 4:5, 1920 for 9:16, 1080 for 1:1), so a drawing never stretches.
+export function boxToLayer(box, pageH = PAGE_H) {
   const r = (n) => Math.round(n * 100) / 100;
   return {
     x: r(((box.x + box.w / 2) / PAGE_W) * 100),
-    y: r(((box.y + box.h / 2) / PAGE_H) * 100),
+    y: r(((box.y + box.h / 2) / pageH) * 100),
     w: r((box.w / PAGE_W) * 100),
-    h: r((box.h / PAGE_H) * 100),
+    h: r((box.h / pageH) * 100),
   };
 }
 
@@ -90,7 +92,8 @@ function markTip() {
     localStorage.setItem(TIP_KEY, "seen");
   } catch {}
 }
-export function openDrawBoard({ dialog, background = "", base = null, t, confirmDiscard = null }) {
+export function openDrawBoard({ dialog, background = "", base = null, t, confirmDiscard = null, pageH = PAGE_H }) {
+  const PH = [1350, 1920, 1080].includes(pageH) ? pageH : PAGE_H;
   return new Promise((resolve) => {
     let tool = "pen",
       color = DRAW_COLORS[0],
@@ -113,7 +116,7 @@ export function openDrawBoard({ dialog, background = "", base = null, t, confirm
     const UNDO = icon('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>');
     const REDO = icon('<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>');
     const tip = !tipSeen() ? `<p class="draw-tip" role="note"><span>${t("draw.tip")}</span><button type="button" data-draw="tip-ok" aria-label="${t("draw.tipOk")}">×</button></p>` : "";
-    dialog.innerHTML = `<div class="draw-sheet"><header class="draw-top"><button type="button" class="draw-cancel draw-x" data-draw="cancel" aria-label="${t("cancel")}">×</button><b>${t("draw.title")}</b><button type="button" class="primary small" data-draw="done">${t("draw.done")}</button></header><div class="draw-stage"><div class="draw-page"><div class="draw-under" aria-hidden="true">${background}</div><canvas class="draw-canvas" width="${PAGE_W}" height="${PAGE_H}" aria-label="${t("draw.canvas")}"></canvas><canvas class="draw-live" width="${PAGE_W}" height="${PAGE_H}" aria-hidden="true"></canvas></div></div><div class="draw-tools">${tip}<div class="draw-pens" role="group" aria-label="${t("draw.tools")}">${DRAW_TOOLS.map(toolButton).join("")}</div><div class="draw-colors" role="group" aria-label="${t("draw.colors")}">${DRAW_COLORS.map(swatch).join("")}</div><div class="draw-row"><label class="draw-size"><span>${t("draw.size")}</span><input type="range" min="1" max="24" step="1" value="${size}" data-draw-size aria-label="${t("draw.size")}"><i class="draw-dot" aria-hidden="true"></i></label><span class="draw-history"><button type="button" class="draw-icon" data-draw="undo" aria-label="${t("studio.undo")}">${UNDO}</button><button type="button" class="draw-icon" data-draw="redo" aria-label="${t("studio.redo")}">${REDO}</button><button type="button" class="draw-icon draw-more" data-draw="more" aria-label="${t("draw.more")}" aria-haspopup="menu" aria-expanded="false">···</button></span></div><div class="draw-menu" role="menu" hidden><button type="button" role="menuitem" class="danger-text" data-draw="clear">${t("draw.clearAll")}</button></div></div><div class="draw-ask" hidden></div></div>`;
+    dialog.innerHTML = `<div class="draw-sheet"><header class="draw-top"><button type="button" class="draw-cancel draw-x" data-draw="cancel" aria-label="${t("cancel")}">×</button><b>${t("draw.title")}</b><button type="button" class="primary small" data-draw="done">${t("draw.done")}</button></header><div class="draw-stage"><div class="draw-page" style="aspect-ratio:${PAGE_W} / ${PH}"><div class="draw-under" aria-hidden="true">${background}</div><canvas class="draw-canvas" width="${PAGE_W}" height="${PH}" aria-label="${t("draw.canvas")}"></canvas><canvas class="draw-live" width="${PAGE_W}" height="${PH}" aria-hidden="true"></canvas></div></div><div class="draw-tools">${tip}<div class="draw-pens" role="group" aria-label="${t("draw.tools")}">${DRAW_TOOLS.map(toolButton).join("")}</div><div class="draw-colors" role="group" aria-label="${t("draw.colors")}">${DRAW_COLORS.map(swatch).join("")}</div><div class="draw-row"><label class="draw-size"><span>${t("draw.size")}</span><input type="range" min="1" max="24" step="1" value="${size}" data-draw-size aria-label="${t("draw.size")}"><i class="draw-dot" aria-hidden="true"></i></label><span class="draw-history"><button type="button" class="draw-icon" data-draw="undo" aria-label="${t("studio.undo")}">${UNDO}</button><button type="button" class="draw-icon" data-draw="redo" aria-label="${t("studio.redo")}">${REDO}</button><button type="button" class="draw-icon draw-more" data-draw="more" aria-label="${t("draw.more")}" aria-haspopup="menu" aria-expanded="false">···</button></span></div><div class="draw-menu" role="menu" hidden><button type="button" role="menuitem" class="danger-text" data-draw="clear">${t("draw.clearAll")}</button></div></div><div class="draw-ask" hidden></div></div>`;
     const board = dialog.querySelector(".draw-canvas"),
       live = dialog.querySelector(".draw-live"),
       ctx = board.getContext("2d"),
@@ -143,9 +146,9 @@ export function openDrawBoard({ dialog, background = "", base = null, t, confirm
     const drawBase = () => {
       if (!baseImage || !base) return;
       const w = ((Number(base.w) || 40) / 100) * PAGE_W * (Number(base.scale) || 1),
-        h = ((Number(base.h) || 30) / 100) * PAGE_H * (Number(base.scale) || 1);
+        h = ((Number(base.h) || 30) / 100) * PH * (Number(base.scale) || 1);
       ctx.save();
-      ctx.translate(((Number(base.x) || 50) / 100) * PAGE_W, ((Number(base.y) || 50) / 100) * PAGE_H);
+      ctx.translate(((Number(base.x) || 50) / 100) * PAGE_W, ((Number(base.y) || 50) / 100) * PH);
       ctx.rotate(((Number(base.rotation) || 0) * Math.PI) / 180);
       ctx.drawImage(baseImage, -w / 2, -h / 2, w, h);
       ctx.restore();
@@ -192,7 +195,7 @@ export function openDrawBoard({ dialog, background = "", base = null, t, confirm
       target.restore();
     };
     const redraw = () => {
-      ctx.clearRect(0, 0, PAGE_W, PAGE_H);
+      ctx.clearRect(0, 0, PAGE_W, PH);
       drawBase();
       strokes.forEach((stroke) => paint(ctx, stroke));
       sync();
@@ -202,12 +205,12 @@ export function openDrawBoard({ dialog, background = "", base = null, t, confirm
       const pressure = event.pointerType === "pen" ? event.pressure || 0.5 : 0.5;
       return {
         x: Math.round(((event.clientX - rect.left) / rect.width) * PAGE_W * 10) / 10,
-        y: Math.round(((event.clientY - rect.top) / rect.height) * PAGE_H * 10) / 10,
+        y: Math.round(((event.clientY - rect.top) / rect.height) * PH * 10) / 10,
         p: Math.round(pressure * 100) / 100,
       };
     };
     const showLive = () => {
-      liveCtx.clearRect(0, 0, PAGE_W, PAGE_H);
+      liveCtx.clearRect(0, 0, PAGE_W, PH);
       if (current && current.tool !== "eraser") paint(liveCtx, current);
     };
     board.addEventListener("pointerdown", (event) => {
@@ -242,7 +245,7 @@ export function openDrawBoard({ dialog, background = "", base = null, t, confirm
       strokes.push(stroke);
       history.push({ kind: "stroke" });
       undone = [];
-      liveCtx.clearRect(0, 0, PAGE_W, PAGE_H);
+      liveCtx.clearRect(0, 0, PAGE_W, PH);
       redraw();
     };
     board.addEventListener("pointerup", end);
@@ -351,14 +354,14 @@ export function openDrawBoard({ dialog, background = "", base = null, t, confirm
     const done = async () => {
       {
         if (!strokes.length && base && baseImage) return finish(null);
-        const bounds = inkBounds(ctx.getImageData(0, 0, PAGE_W, PAGE_H).data, PAGE_W, PAGE_H);
+        const bounds = inkBounds(ctx.getImageData(0, 0, PAGE_W, PH).data, PAGE_W, PH);
         if (!bounds) return finish(base ? { empty: true } : null);
         const out = document.createElement("canvas");
         out.width = bounds.w;
         out.height = bounds.h;
         out.getContext("2d").drawImage(board, bounds.x, bounds.y, bounds.w, bounds.h, 0, 0, bounds.w, bounds.h);
         const blob = await new Promise((done) => out.toBlob(done, "image/png"));
-        return finish(blob ? { blob, layer: boxToLayer(bounds) } : null);
+        return finish(blob ? { blob, layer: boxToLayer(bounds, PH) } : null);
       }
     };
     dialog.oninput = (event) => {

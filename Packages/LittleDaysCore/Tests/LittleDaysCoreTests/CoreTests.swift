@@ -218,6 +218,18 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(tagged.phoneVariant, 2)
         XCTAssertEqual(tagged.dateTag?.custom, "2026-12-01")
         XCTAssertNil(paperPage.dateTag)
+        // V10.112 (CAP-E006 / CAP-063): a book's page shape, square pages and
+        // looks chosen by hand — all optional; older books and pages have none.
+        XCTAssertNil(plain.pageRatio)
+        XCTAssertNil(paperPage.styleOwn)
+        let shaped = try JSONDecoder().decode(JournalBook.self, from: Data(#"{"id":"b9","title":"t","category":"c","color":"sage","cover":"x","pageRatio":"9:16"}"#.utf8))
+        XCTAssertEqual(shaped.pageRatio, "9:16")
+        XCTAssertEqual(try JSONDecoder().decode(JournalBook.self, from: JSONEncoder().encode(shaped)).pageRatio, "9:16")
+        let square = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"m4","title":"","body":"","pageRatio":"1:1","styleOwn":{"paper":true},"layers":[{"id":"w","kind":"text","text":"楷体","x":50,"y":50,"scale":0.8,"rotation":0,"fontId":"kai","styleOwn":{"font":true}}]}"#.utf8))
+        XCTAssertEqual(square.pageRatio, "1:1")
+        XCTAssertEqual(square.styleOwn?["paper"], true)
+        XCTAssertEqual(square.layers?.first?.styleOwn?["font"], true)
+        XCTAssertEqual(try JSONDecoder().decode(JournalMoment.self, from: JSONEncoder().encode(square)), square)
         // V10.78: the Memory Wall setting (optional).
         let wall = try JSONDecoder().decode(MemoryWallSetting.self, from: Data(#"{"version":1,"order":"custom","hidden":{"photo:m1:l1":{"at":"2026-11-15T00:00:00Z","ref":"media:p1"}},"pages":[{"key":"page:m2","addedAt":"2026-11-15T00:00:00Z"}],"custom":["page:m2","photo:m1:l1"]}"#.utf8))
         XCTAssertEqual(wall.order, "custom")

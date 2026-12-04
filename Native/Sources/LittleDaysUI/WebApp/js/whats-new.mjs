@@ -4,6 +4,32 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.112",
+    date: "2026-12-04",
+    zh: {
+      title: "整本书风格真的会改页面；新手帐默认 9:16，可改比例；管理页面更好用",
+      items: [
+        "整本书风格现在对自动排版页和你自己排的页都会生效：没单独设置过的纸张、边框、字体跟着整本书走；你单独选过的会保留（照片、文字、视频、录音、位置和图层都不动），选作背景的照片不会被换成纸张。想全部统一，可以选「统一所有页」，会先问你一次。",
+        "预览就是应用后的样子：可以用 ‹ › 一页一页看，每页写着「这一页会变 / 不会变」和原因；「将更新 X 页」按真正会改的页数算；什么都不会改时「应用」不能点。应用后可以撤销。",
+        "新建手帐默认 9:16（手机全屏），也可以在「手帐设置」里选 4:5 或 1:1。之前的手帐保持 4:5，升级不会改比例。写一句、每日一问、工作室新页都会用这本手帐的比例。",
+        "整本书风格里可以改页面比例（有比例小图和即时预览）：自动排版页按新比例重新排版；你自己排的页整页等比缩放，照片不变形、文字不裁切、内容不移出页面；字会变得太小的页先保持原比例，可以逐页查看、单独选择。改之前会确认，改完可以撤销。阅读器按每一页自己的比例显示。",
+        "管理页面与顺序：排序只有日期正序、日期倒序、自定义；「按拍摄时间整理」是单独的文字按钮，会先问你。自定义时可以长按拖动，旁边的 ↑↓ 变小；正序、倒序时不显示移动按钮。缩略图标出照片、文字、视频、语音；去掉了重复的「▢ 1」。从自定义换回正序再换回来，之前的顺序还在；阅读、PDF 和分享都按同一个顺序。",
+        "轻点打开的弹窗不再在「取消」上留下一个焦点框；用键盘时焦点框仍然在。",
+      ],
+    },
+    en: {
+      title: "Book Style really changes your pages; new journals are 9:16 with a choice of shape; a better page manager",
+      items: [
+        "Book Style now works on auto-layout pages and on pages you arranged yourself: paper, frames and fonts you never set on a page follow the book; ones you chose on a page are kept (photos, words, videos, sounds, positions and layers never move), and a photo you chose as the background is never swapped for paper. To make everything match, choose “Match every page”, which asks first.",
+        "The preview is what applying does: step through pages with ‹ ›, each saying whether it changes and why; “X pages will change” counts real changes, and Apply is off when nothing would change. You can undo afterwards.",
+        "New journals are 9:16 (full phone screen) unless you pick 4:5 or 1:1 in Book settings. Journals you already have stay 4:5 — updating never changes their shape. Write a line, the daily question and new Studio pages use the journal's shape.",
+        "Book Style can change the page shape, with a picture of each shape and a live preview: auto-layout pages are laid out again; pages you arranged are scaled as a whole, so photos keep their proportions, words are not cut and nothing leaves the page. Pages whose words would get too small keep their shape — look at them one by one and choose. It asks first, and you can undo. The Reader shows each page in its own shape.",
+        "Manage pages: sort by Oldest first, Newest first or Custom; “Arrange by time taken” is its own button and asks first. In Custom, long-press and drag (the small ↑↓ are still there); other orders show no move buttons. Thumbnails mark photo, words, video and voice; the duplicate “▢ 1” is gone. Switching from Custom and back keeps your order, and reading, PDF and sharing use the same order.",
+        "A sheet opened with a tap no longer leaves a focus box on Cancel; with a keyboard the focus ring is still shown.",
+      ],
+    },
+  },
+  {
     version: "10.111",
     date: "2026-12-04",
     zh: {

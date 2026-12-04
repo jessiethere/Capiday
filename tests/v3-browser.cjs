@@ -145,6 +145,8 @@ async function streamBytes(download) {
         .evaluate((option) => option.disabled),
       true,
     );
+    // V10.112: new journals are 9:16 by default; this one keeps the 4:5 day page (its 记录项 are filled in there).
+    await page.locator('#dialog-form input[name="pageRatio"][value="4:5"]').evaluate((r) => (r.checked = true));
     await page.locator('#dialog-form [type="submit"]').click();
     let book = (await read()).books.at(-1);
     assert.equal(book.visibility, "private");

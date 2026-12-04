@@ -258,7 +258,8 @@ export function canvasHTML(page, ctx, options = {}) {
     dayPage && page.layoutTemplate === "timeline" ? "timeline-cover" : "",
     page.layoutTemplate === "scrapbook" ? `scrapbook-page style-${page.layoutStyle || "editorial"}` : "",
     // V10.99: a phone page (new memory books) is 9:16.
-    page.pageRatio === "9:16" ? "ratio-916" : "",
+    // V10.112: or square (1:1).
+    page.pageRatio === "9:16" ? "ratio-916" : page.pageRatio === "1:1" ? "ratio-11" : "",
     // V10.101: the book's own CAPIDAY footer choice (Book Style).
     typeof ctx.folioOf === "function" && ctx.folioOf(page) ? `folio-${ctx.folioOf(page) === "on" ? "show" : "hide"}` : "",
     page.layoutTemplate === "text" ? "text-only" : "",
