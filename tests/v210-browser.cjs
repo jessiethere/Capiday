@@ -5,7 +5,8 @@
 // captured?, live?: {url, name, type, captured}}], missing}). zh and en.
 //  P1. Picking: an iCloud download shows its own progress and 取消; 取消 changes nothing.
 //  P2. Mixed pick (3 Live Photos, 1 Live Photo whose still has no date,
-//      photos, a video), one item missing → 重试 brings it in.
+//      photos, a video), one item missing → 重试 brings it in (V10.106: then
+//      Live or still is asked; Live kept).
 //  D1. Dates: Live Photos on the day they were taken (their EXIF, local),
 //      one without EXIF dated by its motion's own capture time (sure, zone kept),
 //      the video by its original date; never the import day.
@@ -187,6 +188,9 @@ function makeLives(dir) {
     await page.locator("#confirm-ok").click();
     const retry = await nextMessage("retry");
     await page.evaluate(([id, f]) => window.capidayPhotosPicked({ id, ok: true, error: "", files: [f], missing: 0, retry: true }), [retry.id, await serve(picks[6], 6)]);
+    // V10.106: the picked Live Photos → Live or still (keep Live, the first choice).
+    await page.waitForSelector("#choose-dialog[open] .live-ask");
+    await page.locator('#choose-dialog [data-lc="go"]').tap();
     await page.waitForSelector(".mem-review", { timeout: 60000 });
     await H.dismissStoryInvite(page);
     await wait(page, 300);

@@ -57,6 +57,33 @@ export function setLivePref(key, on) {
     localStorage.setItem(key, on ? "on" : "off");
   } catch {}
 }
+// V10.106 · picking photos: a Live Photo comes in as Live (motion kept) or as
+// a still photo only. "ask" (the default) asks after the photos are picked;
+// "live" / "still" is the person's remembered choice (Settings can change it).
+export const LIVE_IMPORT_KEY = "little-days.live-import";
+const IMPORT_CHOICES = ["ask", "live", "still"];
+export function liveImportPref() {
+  try {
+    const v = localStorage.getItem(LIVE_IMPORT_KEY);
+    return IMPORT_CHOICES.includes(v) ? v : "ask";
+  } catch {
+    return "ask";
+  }
+}
+export function setLiveImportPref(value) {
+  try {
+    if (value === "ask" || !IMPORT_CHOICES.includes(value)) localStorage.removeItem(LIVE_IMPORT_KEY);
+    else localStorage.setItem(LIVE_IMPORT_KEY, value);
+  } catch {}
+}
+// The choice to remember from a picked set: all Live → "live", all still →
+// "still", a mix → nothing (ask again next time).
+export function rememberedChoice(keep) {
+  if (!keep.length) return "";
+  if (keep.every(Boolean)) return "live";
+  if (keep.every((k) => !k)) return "still";
+  return "";
+}
 
 // The quiet LIVE mark (concentric circles + LIVE, like the Photos app's).
 export function liveBadgeHTML(label = "LIVE", { button = false, layerId = "" } = {}) {

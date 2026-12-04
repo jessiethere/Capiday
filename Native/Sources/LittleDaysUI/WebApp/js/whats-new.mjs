@@ -4,6 +4,32 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.106",
+    date: "2026-12-04",
+    zh: {
+      title: "选照片时，Live Photo 可以选「Live」或「静态」",
+      items: [
+        "在 iPhone App 里选到 Live Photo 时，会问你：保留动态（Live，长按会动、带声音），还是只要静态照片。",
+        "一次选了好几张时，可以点照片逐张切换 Live / 静态；也可以一键全部 Live 或全部静态。",
+        "勾选「以后都这样，不再询问」就会记住；随时可以在 设置 → 外观与偏好 → 导入 Live Photo 里改成「每次询问」「Live」或「静态」。",
+        "选「静态」只保存照片这一帧，不保存动态，也不会为它下载 iCloud 里的动态部分，更省空间。",
+        "「分享与创作」里一次导入很多照片时也会问一次，对这一批全部生效。",
+        "修好了：以前只有「分享与创作」能带上 Live Photo 的动态，「今天怎么记」和工作室里从相册选的 Live Photo 只剩静态照片；现在这些地方也能保留 Live。",
+      ],
+    },
+    en: {
+      title: "Picking photos: Live or still for Live Photos",
+      items: [
+        "When you pick a Live Photo in the iPhone app, you're asked: keep the motion (Live — moves with sound when you press and hold), or just the still photo.",
+        "Picking several? Tap a photo to switch it between Live and still, or set them all at once.",
+        "Tick “Do this every time; don't ask again” to remember it; change it any time in Settings → Look & Preferences → Live Photos (Ask each time, Live or Still).",
+        "Still keeps only the photo, not the motion, and doesn't download the motion from iCloud — it takes less space.",
+        "Share & Create asks once for a whole batch too.",
+        "Fixed: Live Photos picked in the quick record or the Studio used to arrive as still photos (only Share & Create kept the motion); they can keep it everywhere now.",
+      ],
+    },
+  },
+  {
     version: "10.105",
     date: "2026-12-04",
     zh: {

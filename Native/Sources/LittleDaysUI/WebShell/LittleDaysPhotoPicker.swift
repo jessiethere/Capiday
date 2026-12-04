@@ -12,7 +12,8 @@ import WebKit
 /// needs no photo-library permission and gives the app only the photos the
 /// person picked, in the order they were picked.
 ///
-/// The page sends `{type: "pick", id, limit}` (limit 0 = as many as wanted).
+/// The page sends `{type: "pick", id, limit}` (limit 0 = as many as wanted;
+/// V10.106: `live: "still"` = import Live Photos as still photos only).
 /// Each picked photo is written to a temporary folder in its most compatible
 /// form (a HEIC photo comes as JPEG, the same as WebKit's own file input gives)
 /// and the page is told `window.capidayPhotosPicked({id, ok, files: [{url,
@@ -64,6 +65,9 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
     weak var webView: WKWebView?
     private var pending: String?
     private var pendingAll = false
+    /// V10.106: `live: "still"` in the pick message — the person chose still
+    /// photos, so a Live Photo's motion is not copied (or downloaded) at all.
+    private var pendingMotion = true
     /// The pick being copied (so it can be cancelled).
     private var running: CopyControl?
     /// The last pick's items that could not be read (for 重试).
@@ -95,7 +99,7 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
     public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == Self.name, let body = message.body as? [String: Any],
               let type = body["type"] as? String, let id = body["id"] as? String else { return }
-        if type == "pick" { present(id: id, limit: body["limit"] as? Int ?? 0, all: (body["media"] as? String) == "all") }
+        if type == "pick" { present(id: id, limit: body["limit"] as? Int ?? 0, all: (body["media"] as? String) == "all", motion: (body["live"] as? String) != "still") }
         if type == "cancel", pending == id { running?.cancel() }
         if type == "retry" { retry(id: id) }
         if type == "done", pending == nil {
@@ -104,7 +108,7 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
         }
     }
 
-    private func present(id: String, limit: Int, all: Bool = false) {
+    private func present(id: String, limit: Int, all: Bool = false, motion: Bool = true) {
         guard pending == nil, let top = Self.topController(webView) else {
             return reply(id: id, ok: false, error: "busy", files: [])
         }
@@ -112,6 +116,7 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
         lastPick = nil
         pending = id
         pendingAll = all
+        pendingMotion = motion
         // No photoLibrary in the configuration: no permission question, and
         // only the picked photos ever reach the app.
         // Memory Studio: the shared library (so each result names its asset —
@@ -120,7 +125,10 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
         // `.images` includes Live Photos (V10.104: they keep their motion).
         configuration.filter = all ? .any(of: [.images, .livePhotos, .videos]) : .any(of: [.images, .livePhotos])
         configuration.selectionLimit = max(0, limit)
-        configuration.preferredAssetRepresentationMode = all ? .current : .compatible
+        // V10.106: `.compatible` hands over a converted still only, so a Live
+        // Photo arrived without its motion outside Memory Studio. When motion is
+        // wanted, ask for the originals (copyOne turns a HEIC still into JPEG).
+        configuration.preferredAssetRepresentationMode = all || motion ? .current : .compatible
         configuration.selection = .ordered
         let picker = PHPickerViewController(configuration: configuration)
         picker.delegate = self
@@ -136,17 +144,17 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
         }
         let providers = results.map(\.itemProvider)
         let assets = results.map(\.assetIdentifier)
-        run(id: id, providers: providers, assets: assets, indices: Array(providers.indices), all: pendingAll, retry: false)
+        run(id: id, providers: providers, assets: assets, indices: Array(providers.indices), all: pendingAll, retry: false, motion: pendingMotion)
     }
 
     /// Copies the given items out (in order) and answers the page.
-    private func run(id: String, providers: [NSItemProvider], assets: [String?], indices: [Int], all: Bool, retry: Bool) {
+    private func run(id: String, providers: [NSItemProvider], assets: [String?], indices: [Int], all: Bool, retry: Bool, motion: Bool = true) {
         let control = CopyControl()
         running = control
         pending = id
         let total = indices.count
         Task.detached(priority: .userInitiated) {
-            let files = await Self.copy(providers, assets: assets, indices: indices, control: control) { done, part in
+            let files = await Self.copy(providers, assets: assets, indices: indices, control: control, motion: motion) { done, part in
                 Task { @MainActor in self.progress(id: id, done: done, total: total, part: part) }
             }
             await MainActor.run {
@@ -182,18 +190,18 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
         guard pending == nil, let last = lastPick, last.id == id, !last.failed.isEmpty else {
             return reply(id: id, ok: true, error: "", files: [], missing: 0, retry: true)
         }
-        run(id: id, providers: last.providers, assets: last.assets, indices: last.failed, all: true, retry: true)
+        run(id: id, providers: last.providers, assets: last.assets, indices: last.failed, all: true, retry: true, motion: pendingMotion)
     }
 
     /// Copies every picked item into the temporary folder, keeping the order.
-    nonisolated private static func copy(_ providers: [NSItemProvider], assets: [String?], indices: [Int], control: CopyControl, onProgress: @escaping @Sendable (Int, Double) -> Void) async -> [[String: Any]?] {
+    nonisolated private static func copy(_ providers: [NSItemProvider], assets: [String?], indices: [Int], control: CopyControl, motion: Bool = true, onProgress: @escaping @Sendable (Int, Double) -> Void) async -> [[String: Any]?] {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var out: [[String: Any]?] = []
         for (step, index) in indices.enumerated() {
             if control.cancelled { break }
             let provider = providers[index]
             onProgress(step, 0)
-            var file = await copyOne(provider, index: index, control: control) { part in onProgress(step, part) }
+            var file = await copyOne(provider, index: index, control: control, motion: motion) { part in onProgress(step, part) }
             if file != nil, index < assets.count, let asset = assets[index], let date = libraryDate(asset) {
                 file?["library"] = ISO8601DateFormatter().string(from: date)
             }
@@ -239,11 +247,11 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
         "\(LittleDaysWebResources.scheme)://\(LittleDaysWebResources.host)\(route)\(stored)"
     }
 
-    nonisolated private static func copyOne(_ provider: NSItemProvider, index: Int, control: CopyControl, part: @escaping @Sendable (Double) -> Void) async -> [String: Any]? {
+    nonisolated private static func copyOne(_ provider: NSItemProvider, index: Int, control: CopyControl, motion: Bool = true, part: @escaping @Sendable (Double) -> Void) async -> [String: Any]? {
         var liveLost = false
         var raw: [String: Any]?
-        // V10.104: a Live Photo keeps its motion.
-        if provider.canLoadObject(ofClass: PHLivePhoto.self) {
+        // V10.104: a Live Photo keeps its motion (V10.106: unless still photos were chosen).
+        if motion, provider.canLoadObject(ofClass: PHLivePhoto.self) {
             raw = await copyLive(provider, index: index, control: control, part: part)
             liveLost = raw == nil
             if control.cancelled { return nil }

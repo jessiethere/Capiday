@@ -570,3 +570,11 @@ Vapor 继续 `bash start.sh`，Swift 6.0+；Native 用 macOS + Xcode 16+ 打开 
 - **备份 / iCloud**：备份是整个 state（含 `trash`）；恢复一份较早的备份就是回到那个时间点（这是备份本来的意思）。存储键、媒体库、Bundle ID 都没有改。
 - **P0 根因（CAP-037）**：旧的 `bookLinkedDays` 和计数 `bookCounts` 规则不一致；现在删除只看 `visiblePages`，只写着书名的空日子改为指向它的页所在的书。
 - 测试：`tests/v211.test.mjs`（纯函数）、`tests/v211-browser.cjs`（118 项，zh / en）。
+
+## 2026-12-03 V10.106 Live Photo 导入选择
+
+- **偏好**：`localStorage["little-days.live-import"]` = `live` / `still`；没有 = 每次询问（`Public/js/live-photo.mjs` 的 `liveImportPref` / `setLiveImportPref` / `rememberedChoice`）。新键，不改任何已有存储键、手帐数据或媒体库。
+- **App ↔ 页面**：选照片消息多一个字段 `{type: "pick", …, live: "live" | "still"}`。`LittleDaysPhotoPicker.swift` 收到 `"still"` 时不调用 `copyLive`（只复制静态照片，不复制 / 下载配对视频）；没有这个字段（旧页面）= 和 V10.104 一样复制动态。旧 App 收到新字段会忽略：页面仍按用户选择丢掉动态。
+- **页面**：`pickFromLibrary`（Studio / 今天怎么记 / 封面上传等所有相册选图）先读取全部静态照片，再 `liveChoice()`（偏好或 `askLiveOrStill` 弹层）决定每张 Live Photo 是否保留动态，只为保留的那些读取动态并交给 `rememberLive`；取消 = 和取消相册一样（`cancel` 事件，什么都不加）。`pickMemoryMedia`（分享与创作）在导入前问一次，选静态时 `loadLive` 为空（不存动态文件），`liveLost` 不计。
+- **CAP-038（同一版修复）**：普通选图原来用 `preferredAssetRepresentationMode = .compatible`，拿不到 Live Photo 的配对视频（只有分享与创作的 `.current` 有动态）。现在需要动态时普通选图也用 `.current`，静态照片由 `copyOne` 的 `jpegCopy` 转成 JPEG；选「静态」时仍用 `.compatible`。
+- **数据**：静态导入的照片就是普通照片图层（没有 `live`），与 V10.104 之前完全一样；不需要迁移，Swift `Models.swift` 不变。

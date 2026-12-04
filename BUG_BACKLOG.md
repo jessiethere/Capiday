@@ -83,6 +83,7 @@
 | [CAP-035](#cap-035) | 「编辑图片 · 文字」里打完字直接点「完成」，第一下没反应 | P2 | Fixed — Pending Device Verification | 回归测试发现（V10.81） | 下一个构建（V10.81） |
 | [CAP-036](#cap-036) | 「把这一页存成图片」打开分享面板（和「分享这一页」重复），面板里还没有「存储图像」 | P2 | Fixed — Pending Device Verification | 2026-11-18（Founder 真机） | 下一个构建（V10.82） |
 | [CAP-037](#cap-037) | 书架显示「0 天 · 0 页」的手帐删不掉（「这本书还连着 1 天的记录……暂时不能删除」） | P1 | Fixed — Pending Device Verification | 2026-12-03（Founder 真机截图「看看」） | 下一个构建 0.3.0 (10)（未上传，V10.105） |
+| [CAP-038](#cap-038) | 「今天怎么记 / 工作室」从相册选 Live Photo 时，动态没有一起导入（只有「分享与创作」会带动态） | P2 | Fixed — Pending Device Verification | 2026-12-03（V10.106 模拟器核对时发现） | 下一个构建 0.3.0 (10)（未上传，V10.106） |
 
 **功能改进（Enhancement）**
 
@@ -1228,6 +1229,18 @@
   - 有内容的手帐不再被阻止：三种方式——移到「最近删除」（推荐，30 天可恢复）、把内容转到另一本再删除、永久删除（两次确认）。
   - 新增「最近删除」（`Public/js/trash.mjs`，`state.trash`，软删除），书架「···」菜单改为固定的五项，删除放最后、不显示红色阻止说明。
 - **Verification**：`tests/v211.test.mjs`（10 项，含「0 天 0 页 + 那天还写着这本书」）、`tests/v211-browser.cjs`（118 项，zh / en，含「看看」场景 T2）、`tests/v175-browser.cjs` CAP-025 部分改为新规则（0 页的书给出「删除手帐本」）。**真机未确认**：需要在 0.3.0 (10) 上用原来的「看看」按截图步骤删除一次，确认那天的页面仍在原来的手帐里。
+
+
+<a id="cap-038"></a>
+### CAP-038 · 普通「从相册选择」时 Live Photo 的动态没有一起导入
+
+- **Reported Date**：2026-12-03 · **Source**：开发自查（V10.106「Live / 静态」需求在 Xcode 模拟器里核对时发现）· **Severity**：P2（Live Photo 变成普通照片，没有数据丢失；相册里的原图不受影响）· **Status**：Fixed — Pending Device Verification（V10.106，需要新构建）
+- **Related**：V10.104 原生 Live Photo；Founder 需求「上传照片要可以选择 live 或者静态」（V10.106）。
+- **Steps to Reproduce**（V10.104 / V10.105 构建，模拟器）：首页 + → 今天怎么记 → 照片 + 一句话 → 选照片（可多选）→ 选两张 Live Photo → 完成 → 生成 → 保存。
+- **Expected**：保存后的页面上有 LIVE 标记，长按会动。**Actual**：没有 LIVE，只有静态照片。同样两张照片从「分享与创作 → 选择照片和视频」导入时有动态（V10.104 当时只在这条路径上核对过）。
+- **Root Cause（代码确认 + 模拟器确认）**：`LittleDaysPhotoPicker.swift` 普通选图用 `preferredAssetRepresentationMode = .compatible`（系统直接给转好的 JPEG），这种方式下拿不到 Live Photo 的配对视频；「分享与创作」用的是 `.current`（原始文件），所以只有那条路径有动态。
+- **Fix**（V10.106）：需要动态时（「Live」或「每次询问」）普通选图也用 `.current`；静态照片仍由 `copyOne` 转成 JPEG（和「分享与创作」同一段代码）。用户选了「静态」时仍用 `.compatible`，并且不复制动态。
+- **Verification**：Xcode 模拟器（「Capiday Memory Check」）用 V10.106 构建按上面的步骤：选两张 Live Photo + 一张普通照片 → 出现「Live Photo」询问，两张都列出 → 第二张切成静态 → 保存后第一页有 LIVE、第二页没有。**真机未确认**：iPhone 上 HEIC 原图、iCloud 里的照片要在 0.3.0 (10) 上确认。
 
 ## 5b. 功能改进（Enhancement）
 

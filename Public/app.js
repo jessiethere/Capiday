@@ -10426,7 +10426,7 @@ function settingsPageHTML() {
   const language = languageCode() === "en" ? "en" : "zh-CN";
   const reminder = readReminder();
   const app = Boolean(reminderBridge());
-  const look = `<section class="s2-sec theme-card">${title("s2.look")}<div class="s2-row stack"><span><b>${t("theme.title")}</b><small>${t("theme.note")}</small></span>${palette}</div><div class="s2-row"><span><b>${t("language")}</b><small>${t("settings.contentNote")}</small></span><div class="s2-seg s2-lang"><button data-action="language" data-language="zh-CN" class="${language === "zh-CN" ? "selected" : ""}" aria-pressed="${language === "zh-CN"}">中文</button><button data-action="language" data-language="en" class="${language === "en" ? "selected" : ""}" aria-pressed="${language === "en"}">English</button></div></div><div class="reminder-card">${toggle('data-action="reminder-toggle"', reminder.on && app, t("reminder.toggle"), app ? t("reminder.note") : t("reminder.appOnly"), !app)}${reminder.on && app ? `<label class="reminder-time s2-row">${t("reminder.at")}<input type="time" data-reminder-time value="${esc(reminder.time)}"></label>` : ""}${reminderNote ? `<p class="reminder-warn" role="status">${esc(reminderNote)}</p>` : ""}</div></section>`;
+  const look = `<section class="s2-sec theme-card">${title("s2.look")}<div class="s2-row stack"><span><b>${t("theme.title")}</b><small>${t("theme.note")}</small></span>${palette}</div><div class="s2-row"><span><b>${t("language")}</b><small>${t("settings.contentNote")}</small></span><div class="s2-seg s2-lang"><button data-action="language" data-language="zh-CN" class="${language === "zh-CN" ? "selected" : ""}" aria-pressed="${language === "zh-CN"}">中文</button><button data-action="language" data-language="en" class="${language === "en" ? "selected" : ""}" aria-pressed="${language === "en"}">English</button></div></div>${liveImportRowHTML()}<div class="reminder-card">${toggle('data-action="reminder-toggle"', reminder.on && app, t("reminder.toggle"), app ? t("reminder.note") : t("reminder.appOnly"), !app)}${reminder.on && app ? `<label class="reminder-time s2-row">${t("reminder.at")}<input type="time" data-reminder-time value="${esc(reminder.time)}"></label>` : ""}${reminderNote ? `<p class="reminder-warn" role="status">${esc(reminderNote)}</p>` : ""}</div></section>`;
   // -- Data & privacy.
   const privacyRow = (id) => toggle(`data-action="privacy-toggle" data-privacy="${id}"`, privacyOn(id), t("privacy." + id), t("s2." + id + "Short"));
   // V10.10: backup first and easy to find; one short line each; the full
@@ -10581,6 +10581,12 @@ function contentLine(c) {
   return parts.join(" · ");
 }
 // V10.105: "1 page", not "1 pages" (a `key1` string, where there is one, for a count of 1).
+// V10.106 · Settings: picking Live Photos — ask each time, keep Live, or still photos.
+function liveImportRowHTML() {
+  const pref = Live.liveImportPref();
+  const seg = (value) => `<button data-action="live-import" data-v="${value}" class="${pref === value ? "selected" : ""}" aria-pressed="${pref === value}">${t(`s2.liveImport.${value}`)}</button>`;
+  return `<div class="s2-row stack s2-live-import"><span><b>${t("s2.liveImport")}</b><small>${t("s2.liveImportNote")}</small></span><div class="s2-seg">${seg("ask")}${seg("live")}${seg("still")}</div></div>`;
+}
 function tn(key, values) {
   if (values.count === 1) {
     const one = t(`${key}1`, values);
@@ -12430,6 +12436,12 @@ async function action(target) {
   if (actionName === "reader-back") return closeReader();
   if (actionName === "reader-thumbs") return openReaderThumbs();
   if (actionName === "reader-play") return readerAuto.on ? stopReaderAuto() : startReaderAuto();
+  if (actionName === "live-import") {
+    Live.setLiveImportPref(target.dataset.v);
+    render();
+    toast(t(`s2.liveImportSaid.${Live.liveImportPref()}`));
+    return;
+  }
   if (actionName === "reader-live" || actionName === "reader-live-sound") {
     const key = actionName === "reader-live" ? Live.LIVE_AUTO_KEY : Live.LIVE_SOUND_KEY;
     Live.setLivePref(key, !Live.livePref(key));
@@ -15300,12 +15312,70 @@ function sayLiveLost() {
   liveLostCount = 0;
   setTimeout(() => toast(t("live.lost", { count })), 900);
 }
+// V10.106 · Live or still: asked once the photos are picked, when any of
+// them is a Live Photo (Settings → Live Photo can remember the answer).
+// `thumbs`: the stills, to switch one by one (several picked); none = all at
+// once (Memory Studio). Resolves to one boolean per Live Photo (true = keep
+// its motion), or null when the person cancels (nothing is added).
+function askLiveOrStill(count, { thumbs = [] } = {}) {
+  const dialog = $("#choose-dialog");
+  const keep = Array(count).fill(true);
+  const each = thumbs.length > 1;
+  let remember = false;
+  let finished = false;
+  const draw = () => {
+    const allLive = keep.every(Boolean),
+      allStill = keep.every((k) => !k);
+    const canRemember = allLive || allStill;
+    const opt = (value, on) => `<button class="la-opt ${on ? "selected" : ""}" data-lc="all" data-v="${value}" aria-pressed="${on}"><b>${value === "live" ? `<i class="la-live">LIVE</i>` : ""}${t(`liveAsk.${value}`)}</b><small>${t(`liveAsk.${value}Note`)}</small></button>`;
+    const grid = each ? `<p class="la-hint">${t("liveAsk.each")}</p><div class="la-grid">${thumbs.map((src, i) => `<button class="la-thumb ${keep[i] ? "on" : ""}" data-lc="one" data-i="${i}" aria-pressed="${keep[i]}" aria-label="${esc(t(keep[i] ? "liveAsk.thumbLive" : "liveAsk.thumbStill", { n: i + 1 }))}"><img src="${esc(src)}" alt=""><i>${keep[i] ? "LIVE" : esc(t("liveAsk.stillShort"))}</i></button>`).join("")}</div>` : "";
+    dialog.innerHTML = `<div class="choose-sheet live-ask"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>Live Photo</b><button class="kp-x" data-lc="cancel" aria-label="${t("cancel")}">×</button></div><p class="la-body">${esc(tn("liveAsk.body", { count }))}</p><div class="la-opts">${opt("live", allLive)}${opt("still", allStill)}</div>${grid}<button class="la-remember" role="checkbox" data-lc="remember" aria-checked="${remember && canRemember}" ${canRemember ? "" : "disabled"}><span aria-hidden="true">${remember && canRemember ? "✓" : ""}</span>${t("liveAsk.remember")}</button><p class="la-later">${t("liveAsk.later")}</p><button class="primary la-go" data-lc="go">${t("liveAsk.go")}</button></div>`;
+  };
+  draw();
+  if (!dialog.open) dialog.showModal();
+  return new Promise((resolve) => {
+    const finish = (value) => {
+      if (finished) return;
+      finished = true;
+      dialog.removeEventListener("click", onClick, true);
+      if (value && remember) {
+        const choice = Live.rememberedChoice(value);
+        if (choice) Live.setLiveImportPref(choice);
+      }
+      if (dialog.open) dialog.close();
+      resolve(value);
+    };
+    const onClick = (event) => {
+      const el = event.target.closest?.("[data-lc]");
+      if (!el) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const what = el.dataset.lc;
+      if (what === "cancel") return finish(null);
+      if (what === "go") return finish([...keep]);
+      if (what === "all") keep.fill(el.dataset.v === "live");
+      if (what === "one") keep[Number(el.dataset.i)] = !keep[Number(el.dataset.i)];
+      if (what === "remember") remember = !remember;
+      draw();
+    };
+    dialog.addEventListener("click", onClick, true);
+    dialog.addEventListener("close", () => finish(null), { once: true });
+  });
+}
+// What to do with the Live Photos of a pick: one boolean each, or null (cancelled).
+async function liveChoice(count, opts) {
+  if (!count) return [];
+  const pref = Live.liveImportPref();
+  if (pref !== "ask") return Array(count).fill(pref === "live");
+  return askLiveOrStill(count, opts);
+}
 async function pickFromLibrary(input) {
   const id = `pick-${Date.now()}-${++pickSeq}`;
   liveLostCount = 0;
   const answer = await new Promise((resolve) => {
     pickWaits.set(id, resolve);
-    window.webkit.messageHandlers.littleDaysPhotos.postMessage({ type: "pick", id, limit: input.multiple ? 0 : 1 });
+    // V10.106: "still" remembered → the app does not copy the motion at all.
+    window.webkit.messageHandlers.littleDaysPhotos.postMessage({ type: "pick", id, limit: input.multiple ? 0 : 1, live: Live.liveImportPref() === "still" ? "still" : "live" });
   });
   const bridge = window.webkit?.messageHandlers?.littleDaysPhotos;
   if (!answer.ok) {
@@ -15322,21 +15392,27 @@ async function pickFromLibrary(input) {
       if (!response.ok) throw new Error("read");
       const blob = await response.blob();
       if (!blob.size) throw new Error("empty");
-      const still = new File([blob], one.name || "photo.jpg", { type: one.type || blob.type || "image/jpeg" });
-      // V10.104 · a Live Photo's motion rides along with its still.
-      if (one.live?.url) {
-        try {
-          const motion = await fetch(one.live.url);
-          const motionBlob = motion.ok ? await motion.blob() : null;
-          if (motionBlob?.size) rememberLive(still, new File([motionBlob], one.live.name || "live.mov", { type: one.live.type || motionBlob.type || "video/quicktime" }), one.live.captured);
-          else liveLostCount++;
-        } catch {
-          liveLostCount++;
-        }
-      }
-      if (one.liveLost) liveLostCount++;
-      files.push(still);
+      files.push(new File([blob], one.name || "photo.jpg", { type: one.type || blob.type || "image/jpeg" }));
     }
+    // V10.106 · Live or still (asked, or the remembered choice).
+    const lives = answer.files.map((one, i) => (one.live?.url ? i : -1)).filter((i) => i >= 0);
+    const thumbs = lives.length > 1 ? lives.map((i) => URL.createObjectURL(files[i])) : [];
+    const keep = await liveChoice(lives.length, { thumbs }).finally(() => thumbs.forEach((u) => URL.revokeObjectURL(u)));
+    if (!keep) return input.dispatchEvent(new Event("cancel"));
+    // V10.104 · a kept Live Photo's motion rides along with its still.
+    for (const [k, i] of lives.entries()) {
+      if (!keep[k]) continue;
+      const one = answer.files[i];
+      try {
+        const motion = await fetch(one.live.url);
+        const motionBlob = motion.ok ? await motion.blob() : null;
+        if (motionBlob?.size) rememberLive(files[i], new File([motionBlob], one.live.name || "live.mov", { type: one.live.type || motionBlob.type || "video/quicktime" }), one.live.captured);
+        else liveLostCount++;
+      } catch {
+        liveLostCount++;
+      }
+    }
+    if (!(lives.length && keep.every((k) => !k))) liveLostCount += answer.files.filter((one) => one.liveLost).length;
     giveFiles(input, files);
   } catch {
     toast(t("photos.pickFailed"));
@@ -18376,7 +18452,7 @@ async function pickMemoryMedia() {
     render();
     const answer = await new Promise((resolve) => {
       pickWaits.set(pickId, resolve);
-      window.webkit.messageHandlers.littleDaysPhotos.postMessage({ type: "pick", id: pickId, limit: 0, media: "all" });
+      window.webkit.messageHandlers.littleDaysPhotos.postMessage({ type: "pick", id: pickId, limit: 0, media: "all", live: Live.liveImportPref() === "still" ? "still" : "live" });
     });
     const bridge = window.webkit?.messageHandlers?.littleDaysPhotos;
     if (!answer.ok || !answer.files?.length) {
@@ -18404,6 +18480,15 @@ async function pickMemoryMedia() {
       missing = Number(more?.missing) || 0;
     }
     files.sort((a, b) => (Number(a.index) || 0) - (Number(b.index) || 0));
+    // V10.106 · Live or still, for all of them at once (asked, or remembered).
+    const liveCount = files.filter((one) => one.live?.url).length;
+    const liveKeep = await liveChoice(liveCount);
+    if (!liveKeep) {
+      memoryStudio = { step: "start" };
+      bridge?.postMessage({ type: "done", id: pickId });
+      return render();
+    }
+    const keepMotion = liveKeep[0] !== false;
     const fetchFile = async (url, name, type, fallback) => {
       const response = await fetch(url);
       if (!response.ok) throw new Error("read");
@@ -18414,10 +18499,10 @@ async function pickMemoryMedia() {
     // Each file is read only when its turn comes (a long video is never held twice).
     const sources = files.map((one) => ({
       // V2: the date the iPhone app read (the video's own capture date, or the photo library's).
-      meta: { captured: typeof one.captured === "string" ? one.captured : "", library: typeof one.library === "string" ? one.library : "", live: one.live ? { captured: typeof one.live.captured === "string" ? one.live.captured : "" } : null, liveLost: Boolean(one.liveLost) },
+      meta: { captured: typeof one.captured === "string" ? one.captured : "", library: typeof one.library === "string" ? one.library : "", live: one.live ? { captured: typeof one.live.captured === "string" ? one.live.captured : "" } : null, liveLost: Boolean(one.liveLost) && keepMotion },
       load: () => fetchFile(one.url, one.name, one.type, "photo.jpg"),
       // V10.104: a Live Photo's motion, read right after its still.
-      loadLive: one.live?.url ? () => fetchFile(one.live.url, one.live.name, one.live.type || "video/quicktime", "live.mov") : null,
+      loadLive: one.live?.url && keepMotion ? () => fetchFile(one.live.url, one.live.name, one.live.type || "video/quicktime", "live.mov") : null,
     }));
     try {
       await importMemory(sources, { missing });
