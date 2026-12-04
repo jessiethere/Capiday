@@ -425,6 +425,22 @@
 
 **上传（成功）**：Founder 在 Xcode → Settings → Accounts 重新登录（不退出 Xcode）后，2026-12-03 **13:55 EST** 用同一个归档「Capiday 0.2.0 (7)」和 `ExportOptions-internal.plist` 运行 `xcodebuild -exportArchive … -allowProvisioningUpdates`：`Upload succeeded`、`Uploaded package is processing`、**EXPORT SUCCEEDED**。分发日志（`LittleDays_2026-12-03_13-54-35.876.xcdistributionlogs`）：BundleVersion 7、0.2.0、`testFlightInternalTestingOnly: true`（只限内部测试）、发布描述文件里有 `iCloud.com.capiday.app`。下午这次会话里先失败了 3 次（13:49、13:51、13:52，其中一次在命令沙盒外运行，排除沙盒原因），原因与上午相同（Xcode 账号列表为空）；Founder 重新登录后第 4 次成功。**Apple 处理完成 TBD；发给测试者 TBD。**
 
+### Gate 检查：0.3.0 (9)（2026-12-03，V10.102 Capiday V2 Personal Memory Studio，提交 e9d8397）
+
+| # | 结果 |
+|---|---|
+| 1 | ✅ BUG_BACKLOG 没有新的 P0；CAP-016 仍是 Fixed — Pending Device Verification |
+| 2 | ✅ P1 都是 Fixed — Pending Device Verification；真机 TBD |
+| 3 | ⚠️ 网页全量回归 131/140（其余 9 个和基线一样失败，是这台电脑的环境原因：下载事件、录音、像素计数、月份标签、光标检查）；Debug 模拟器编译 BUILD SUCCEEDED；模拟器里分享面板、回忆电影生成（15 秒约 14–15 秒）通过；**真机 TBD** |
+| 4 | ✅ 模拟器升级测试 `tools/mac/upgrade-check/run-upgrade.sh 85935dc e9d8397`，即 0.2.0 (8) → 0.3.0 (9)：第一次和第二次启动读到的数据与旧版完全相同（2 本书、10 页、草稿、计划、打卡、Captain、媒体 9/9 可读、schemaVersion 1、没有救援页；合成数据，专用模拟器测完已删除）；**真机 TBD** |
+| 5 | ✅ 网页回归里 v161、v163 通过；真机 TBD |
+| 6 | ✅ `npm test` 426/426；Python 外壳测试 23/23；`sync_native_web.py --check` 一致；LittleDaysCore `swift test` 8/8；新浏览器测试 v206 35/35、v207 49/49、v208 35/35，v201 30/30、v202 34/34、v205 62/62（中英文） |
+| 7 | ✅ 从干净副本（`git archive` e9d8397）Release 归档：ARCHIVE SUCCEEDED。`com.capiday.app`、Capiday、0.3.0 (9)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`；包内网页 10.102（含 `creative.mjs`、`stories.mjs`、`story-recorder.mjs`） |
+| 8 | ⚠️ 已知问题见下面的发布记录；测试者说明仍是草稿 |
+| 9 | ✅ 构建号 9 > 8（最后一次上传）；Bundle ID、存储键不变；数据模型只增加可选字段（旧数据解码为 nil，`testV2MemoryStudioFieldsRoundTrip`） |
+
+**上传（成功）**：2026-12-03 **19:52 EST**，`xcodebuild -exportArchive -archivePath "…/Archives/2026-12-03/Capiday 0.3.0 (9).xcarchive" -exportOptionsPlist tools/mac/testflight/ExportOptions-internal.plist -exportPath /tmp/capiday-rel9/export -allowProvisioningUpdates` → `Upload succeeded`、`Uploaded package is processing`、**EXPORT SUCCEEDED**（只限内部测试）。**Apple 处理完成 TBD；发给测试者 TBD。**
+
 ### Gate 检查：0.2.0 (8)（2026-12-03，V10.98–V10.101，提交 7b62da3）
 
 | # | 结果 |
@@ -478,6 +494,23 @@
 ## 5. 发布记录
 
 每个 Build 一条，追加在最上面。
+
+### 0.3.0 (9)
+
+- **Version / Build Number**：0.3.0 (9)
+- **Release Date**：
+  - 上传到 App Store Connect：2026-12-03 19:52 EST（Mac 本机，`xcodebuild -exportArchive`，只限内部测试）；
+  - Apple 处理完成：TBD；
+  - 发给测试者：TBD。
+- **代码**：归档自 e9d8397 的干净副本（网页 V10.102）
+- **新功能**：Capiday V2 个人生活回忆工坊——视频原始拍摄日期与「待确认」、检查日期、视频亮封面、统一 Book Canvas、书名建议；回忆背后的故事（文字 / 录音、长故事分页、灵感）；分享与创作（回忆卡片、回忆电影 Storybook V1、珍藏 PDF，默认私密，保存到相册 / 系统分享）；互动链接只有快照预览（没有服务器）。
+- **Known Issues**：
+  - **真机 TBD**：原生选照片读出的视频原始日期、录音、保存 JPG / 视频到相册、系统分享面板；
+  - 回忆电影是实时录制，完整版录制时间等于影片长度；切到后台可能中断；
+  - 「新建回忆书时建议已有的日记」（V2 Part 2）还没有；
+  - 互动链接没有开通（需要服务器和 Founder 确认费用）。
+- **Regression Test Results**：单元测试 426/426；Python 外壳 23/23；Core 8/8；网页全量回归 131/140（其余与基线相同、是环境原因）；模拟器升级测试见 Gate 第 4 项；**真机 TBD**。
+- **TestFlight Status**：上传成功（Upload succeeded、EXPORT SUCCEEDED）；Processing 之后的状态 TBD。
 
 ### 0.2.0 (8)
 

@@ -111,6 +111,7 @@
   - 互动链接没有上线（阻塞 B1–B4：服务器/存储、账号、费用确认、审核与删除流程），见 SHARE_LINK_PLAN §8。
   - 回忆电影是实时录制：完整版录制时间等于影片长度；后台/锁屏时可能中断（未在真机测）。
   - v53、v180 在无头 Chrome 里 `navigator.share` 会卡住（V10.101 基线就这样）。
+- **TestFlight 0.3.0 (9)**（提交 e9d8397）：模拟器升级测试 (8) 85935dc → (9) e9d8397，第一次和第二次启动数据与旧版完全相同（媒体 9/9）；从干净副本 Release 归档 ARCHIVE SUCCEEDED（`com.capiday.app`、0.3.0 (9)、iOS 17.0、包内网页 10.102）；2026-12-03 **19:52 EST** `xcodebuild -exportArchive`（`ExportOptions-internal.plist`）→ Upload succeeded、**EXPORT SUCCEEDED**，只限内部测试。Gate 记录、发布记录和真机验收清单在 BETA_RELEASE_PLAN.md。**Apple 处理完成 TBD**（上传成功 ≠ Apple 处理完成 ≠ 测试者可以安装）。
 - **下一步**：Founder 在 TestFlight 装 0.3.0 (9) 后按 BETA_RELEASE_PLAN「0.3.0 (9) 真机重点验收」逐项确认；然后决定互动链接是否开通（成本见 §8）和 Part 2 的「建议已有日记」。
 
 ### 2026-12-03（夜）— V10.101 Memory Book 排版与个性化编辑：日期标签、管理页面、更换排版、整本书风格（与 V10.98–V10.100 同一个 Build 0.2.0 (8)）
