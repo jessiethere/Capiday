@@ -87,9 +87,8 @@ const lib = path.join(__dirname, "../Packages/LittleDaysCore/Sources/LittleDaysC
     await page.waitForSelector(".hero");
     await menu(page, "home");
     await page.locator('[data-action="nav"][data-page="settings"]').tap();
-    assert.ok((await page.locator('[data-action="theme"]').count()) > 1, "themes in Settings without Labs");
-    await page.locator('[data-action="theme"]').nth(1).tap();
-    await page.waitForFunction(() => Boolean(document.documentElement.dataset.theme));
+    // V10.110: colour themes are archived (one brand palette); no picker in Settings.
+    assert.equal(await page.locator('[data-action="theme"]').count(), 0, "no theme picker in Settings (V10.110)");
     // V10.4: licences open from their row under "About & more".
     assert.match(await (await require("./signed-in.cjs").settingsSheet(page, "licenses")).innerText(), /黑体、宋体、楷体/);
     await require("./signed-in.cjs").closeSheet(page);

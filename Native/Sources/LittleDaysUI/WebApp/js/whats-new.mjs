@@ -4,6 +4,36 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.110",
+    date: "2026-12-04",
+    zh: {
+      title: "「每日一问 / 写一句」像一页手帐了；全 App 按钮、图标统一",
+      items: [
+        "问题像标题一样放在最上面，下面是轻轻的「换一题」「自由写」；换一题不会清掉你写的字。",
+        "写字的地方是一张横线纸，跟着字变高；「说一句」「加照片」收进纸下面的一排小工具，照片和录音就显示在纸里。",
+        "「收藏至」和「记录日期」改成两行，整行都能点；没选手帐时写着「选择手帐」，不会自动放进别的本子。",
+        "预览改成「预览手帐效果」，点开是接近全屏的样子，和保存后一样；看完回来什么都不变，也不会多出页面。",
+        "底部只留「在工作室继续创作」和「收进手帐」。有改动时按返回，会问你：完成手帐、保存草稿、放弃或继续编辑；放弃一份旧草稿的修改时，旧草稿原样留着。",
+        "设置里不再有「主题颜色」：开铺手帐统一用「温柔」配色。以前选过别的主题，偏好还留着；你的手帐纸、封面、字体和照片都不受影响。",
+        "全 App 的主按钮统一成同一种深绿，阅读器、书架菜单、创作弹层、日历这一天的符号换成同一套线条图标；「Little Keeper」统一叫 Captain。",
+        "日历这一天顶部的「编辑」改成浅色按钮，阅读器「更多」里分组之间只有一条线。",
+      ],
+    },
+    en: {
+      title: "The daily question and “Write a line” feel like a journal page; buttons and icons match across the app",
+      items: [
+        "The question sits at the top like a heading, with light “Another one” and “Write freely” links. Changing the question keeps what you wrote.",
+        "You write on a lined sheet that grows with your words. “Say it” and “Add photos” sit in one small toolbar under it, and photos and voice notes show on the sheet.",
+        "“Keep in” and “Date” are two rows you can tap anywhere. With no journal picked it says “Choose a journal” and never files the page somewhere else.",
+        "“Preview the page” opens a near full-screen preview that matches the saved page. Coming back changes nothing and adds no page.",
+        "At the bottom: “Continue in Studio” and “Save to Journal”. Going back with changes asks: save to journal, keep as draft, discard, or keep editing. Discarding changes to an older draft keeps that draft as it was.",
+        "“Theme colour” is gone from Settings: Capiday uses the Soft palette. A theme you chose before is still remembered, and your journals' paper, covers, fonts and photos are not affected.",
+        "Primary buttons use one deep green everywhere; the reader, shelf menu, create sheet and day page use one set of line icons; “Little Keeper” is now Captain everywhere.",
+        "The day page's top “Edit” is a light button, and the reader's “More” sheet has one line between groups.",
+      ],
+    },
+  },
+  {
     version: "10.109",
     date: "2026-12-04",
     zh: {

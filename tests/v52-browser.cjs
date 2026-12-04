@@ -56,7 +56,8 @@ const pics = ["coffee-cheers", "latte-art", "corner-cafe", "latte-beans"].map((i
     // Labs can be switched on (and off) in Settings.
     await first.locator('#navigation [data-page="home"]').tap();
     await first.locator('[data-action="nav"][data-page="settings"]').tap();
-    assert.ok((await first.locator(".theme-picker, [data-action='theme']").count()) > 0, "colour themes for everyone (V6.7), not only in Labs");
+    // V10.110: colour themes are archived (one brand palette); Settings has no picker.
+    assert.equal(await first.locator(".theme-picker, [data-action='theme']").count(), 0, "no theme picker in Settings (V10.110)");
     assert.equal(await first.locator('.s2-about [data-action="whats-new"]').count(), 1, "update history in Settings");
     assert.equal(await first.locator('.s2-about [data-action="whats-new"] .s2-dot').count(), 0, "read: no dot on the row");
     assert.equal(await first.locator('.s2 [data-action="sign-out"]').count(), 0, "no “back to the welcome page” without the Labs sign-in page");

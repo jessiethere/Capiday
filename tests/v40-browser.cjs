@@ -42,7 +42,7 @@ const scan = (page) =>
   const passed = [];
   try {
     const context = await browser.newContext({ ...devices["iPhone 13"] });
-    await context.addInitScript(() => localStorage.setItem("little-days.theme", "cool"));
+    await context.addInitScript(() => (localStorage.setItem("little-days.theme", "cool"), localStorage.setItem("little-days.themes-archive", "open")));
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));

@@ -20,6 +20,13 @@ const { chromium } = require("playwright");
 const SS = require("./signed-in.cjs");
 SS(chromium);
 const assert = require("node:assert/strict");
+// V10.110: back with changes asks first; 保存草稿 is the old “back keeps the draft”.
+async function jotLeave(page) {
+  await page.locator('[data-action="jot-back"]').tap();
+  await page.waitForTimeout(250);
+  if (await page.locator("#choose-dialog[open] .jot-exit").count()) await page.locator('#choose-dialog[open] [data-action="jot-exit-draft"]').tap();
+}
+
 const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 
@@ -46,7 +53,7 @@ const confirmCancel = async (page) => {
 };
 async function home(page) {
   if (await page.locator("#phone.in-reader").count()) await SS.leaveReader(page);
-  if (await page.locator(".jot-page").count()) await page.locator('[data-action="jot-back"]').tap();
+  if (await page.locator(".jot-page").count()) await jotLeave(page);
   if (await page.locator("#choose-dialog[open]").count()) await page.keyboard.press("Escape");
   await page.locator('#navigation [data-page="home"]').click();
   await page.waitForSelector(".hero");
@@ -140,7 +147,7 @@ async function toastClear(page, label, { keyboard = 0 } = {}) {
     check("B · 开始新的记录: an empty page with today's question", (await page.locator("#jot-text").inputValue()) === "");
     await page.locator("#jot-text").fill("新的回答：晚霞");
     await page.waitForTimeout(500);
-    await page.locator('[data-action="jot-back"]').tap();
+    await jotLeave(page);
     await page.waitForSelector(".hero");
     list = await drafts(page);
     const old = list.find((d) => d.text === "旧草稿：路过面包店");
@@ -156,7 +163,7 @@ async function toastClear(page, label, { keyboard = 0 } = {}) {
     await confirmCancel(page);
     await page.waitForSelector('.jot-page[data-from="draft"]');
     check("B · 不加: the draft opens as it was, without the question", (await page.locator("#jot-text").inputValue()) === "旧草稿：路过面包店" && (await page.locator(".jot-page .jot-prompt").count()) === 0);
-    await page.locator('[data-action="jot-back"]').tap();
+    await jotLeave(page);
     await page.waitForSelector(".hero");
     check("B · …and it is still without a question", (await drafts(page)).find((d) => d.id === old.id).prompt === null);
     // 继续 + 加入问题.
@@ -165,7 +172,7 @@ async function toastClear(page, label, { keyboard = 0 } = {}) {
     await confirmOk(page);
     await page.waitForSelector(".jot-page .jot-prompt");
     check("B · 加入问题: the question is on top; the words stay", (await page.locator("#jot-text").inputValue()) === "旧草稿：路过面包店");
-    await page.locator('[data-action="jot-back"]').tap();
+    await jotLeave(page);
     await page.waitForSelector(".hero");
     list = await drafts(page);
     const withQ = list.find((d) => d.id === old.id);
@@ -203,12 +210,14 @@ async function toastClear(page, label, { keyboard = 0 } = {}) {
     check("C · 完成: a page in the journal, and the draft is gone", JSON.stringify(j.entries).includes("旧草稿：路过面包店") && (await drafts(page)).length === 1);
     await toastClear(page, "Reader (已保存)");
     await home(page);
-    // 不要了 on the page → 最近删除; 撤销 brings it back; none → nothing on Home.
-    await page.locator(".hd-continue").tap();
-    await page.waitForTimeout(800);
-    await page.waitForSelector('.jot-page[data-from="draft"]');
-    await page.locator('[data-action="jot-discard"]').tap();
+    // 删除 the last draft → 最近删除; 撤销 brings it back; none → nothing on Home.
+    // (V10.110: the page has no 不要了 any more; drafts are deleted from the list.)
+    await page.locator(".hd-all").tap();
+    await page.waitForSelector(".drafts-sheet .dl-row");
+    await page.locator('.drafts-sheet [data-action="jotdraft-delete"]').first().tap();
     await confirmOk(page);
+    await page.waitForTimeout(300);
+    if (await page.locator("#choose-dialog[open]").count()) await page.keyboard.press("Escape");
     await page.waitForSelector(".hero");
     check("C · no drafts → nothing on Home", (await page.locator(".home-drafts").count()) === 0 && (await drafts(page)).length === 0);
     await page.waitForSelector('#toast.visible [data-action="trash-undo"]');
@@ -317,7 +326,7 @@ async function toastClear(page, label, { keyboard = 0 } = {}) {
     await toastClear(page, "写一句, keyboard up, 保存 while recording (先停止录音)", { keyboard: 477 });
     await page.locator('[data-action="take-stop"]').tap();
     await page.waitForSelector('.take[data-phase="take"]', { timeout: 12000 });
-    await page.locator('[data-action="jot-back"]').tap();
+    await jotLeave(page);
     await page.waitForSelector(".hero");
     const kept = (await drafts(page))[0];
     check("D · leaving with a finished recording keeps it with the draft (never lost)", Boolean(kept?.voice?.mediaId), JSON.stringify(kept?.voice || null));
@@ -342,7 +351,7 @@ async function toastClear(page, label, { keyboard = 0 } = {}) {
       await p.waitForSelector(".jot-page");
       await p.locator("#jot-text").fill(lang === "zh" ? "小屏幕上的草稿" : "A draft on a small screen");
       await p.waitForTimeout(450);
-      await p.locator('[data-action="jot-back"]').tap();
+      await jotLeave(p);
       await p.waitForSelector(".home-drafts");
       await toastClear(p, `${w}×${h} ${lang} Home`);
       const entry = await p.locator(".hd-continue").innerText();

@@ -36,6 +36,8 @@ const photoLayer = (id, ref) => ({ id, kind: "photo", text: "", mediaRef: ref, x
 async function boot(browser, lang, { width = 390, theme = "", days = [3, 10, 16, 17, 18], todayPhotos = 0 } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 2000 }, locale: lang, hasTouch: true });
   await context.addInitScript(setup, { lang });
+  // V10.110: themes are archived for users; the archived themes still work when opened.
+  if (theme) await context.addInitScript(() => localStorage.setItem("little-days.themes-archive", "open"));
   const page = await context.newPage();
   await page.clock.install({ time: new Date(`${TODAY}T10:00:00`) });
   const errors = [];

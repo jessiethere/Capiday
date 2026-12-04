@@ -15,6 +15,8 @@ const shots = process.env.SHOTS || "";
   const passed = [];
   try {
     const context = await browser.newContext({ ...devices["iPhone 13"] });
+    // V10.110: the colour themes are archived; their test opens the archive.
+    await context.addInitScript(() => localStorage.setItem("little-days.themes-archive", "open"));
     const page = await context.newPage();
     const errors = [], outside = [];
     page.on("pageerror", (error) => errors.push(error.message));

@@ -214,6 +214,23 @@ const paths = {
 };
 const icon = (name) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name] || paths.spark}"/></svg>`;
+// V10.110 · Design system: one set of thin line icons for buttons and menu
+// rows (they replace the ✎ ☰ ✦ ⇆ ↺ ◎ ▶ ♪ ▦ characters, which each font drew
+// differently). 1.6 stroke, round caps, the size of the text beside them.
+const UI_ICONS = {
+  pen: '<path d="M4.5 19.5h3.8L18.6 9.2a2.1 2.1 0 0 0-3-3L5.3 16.5Z"/><path d="m14.3 7.6 3 3"/>',
+  list: '<path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/>',
+  style: '<path d="M5 4.5h11a3 3 0 0 1 3 3V19a.5.5 0 0 1-.5.5H7.5A2.5 2.5 0 0 1 5 17V4.5Z"/><path d="M5 17a2.5 2.5 0 0 1 2.5-2.5H19"/><path d="M9 8.5h6M9 11h4"/>',
+  arrange: '<path d="M7 4.5 4 7.5l3 3M4 7.5h12M17 13.5l3 3-3 3M20 16.5H8"/>',
+  restore: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/>',
+  camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.5-2h5.6l1.5 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5Z"/><circle cx="12" cy="12.8" r="3.3"/>',
+  video: '<rect x="3.5" y="6" width="12" height="12" rx="2.5"/><path d="m15.5 10.5 5-3v9l-5-3"/>',
+  sound: '<path d="M5 9v6M9 6v12M13 9v6M17 4v16M21 10v4"/>',
+  layout: '<rect x="4" y="4" width="7" height="9" rx="1.5"/><rect x="13" y="4" width="7" height="5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="15" width="7" height="5" rx="1.5"/>',
+  open: '<path d="M14 4.5h5.5V10M19.5 4.5 11 13"/><path d="M17 14v4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 18V9a1.5 1.5 0 0 1 1.5-1.5h4"/>',
+  type: '<path d="M5 18 9.5 6h1L15 18M6.6 14h6.8"/><path d="M15.5 13.5c.6-1 1.6-1.5 2.6-1.5 1.5 0 2.4.9 2.4 2.4V18m0-2.5c-.6 1.4-1.6 2.5-3 2.5-1.1 0-1.9-.7-1.9-1.6 0-1.3 1.4-1.9 4.9-1.9"/>',
+};
+const uiIcon = (name) => `<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true">${UI_ICONS[name] || ""}</svg>`;
 const friendlyDate = (key) =>
   new Date(`${key}T12:00:00`).toLocaleDateString(locale(), {
     month: "long",
@@ -3646,7 +3663,7 @@ function readerHTML() {
     if (!count && !isOurBook(book)) paper += `<div class="reader-first"><button class="primary" data-action="book-write" data-book="${esc(book.id)}">${t("lib.writeFirst")} →</button></div>`;
     else if (!count) paper += `<p class="reader-first quiet">${t("reader.empty")}</p>`;
     caption = "";
-    edit = `<button class="reader-edit" data-action="edit-book" data-book="${esc(book.id)}">✎ ${t("reader.editBook")}</button>`;
+    edit = `<button class="reader-edit" data-action="edit-book" data-book="${esc(book.id)}">${uiIcon("pen")}${t("reader.editBook")}</button>`;
   } else {
     const { date, entry, moment } = pages[flipIndex - 1];
     const pageData = moment || entry;
@@ -3657,7 +3674,7 @@ function readerHTML() {
     // cannot say (a sample / draft tag, "read the full text"). The date and
     // title stay for screen readers.
     caption = `<div class="reader-caption flip-head"><span class="visually-hidden">${esc(when(date))}${moment?.time ? ` · ${esc(moment.time)}` : ""}</span>${demo ? `<span class="badge">${t("entry.sample")}</span>` : draftTagHTML(date)}${title ? title.replace('class="reader-title-line"', 'class="reader-title-line visually-hidden"') : ""}<button class="reader-full" data-action="reader-full" hidden>${t("reader.full")} ›</button></div>`;
-    edit = demo ? "" : `<button class="reader-edit flip-edit" data-action="read-edit" data-date="${esc(date)}" data-moment="${esc(moment?.id || "")}">✎ ${t("reader.edit")}</button>`;
+    edit = demo ? "" : `<button class="reader-edit flip-edit" data-action="read-edit" data-date="${esc(date)}" data-moment="${esc(moment?.id || "")}">${uiIcon("pen")}${t("reader.edit")}</button>`;
   }
   const track = findTrack(catalog, readerMusicId());
   const playing = track && music.current() === track.id && music.playing();
@@ -4449,7 +4466,7 @@ function booksPage() {
   const more = rest.length ? `<button class="shelf-tags-more" data-action="shelf-tags-more" aria-expanded="${shelfTagsOpen}">${t(shelfTagsOpen ? "books.tagsLess" : "books.tagsMore", { count: rest.length })}</button>` : "";
   const panel = rest.length && shelfTagsOpen ? `<div class="shelf-tags-panel"><input type="search" data-tag-search maxlength="20" placeholder="${t("books.tagsSearch")}" aria-label="${t("books.tagsSearch")}"><div class="shelf-tags-all">${rest.map(chip).join("")}</div></div>` : "";
   const tagRow = tags.length ? `<div class="shelf-tags" role="group" aria-label="${t("books.tags")}"><button data-action="shelf-tag" data-tag="" aria-pressed="${!shelfTag}">${t("books.allTags")}</button>${top.map(chip).join("")}${more}</div>${panel}` : "";
-  return `<header class="page-top"><div><h1 class="page-title">${t("books.title")}</h1><p class="page-subtitle">${t("books.subtitle")}</p></div><span class="page-top-actions">${labsOn() ? `<button class="me-chip" data-action="books-view" data-view="profile" aria-label="${t("me.tab")}">${t("me.tab")} ›</button>` : ""}<button class="memory-pill" data-action="memory-new">＋ ${t("ms.pill")}</button><button class="icon-button" data-action="new-book" aria-label="${t("books.new")}">${icon("plus")}</button></span></header>${labsOn() ? switcher : ""}${tagRow}${ours ? "" : keeperShelfHTML(all)}${ours && !list.length ? `<div class="empty our-empty">${t("books.oursEmpty")}</div>` : shelfHTML(list, !ours)}${ours || !labsOn() ? "" : habitBookHTML()}${""/* V10.41 (D1): suggestion cards no longer sit on the shelf */}${!ours && trashShown().length ? `<button class="text-button shelf-trash" data-action="trash-open">↺ ${t("trash.title")} · ${trashShown().length}</button>` : ""}<p class="home-quote">A home for every little story.</p>`;
+  return `<header class="page-top"><div><h1 class="page-title">${t("books.title")}</h1><p class="page-subtitle">${t("books.subtitle")}</p></div><span class="page-top-actions">${labsOn() ? `<button class="me-chip" data-action="books-view" data-view="profile" aria-label="${t("me.tab")}">${t("me.tab")} ›</button>` : ""}<button class="memory-pill" data-action="memory-new">＋ ${t("ms.pill")}</button><button class="icon-button" data-action="new-book" aria-label="${t("books.new")}">${icon("plus")}</button></span></header>${labsOn() ? switcher : ""}${tagRow}${ours ? "" : keeperShelfHTML(all)}${ours && !list.length ? `<div class="empty our-empty">${t("books.oursEmpty")}</div>` : shelfHTML(list, !ours)}${ours || !labsOn() ? "" : habitBookHTML()}${""/* V10.41 (D1): suggestion cards no longer sit on the shelf */}${!ours && trashShown().length ? `<button class="text-button shelf-trash" data-action="trash-open">${uiIcon("restore")}${t("trash.title")} · ${trashShown().length}</button>` : ""}<p class="home-quote">A home for every little story.</p>`;
 }
 
 // Books written together with friends (the collaborative demo): at least one
@@ -4493,7 +4510,7 @@ function shelfHTML(books = state().books, canAdd = true) {
         // V10.51: a quiet ··· for managing the book (only when tapped), and its tags (2 + N).
         const tags = pulled.tags || [];
         const tagLine = tags.length ? `<p class="pulled-tags">${tags.slice(0, 2).map((tag) => `<span>#${esc(tag)}</span>`).join("")}${tags.length > 2 ? `<span class="more">+${tags.length - 2}</span>` : ""}</p>` : "";
-        return `<section class="pulled-book" aria-live="polite"><button class="pulled-more" data-action="shelf-menu" data-book="${esc(pulled.id)}" aria-label="${esc(t("shelf.manage"))} · ${esc(pulled.title)}" aria-haspopup="dialog"><span aria-hidden="true">···</span></button>${coverHTML(pulled, ctx())}<div class="pulled-copy"><small>${esc(presetLabel("category", pulled.category || ""))}</small><h2>${esc(pulled.title)}</h2>${tagLine}${pulled.description ? `<p>${esc(pulled.description)}</p>` : ""}<span class="badge">${shown ? `🖼 ${t("who.coverShown")}` : `🔒 ${t("private")}`} · ${daysPagesLabel(countDays, count)}</span><div class="pulled-actions"><button class="primary" data-action="book" data-book="${esc(pulled.id)}">${t("shelf.open")} ›</button><button class="secondary" data-action="shelf-write" data-book="${esc(pulled.id)}">✎ ${t("shelf.write")}</button></div><div class="shelf-move" role="group" aria-label="${t("shelf.moveLabel")}"><button class="text-button" data-action="book-step" data-book="${esc(pulled.id)}" data-dir="-1" data-to="${esc(stepTo(-1))}" ${stepTo(-1) ? "" : "disabled"}>‹ ${t("shelf.moveEarlier")}</button><button class="text-button" data-action="put-back">${t("shelf.putBack")}</button><button class="text-button" data-action="book-step" data-book="${esc(pulled.id)}" data-dir="1" data-to="${esc(stepTo(1))}" ${stepTo(1) ? "" : "disabled"}>${t("shelf.moveLater")} ›</button></div></div></section>`;
+        return `<section class="pulled-book" aria-live="polite"><button class="pulled-more" data-action="shelf-menu" data-book="${esc(pulled.id)}" aria-label="${esc(t("shelf.manage"))} · ${esc(pulled.title)}" aria-haspopup="dialog"><span aria-hidden="true">···</span></button>${coverHTML(pulled, ctx())}<div class="pulled-copy"><small>${esc(presetLabel("category", pulled.category || ""))}</small><h2>${esc(pulled.title)}</h2>${tagLine}${pulled.description ? `<p>${esc(pulled.description)}</p>` : ""}<span class="badge">${shown ? `🖼 ${t("who.coverShown")}` : `🔒 ${t("private")}`} · ${daysPagesLabel(countDays, count)}</span><div class="pulled-actions"><button class="primary" data-action="book" data-book="${esc(pulled.id)}">${t("shelf.open")} ›</button><button class="secondary" data-action="shelf-write" data-book="${esc(pulled.id)}">${uiIcon("pen")}${t("shelf.write")}</button></div><div class="shelf-move" role="group" aria-label="${t("shelf.moveLabel")}"><button class="text-button" data-action="book-step" data-book="${esc(pulled.id)}" data-dir="-1" data-to="${esc(stepTo(-1))}" ${stepTo(-1) ? "" : "disabled"}>‹ ${t("shelf.moveEarlier")}</button><button class="text-button" data-action="put-back">${t("shelf.putBack")}</button><button class="text-button" data-action="book-step" data-book="${esc(pulled.id)}" data-dir="1" data-to="${esc(stepTo(1))}" ${stepTo(1) ? "" : "disabled"}>${t("shelf.moveLater")} ›</button></div></div></section>`;
       })()
     : `<p class="shelf-hint">${t("shelf.hint")}</p>`;
   return `${stage}<div class="bookshelf">${rows.map((row) => `<div class="shelf-row"><div class="shelf-books">${row.join("")}</div><div class="shelf-plank"></div></div>`).join("")}</div>`;
@@ -6378,10 +6395,10 @@ const QUICK_WAYS = ["photo", "write", "draw"];
 // default way (only the three are).
 const QUICK_ALSO = ["video", "voice", "layout"];
 const QUICK_ALSO_LABEL = { video: "add.video", voice: "add.sound", layout: "mode.layout" };
-const QUICK_ALSO_GLYPH = { video: "▶", voice: "♪", layout: "▦" };
+const QUICK_ALSO_GLYPH = { video: "video", voice: "sound", layout: "layout" };
 // V10.96 · 拍照 is its own action (the camera at once), not a way to pick.
 function quickAlsoHTML() {
-  return `<div class="quick-also" role="group" aria-label="${t("quick.also")}"><span>${t("quick.also")}</span><button class="quick-camera" data-action="quick-camera"><i aria-hidden="true">◎</i>${t("quick.camera")}</button>${QUICK_ALSO.map((w) => `<button data-action="quick-way" data-way="${w}" aria-pressed="${quick.way === w}"><i aria-hidden="true">${QUICK_ALSO_GLYPH[w]}</i>${t(QUICK_ALSO_LABEL[w])}</button>`).join("")}</div>`;
+  return `<div class="quick-also" role="group" aria-label="${t("quick.also")}"><span>${t("quick.also")}</span><button class="quick-camera" data-action="quick-camera">${uiIcon("camera")}${t("quick.camera")}</button>${QUICK_ALSO.map((w) => `<button data-action="quick-way" data-way="${w}" aria-pressed="${quick.way === w}">${uiIcon(QUICK_ALSO_GLYPH[w])}${t(QUICK_ALSO_LABEL[w])}</button>`).join("")}</div>`;
 }
 function lastQuickWay() {
   try {
@@ -8306,6 +8323,8 @@ function openJot({ from = "free", draftId = "", fresh = false } = {}) {
   else jot = { id: "", from, way: from, date: dateKey(), prompt: asked ? { id: asked.id, text: promptLine(asked) } : null, text: "", voice: null, photos: [], book: "", created: "" };
   if (writableBooks().length === 1) jot.book = writableBooks()[0].id;
   if (jot.book && !state().books.some((b) => b.id === jot.book)) jot.book = "";
+  jotOriginal = draft ? JSON.parse(JSON.stringify(draft)) : null;
+  jotOpened = jotSignature();
   if ($("#choose-dialog")?.open) $("#choose-dialog").close();
   page = "jot";
   logEvent("jot_open", { way: draft ? "draft" : from });
@@ -8381,7 +8400,7 @@ function homeDraftsHTML() {
   if (!drafts.length) return "";
   const d = drafts[0];
   const { line, meta } = draftLineHTML(d);
-  return `<section class="home-section home-drafts" aria-label="${t("drafts.continue")}"><button class="hd-continue" data-action="jotdraft-continue" data-id="${esc(d.id)}"><span class="hd-icon" aria-hidden="true">${v9Icon("write")}</span><span class="hd-text"><small class="hd-kicker">${t("drafts.continue")}</small><b class="hd-line">${esc(line)}</b><small class="hd-meta">${esc(meta)}</small></span><span class="hd-go" aria-hidden="true">›</span></button>${drafts.length > 1 ? `<button class="text-button hd-all" data-action="jotdrafts-open">${tn("drafts.seeAll", { count: drafts.length })}</button>` : ""}</section>`;
+  return `<section class="home-section home-drafts" aria-label="${t("drafts.continue")}"><button class="hd-continue" data-action="jotdraft-continue" data-id="${esc(d.id)}"><span class="hd-icon" aria-hidden="true">${v9Icon("write")}</span><span class="hd-text"><small class="hd-kicker">${t("drafts.continue")}</small><b class="hd-line">${esc(line)}</b><small class="hd-meta">${esc(meta)}</small></span><span class="hd-go" aria-hidden="true">›</span></button><button class="text-button hd-all" data-action="jotdrafts-open">${tn("drafts.seeAll", { count: drafts.length })}</button></section>`;
 }
 function openDraftsList() {
   const drafts = jotDrafts();
@@ -8463,34 +8482,94 @@ function buildJotMoment(j = jot, { book = j.book } = {}) {
   layoutStoryPage(moment, false, j.date);
   return moment;
 }
+// V10.110 · 写一句 / 每日一问 read as a page of a journal, not a form:
+// the question as an editorial heading (换一题 · 自由写 beside it), the words
+// on a sheet of paper that holds the photos and the voice note, one quiet
+// toolbar (说一句 · 加照片), two setting rows (收藏至 / 记录日期), a link to
+// the full-screen preview and one clear 收进手帐.
+const JOT_ICONS = {
+  mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5M9 20.5h6"/>',
+  photo: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 5 4"/>',
+  book: '<path d="M5.5 5.5A1.5 1.5 0 0 1 7 4h11.5v13.5H7a1.5 1.5 0 0 0-1.5 1.5Z"/><path d="M5.5 19A1.5 1.5 0 0 0 7 20.5h11.5v-3"/><path d="M9.5 8h5"/>',
+  calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/>',
+  chevron: '<path d="m10 7 5 5-5 5"/>',
+  shuffle: '<path d="M4 7.5h3c2 0 3.2 1 4.2 2.7l1.6 2.6c1 1.7 2.2 2.7 4.2 2.7h3"/><path d="M17.5 13 20 15.5 17.5 18"/><path d="M4 15.5h3c1.1 0 2-.3 2.7-.9M14.3 8.4c.7-.6 1.6-.9 2.7-.9h3"/><path d="M17.5 5 20 7.5 17.5 10"/>',
+  pen: '<path d="M4.5 19.5h3.8L18.6 9.2a2.1 2.1 0 0 0-3-3L5.3 16.5Z"/><path d="m14.3 7.6 3 3"/>',
+  ask: '<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M10 9.6a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9v.3M12 14.6h.01"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/>',
+};
+const jotIcon = (name, cls = "") => `<svg class="jot-icon${cls ? " " + cls : ""}" viewBox="0 0 24 24" aria-hidden="true">${JOT_ICONS[name]}</svg>`;
+// 2026年12月4日 / December 4, 2026
+const jotLongDate = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "long", day: "numeric" });
 function jotPage() {
   if (!jot) return "";
   const back = `<button class="studio-back story-back" data-action="jot-back" aria-label="${t("studio.back")}">${icon("back")}</button>`;
   const title = jot.prompt ? t("prompt.kicker") : t("jot.title");
-  const asked = jot.prompt
-    ? `<div class="jot-prompt"><small>${t("prompt.kicker")}</small><p>${esc(Prompts.pagePromptText(jot, languageCode()))}</p><button class="text-button" data-action="jot-prompt-off">${t("jot.promptOff")}</button></div>`
-    : `<button class="jot-suggest" data-action="jot-prompt-on"><small>${t("jot.tryPrompt")}</small><span>${esc(promptLine(todayPromptItem()))}</span></button>`;
-  const words = `<label class="jot-words"><span class="visually-hidden">${t("jot.words")}</span><textarea id="jot-text" data-jot-text rows="4" maxlength="${JOT_MAX}" placeholder="${esc(t(jot.prompt ? "jot.answerHint" : "jot.wordsHint"))}" lang="">${esc(jot.text)}</textarea>${jotCountHTML()}</label>`;
-  const photos = `<div class="jot-photos" role="group" aria-label="${t("jot.photos")}">${jot.photos.map((p, i) => `<span class="jot-thumb"><img src="${esc(safePhoto(p.reference))}" alt=""><button data-action="jot-photo-remove" data-at="${i}" aria-label="${t("jot.photoRemove")}">×</button></span>`).join("")}<button class="jot-add-photo" data-action="jot-photo">${icon("photo")}<span>${t(jot.photos.length ? "jot.morePhotos" : "jot.addPhoto")}</span></button></div>`;
-  const where = `<div class="story-where jot-where"><button class="story-book-btn" data-action="jot-book" aria-haspopup="dialog" aria-label="${esc(jot.book ? t("pick.intoLabel", { name: jotBookName() }) : t("jot.chooseBook"))}"><span class="sb-into">${t("story.into")}</span><b class="sb-name">${esc(jot.book ? jotBookName() : t("jot.chooseBook"))}</b><svg class="sb-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><label class="story-day"><span>${t("story.day")}</span><input type="date" data-jot-date value="${esc(jot.date)}" max="${dateKey()}" aria-label="${t("story.day")}"></label></div>`;
-  const ready = jotHasContent() || take?.where === "jot";
-  return `<header class="story-bar jot-bar">${back}<h1>${esc(title)}</h1><span class="jot-bar-end"></span></header><section class="jot-page" data-from="${esc(jot.way || jot.from)}">${asked}${words}${takeHTML("jot")}${photos}${where}<div class="jot-preview-wrap"><small class="jot-preview-label">${t("jot.preview")}</small><div class="jot-preview" aria-live="polite">${jotPreviewHTML()}</div></div><div class="jot-actions"><button class="text-button jot-studio" data-action="jot-studio">${t("jot.toStudio")}</button><button class="text-button jot-discard${ready ? "" : " is-off"}" data-action="jot-discard"${ready ? "" : ' tabindex="-1" aria-hidden="true"'}>${t("jot.discard")}</button><button class="primary jot-save" data-action="jot-save" ${jotCanSave() ? "" : "disabled"}>${t(jotSaving ? "draft.saving" : "save")}</button></div></section>`;
+  const head = jot.prompt
+    ? `<div class="jot-head jot-prompt"><p class="jot-q">${esc(Prompts.pagePromptText(jot, languageCode()))}</p><div class="jot-head-acts"><button class="jot-link" data-action="jot-prompt-next">${jotIcon("shuffle")}<span>${t("prompt.next")}</span></button><button class="jot-link" data-action="jot-prompt-off">${jotIcon("pen")}<span>${t("jot.freeWrite")}</span></button></div></div>`
+    : `<div class="jot-head is-free"><button class="jot-suggest" data-action="jot-prompt-on">${jotIcon("ask")}<span><small>${t("jot.tryPrompt")}</small><b>${esc(promptLine(todayPromptItem()))}</b></span></button></div>`;
+  const words = `<label class="jot-words"><span class="visually-hidden">${t("jot.words")}</span><textarea id="jot-text" data-jot-text rows="4" maxlength="${JOT_MAX}" placeholder="${esc(t(jot.prompt ? "jot.answerHint" : "jot.wordsHint"))}" lang="">${esc(jot.text)}</textarea></label>`;
+  const photos = jot.photos.length
+    ? `<div class="jot-photos" role="group" aria-label="${t("jot.photos")}">${jot.photos.map((p, i) => `<span class="jot-thumb"><img src="${esc(safePhoto(p.reference))}" alt=""><button data-action="jot-photo-remove" data-at="${i}" aria-label="${t("jot.photoRemove")}">×</button></span>`).join("")}</div>`
+    : "";
+  const mine = take?.where === "jot";
+  const voiceBox = mine || jot.voice ? takeHTML("jot") : voice?.mic === "denied" ? `<small class="take-note" role="status">${t("take.denied")}</small>` : "";
+  const tools = `<div class="jot-tools" role="toolbar" aria-label="${t("jot.tools")}"><button class="jot-tool take-start" data-action="take-start" data-where="jot"${mine || jot.voice ? " hidden" : ""}>${jotIcon("mic")}<span>${t("prompt.say")}</span></button><button class="jot-tool jot-add-photo" data-action="jot-photo">${jotIcon("photo")}<span>${t(jot.photos.length ? "jot.morePhotos" : "jot.addPhoto")}</span></button>${jotCountHTML()}</div>`;
+  const bookName = jot.book ? jotBookName() : "";
+  const where = `<div class="jot-where jot-settings"><button class="jot-row jot-book-row" data-action="jot-book" aria-haspopup="dialog" aria-label="${esc(bookName ? t("pick.intoLabel", { name: bookName }) : t("jot.pickBook"))}">${jotIcon("book")}<span class="jr-label">${t("jot.keepIn")}</span><span class="jr-value${bookName ? "" : " is-empty"}">${esc(bookName || t("jot.pickBook"))}</span>${jotIcon("chevron", "jr-chev")}</button><label class="jot-row jot-date-row">${jotIcon("calendar")}<span class="jr-label">${t("jot.dateLabel")}</span><span class="jr-value">${esc(jotLongDate(jot.date))}</span>${jotIcon("chevron", "jr-chev")}<input type="date" data-jot-date value="${esc(jot.date)}" max="${dateKey()}" aria-label="${t("jot.dateLabel")}"></label></div>`;
+  const preview = `<button class="jot-preview-link" data-action="jot-preview"${jotHasContent() ? "" : " disabled"}>${jotIcon("eye")}<span>${t("jot.previewOpen")}</span></button>`;
+  return `<header class="story-bar jot-bar">${back}<h1>${esc(title)}</h1><span class="jot-bar-end"></span></header><section class="jot-page" data-from="${esc(jot.way || jot.from)}">${head}<div class="jot-sheet">${words}${photos}${voiceBox}${tools}</div>${where}${preview}<div class="jot-actions"><button class="secondary jot-studio" data-action="jot-studio">${t("jot.toStudioShort")}</button><button class="primary jot-save" data-action="jot-save" ${jotCanSave() ? "" : "disabled"}>${t(jotSaving ? "draft.saving" : "jot.saveTo")}</button></div></section>`;
 }
+// The page as it will be saved, near full screen (the same builder 收进手帐
+// uses). Nothing is created by looking: closing it returns to the words,
+// photos, voice note and choices as they were.
 function jotPreviewHTML() {
   if (!jotHasContent()) return `<p class="jot-preview-empty">${t("jot.previewEmpty")}</p>`;
   try {
     return `<span class="reader-thumb-paper jot-paper">${sharedCanvasHTML(buildJotMoment(jot), ctx(), { readOnly: true })}</span>`;
   } catch (error) {
     console.warn("Preview", error?.name);
-    return "";
+    return `<p class="jot-preview-empty">${t("media.failed")}</p>`;
   }
 }
+function openJotPreview() {
+  const dialog = $("#jot-preview-dialog");
+  if (!jot || !dialog) return;
+  const meta = [jot.book ? jotBookName() : t("jot.pickBook"), jotLongDate(jot.date)].join(" · ");
+  dialog.innerHTML = `<div class="jpv"><div class="jpv-top"><button class="icon-button jpv-x" data-action="jot-preview-close" aria-label="${t("exit.keepEditing")}">${icon("back")}</button><b>${t("jot.previewOpen")}</b><span class="jpv-end"></span></div><div class="jpv-stage">${jotPreviewHTML()}</div><p class="jpv-meta">${esc(meta)}</p><div class="jpv-foot"><button class="secondary" data-action="jot-preview-close">${t("exit.keepEditing")}</button><button class="primary" data-action="jot-preview-save"${jotCanSave() ? "" : " disabled"}>${t("jot.saveTo")}</button></div></div>`;
+  if (!dialog.open) dialog.showModal();
+  logEvent("jot_preview", {});
+}
+function closeJotPreview() {
+  const dialog = $("#jot-preview-dialog");
+  if (dialog?.open) dialog.close();
+  if (dialog) dialog.innerHTML = "";
+}
+// The box grows with the words where the browser cannot do it itself
+// (field-sizing): it only grows while typing (never shrinks under the
+// caret, so nothing jumps); max-height still caps it and it scrolls inside.
+function fitJotText(el = $("#jot-text")) {
+  if (!el || globalThis.CSS?.supports?.("field-sizing", "content")) return;
+  if (el.scrollHeight > el.clientHeight + 1) el.style.height = `${el.scrollHeight + 2}px`;
+}
+// What 返回 compares against: a record changed since it was opened asks
+// where it should go; one only looked at leaves quietly.
+let jotOpened = "";
+let jotOriginal = null; // a draft as it was when 继续 opened it (放弃 brings it back)
+function jotSignature(j = jot) {
+  return j ? JSON.stringify([String(j.text || ""), j.prompt?.id || "", j.voice?.mediaId || "", (j.photos || []).map((p) => p.reference), j.book || "", j.date || ""]) : "";
+}
+function openJotExit() {
+  const dialog = $("#choose-dialog");
+  const name = jot.book ? jotBookName() : "";
+  const fromDraft = Boolean(jotOriginal);
+  dialog.innerHTML = `<div class="choose-sheet jot-exit" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("jot.exitTitle")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div><button class="contribute-option del-recommended" data-action="jot-exit-save"><b>${t("jot.saveTo")}</b><small>${name ? t("jot.exitSaveHint", { name: esc(name) }) : t("jot.exitSaveChoose")}</small></button><button class="contribute-option" data-action="jot-exit-draft"><b>${t("exit.draft")}</b><small>${t("jot.exitDraftHint")}</small></button><button class="contribute-option jot-exit-drop" data-action="jot-exit-discard"><b>${t(fromDraft ? "jot.exitDropChanges" : "jot.exitDrop")}</b><small>${t(fromDraft ? "jot.exitDropChangesHint" : "jot.exitDropHint")}</small></button><button class="choose-cancel" data-action="choose-close">${t("exit.keepEditing")}</button></div>`;
+  if (!dialog.open) dialog.showModal();
+  logEvent("jot_exit_ask", { draft: fromDraft });
+}
 let jotPreviewTimer = 0;
-// V10.108 (CAP-039) · While the words are being typed on a phone the page
-// preview (behind the keyboard anyway) is not redrawn: redrawing it changed
-// the page height on every pause and the page jumped under the caret. It is
-// drawn once the caret leaves the words.
-let jotPreviewStale = false;
+// V10.110: there is no preview on the page while typing (CAP-039: it changed
+// the page height under the caret); 预览手帐效果 draws it full screen.
 // V10.108: close to the limit, how much is left (it used to stop silently).
 const JOT_MAX = 4000;
 function jotCountHTML() {
@@ -8501,39 +8580,12 @@ function jotCountHTML() {
 function jotCanSave() {
   return Boolean(jot && !jotSaving && !takeBusy("jot") && (jotHasContent() || takeReady("jot")));
 }
-function jotTypingWords() {
-  return document.documentElement.classList.contains("kb-open") && document.activeElement?.id === "jot-text";
-}
-function refreshJotPreview(now = false) {
+function refreshJotPreview() {
   clearTimeout(jotPreviewTimer);
-  const ready = jotHasContent();
   const save = $(".jot-save");
   if (save) save.disabled = !jotCanSave();
-  const discard = $(".jot-discard");
-  if (discard) {
-    discard.classList.toggle("is-off", !ready);
-    if (ready) discard.removeAttribute("aria-hidden"), discard.removeAttribute("tabindex");
-    else discard.setAttribute("aria-hidden", "true"), discard.setAttribute("tabindex", "-1");
-  }
-  const paint = () => {
-    if (page !== "jot") return;
-    if (jotTypingWords()) {
-      jotPreviewStale = true;
-      // The words were taken: the empty preview says when the page shows
-      // (same size, so nothing moves).
-      const empty = $(".jot-preview-empty");
-      if (empty && ready && empty.textContent !== t("jot.previewLater")) {
-        empty.style.minHeight = `${empty.offsetHeight}px`;
-        empty.textContent = t("jot.previewLater");
-      }
-      return;
-    }
-    jotPreviewStale = false;
-    const box = $(".jot-preview");
-    if (box) box.innerHTML = jotPreviewHTML();
-  };
-  if (now) paint();
-  else jotPreviewTimer = setTimeout(paint, 280);
+  const look = $(".jot-preview-link");
+  if (look) look.disabled = !jotHasContent();
 }
 document.addEventListener("input", (event) => {
   if (!jot || !event.target.matches?.("[data-jot-text]")) return;
@@ -8541,6 +8593,7 @@ document.addEventListener("input", (event) => {
   const count = $(".jot-count");
   if (count) count.outerHTML = jotCountHTML();
   keepJotDraftSoon();
+  fitJotText(event.target);
   refreshJotPreview();
 });
 document.addEventListener("focusout", (event) => {
@@ -8548,18 +8601,25 @@ document.addEventListener("focusout", (event) => {
   keepJotDraft();
   // A long text read from its start once the keyboard is down.
   event.target.scrollTop = 0;
-  // after typing mode has ended (focusout below clears it 120 ms later)
-  if (jotPreviewStale) setTimeout(() => jot && !jotTypingWords() && refreshJotPreview(true), 160);
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && jot) keepJotDraft();
+});
+// 记录日期: the whole row is the date field; with a mouse the picker opens
+// from anywhere on it (a phone opens its own wheel on the tap).
+document.addEventListener("click", (event) => {
+  if (!jot || !event.target.matches?.("[data-jot-date]")) return;
+  try {
+    event.target.showPicker?.();
+  } catch {}
 });
 document.addEventListener("change", (event) => {
   if (!jot || !event.target.matches?.("[data-jot-date]")) return;
   if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value) && event.target.value <= dateKey()) {
     jot.date = event.target.value;
     keepJotDraft();
-    refreshJotPreview(true);
+    const shown = $(".jot-date-row .jr-value");
+    if (shown) shown.textContent = jotLongDate(jot.date);
   }
 });
 // V10.109: a recording is never lost by leaving — one still recording is
@@ -8571,26 +8631,69 @@ function takeSettled(timeout = 4000) {
     check();
   });
 }
-async function leaveJot() {
-  if (take?.where === "jot" && take.phase === "recording") {
+async function settleJotVoice() {
+  if (take?.where === "jot" && (take.phase === "recording" || take.phase === "preparing")) {
     stopTake();
     await takeSettled();
   }
   if (takeReady("jot") && jot) {
     const kept = await keepTake();
-    if (kept && jot) jot.voice = kept;
+    if (kept && jot) {
+      jot.voice = kept;
+      keepJotDraft();
+    }
   }
+}
+// ‹ 返回: nothing new since the page opened → back at once (a draft stays
+// as it was). Otherwise ask: 收进手帐 / 保存草稿 / 放弃 / 继续编辑.
+async function jotBack() {
+  await settleJotVoice();
+  if (!jot) return;
+  if (!jotHasContent() || jotSignature() === jotOpened) return leaveJot({ say: false });
+  if (page === "jot") render();
+  openJotExit();
+}
+async function leaveJot({ say = true } = {}) {
+  await settleJotVoice();
   if (!jot) return;
   stopTake(true);
   keepJotDraft();
   const kept = jotHasContent();
   jot = null;
+  jotOriginal = null;
+  closeJotPreview();
   navigate("home");
-  if (kept) toast(t("jot.draftKept"));
+  if (kept && say) toast(t("jot.draftKept"));
+}
+// 放弃: a new record goes to 最近删除 (撤销 brings it back); a draft that
+// was continued goes back to how it was — the draft itself is never lost.
+function dropJot() {
+  dropTake();
+  clearTimeout(jotDraftTimer);
+  closeJotPreview();
+  if (jotOriginal) {
+    const original = jotOriginal;
+    try {
+      const list = jotDrafts().filter((d) => d.id !== original.id);
+      JotDrafts.writeDrafts(localStorage, [original, ...list].sort(JotDrafts.byNewest));
+    } catch {}
+    jot = null;
+    jotOriginal = null;
+    navigate("home");
+    logEvent("jot_changes_dropped", {});
+    return toast(t("jot.changesDropped"));
+  }
+  const gone = { id: jot.id || id(), from: jot.from, date: jot.date, prompt: jot.prompt, text: jot.text, voice: jot.voice, photos: jot.photos, book: jot.book, at: new Date().toISOString(), created: jot.created || "" };
+  const trashed = jotHasContent(gone) && trashDraft(gone);
+  if (!trashed) clearJotDraft();
+  jot = null;
+  navigate("home");
+  if (trashed) toast(t("drafts.deleted"), { action: "trash-undo", label: t("studio.undo") });
 }
 // 保存: into the chosen day and journal (asked first when there are several).
 async function saveJot() {
   if (!jot || jotSaving) return;
+  closeJotPreview();
   // V10.109: not while the microphone starts, records or the file is being
   // finished / written; a finished take is kept first, then the page saved.
   if (takeBusy("jot")) return toast(t(take.phase === "recording" || take.phase === "preparing" ? "take.stopFirst" : "take.waitProcessing"));
@@ -8633,6 +8736,7 @@ async function saveJot() {
   logEvent("jot_saved", { prompt: Boolean(jot.prompt), photos: jot.photos.length, voice: Boolean(jot.voice), words: Boolean(String(jot.text).trim()) });
   clearJotDraft();
   jot = null;
+  jotOriginal = null;
   syncReminder();
   const pagesNow = flipPages(book);
   const at = pagesNow.find((p) => p.date === date && p.moment?.id === moment.id);
@@ -8660,22 +8764,30 @@ async function jotAction(actionName, target) {
     return render();
   }
   if (!jot) return;
-  if (actionName === "jot-back") return leaveJot();
+  if (actionName === "jot-back") return jotBack();
   if (actionName === "jot-save") return saveJot();
   if (actionName === "jot-studio") return jotToStudio();
+  if (actionName === "jot-preview") return openJotPreview();
+  if (actionName === "jot-preview-close") return closeJotPreview();
+  if (actionName === "jot-preview-save") return saveJot();
+  // V10.110: the exit sheet (‹ with something new on the page).
+  if (actionName === "jot-exit-save") {
+    $("#choose-dialog")?.close();
+    return saveJot();
+  }
+  if (actionName === "jot-exit-draft") {
+    $("#choose-dialog")?.close();
+    return leaveJot();
+  }
+  if (actionName === "jot-exit-discard") {
+    $("#choose-dialog")?.close();
+    return dropJot();
+  }
   if (actionName === "jot-discard") {
-    // V10.108: only mention the voice note when there is one.
-    // V10.109: what was kept goes to 最近删除 (撤销 / 恢复 bring it back).
+    // V10.110: no 不要了 on the page any more (‹ asks); kept for anything
+    // that still calls it — the same confirmation as before.
     if (!(await askConfirm(t(jot.voice || take ? "jot.discardAsk" : "jot.discardAskWords"), { ok: t("jot.discard"), danger: true }))) return;
-    dropTake();
-    clearTimeout(jotDraftTimer);
-    const gone = { id: jot.id || id(), from: jot.from, date: jot.date, prompt: jot.prompt, text: jot.text, voice: jot.voice, photos: jot.photos, book: jot.book, at: new Date().toISOString(), created: jot.created || "" };
-    const trashed = jotHasContent(gone) && trashDraft(gone);
-    if (!trashed) clearJotDraft();
-    jot = null;
-    navigate("home");
-    if (trashed) toast(t("drafts.deleted"), { action: "trash-undo", label: t("studio.undo") });
-    return;
+    return dropJot();
   }
   if (actionName === "jot-book")
     return openBookPicker({ title: t("pick.title"), current: jot.book, kind: "jot", onPick: (bookId) => {
@@ -8700,6 +8812,18 @@ async function jotAction(actionName, target) {
     jot.prompt = null;
     keepJotDraft();
     return render();
+  }
+  if (actionName === "jot-prompt-next") {
+    // 换一题: the next question of today (as on Home); the words stay.
+    writeKey(PROMPT_SKIP_KEY, JSON.stringify({ date: dateKey(), n: promptSkip() + 1 }));
+    const item = todayPromptItem();
+    if (item) jot.prompt = { id: item.id, text: promptLine(item) };
+    keepJotDraft();
+    logEvent("prompt_next", { where: "jot" });
+    const q = $(".jot-q");
+    if (q) q.textContent = Prompts.pagePromptText(jot, languageCode());
+    else render();
+    return;
   }
   if (actionName === "jot-prompt-on") {
     const item = todayPromptItem();
@@ -9526,6 +9650,7 @@ function render() {
   applyShellLanguage();
   watchSaveButton();
   if (page === "studio") syncStudioSave();
+  if (page === "jot") fitJotText();
   if (page === "calendar" && calendarMode === "wall") watchPhotoWall();
   $("#app-scroll").scrollTop = scrollTop;
   const sheetNow = $(".tool-sheet");
@@ -9570,6 +9695,29 @@ function loadTheme() {
   } catch {
     return "soft";
   }
+}
+// V10.110 · One brand palette. Capiday's look is its own (温柔 / soft:
+// cream paper, sage and deep olive); people make their journals theirs, not
+// the App. The other five themes are archived, not deleted: their CSS
+// (themes.css) and this code stay, the picker is gone from Settings and the
+// welcome tour, and a theme someone chose before stays stored in
+// little-days.theme (nothing is rewritten) — the App simply shows 温柔.
+// little-days.themes-archive = "open" shows them again (tests; a later
+// review with real users). Journal works never followed the App theme:
+// themes.css resets every colour inside pages, covers and spines.
+const THEMES_OPEN_KEY = "little-days.themes-archive";
+function themesOpen() {
+  try {
+    return localStorage.getItem(THEMES_OPEN_KEY) === "open";
+  } catch {
+    return false;
+  }
+}
+function shownTheme() {
+  return themesOpen() ? loadTheme() : "soft";
+}
+function tourSteps() {
+  return themesOpen() ? Account.TOUR : Account.TOUR.filter((item) => item.id !== "theme");
 }
 function applyTheme(id) {
   const theme = tokens?.themes?.find((item) => item.id === id) || { id: "soft" };
@@ -10215,7 +10363,7 @@ function pmRender() {
     const fixed = key === cover;
     const index = sortable.indexOf(key);
     const moves = pm.selecting || fixed ? "" : `<span class="pm-moves"><button data-action="pm-move" data-key="${esc(key)}" data-dir="-1" aria-label="${esc(t("pm.up"))}" ${index <= 0 ? "disabled" : ""}>↑</button><button data-action="pm-move" data-key="${esc(key)}" data-dir="1" aria-label="${esc(t("pm.down"))}" ${index >= sortable.length - 1 ? "disabled" : ""}>↓</button></span>`;
-    const edit = pm.selecting ? "" : `<button class="pm-edit" data-action="pm-edit" data-key="${esc(key)}" aria-label="${esc(t("pm.edit"))}">✎</button>${(p.media || []).some((c) => c.kind === "video") ? `<button class="pm-edit pm-cover" data-action="clip-cover" data-date="${esc(item.date)}" data-moment="${esc(item.moment?.id || "")}" aria-label="${esc(t("poster.pageCover"))}" title="${esc(t("poster.pageCover"))}">▶︎</button>` : ""}`;
+    const edit = pm.selecting ? "" : `<button class="pm-edit" data-action="pm-edit" data-key="${esc(key)}" aria-label="${esc(t("pm.edit"))}">${uiIcon("pen")}</button>${(p.media || []).some((c) => c.kind === "video") ? `<button class="pm-edit pm-cover" data-action="clip-cover" data-date="${esc(item.date)}" data-moment="${esc(item.moment?.id || "")}" aria-label="${esc(t("poster.pageCover"))}" title="${esc(t("poster.pageCover"))}">▶︎</button>` : ""}`;
     return `<div class="pm-card ${on ? "selected" : ""} ${fixed ? "fixed" : ""}" data-key="${esc(key)}"><button class="pm-open" data-action="${pm.selecting ? "pm-pick" : "pm-open"}" data-key="${esc(key)}" aria-pressed="${pm.selecting ? on : "false"}"><span class="pm-thumb ${thumb ? "" : "words"}">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" draggable="false">` : `<span>${esc(String(p.title || p.body || "").slice(0, 40))}</span>`}${pm.selecting ? `<i class="pm-check" aria-hidden="true">${on ? "✓" : ""}</i>` : ""}</span><span class="pm-meta"><b>${fixed ? "" : String(n).padStart(2, "0")}</b><small>${esc(shortDate(item.date))}${item.moment?.time ? ` · ${esc(item.moment.time)}` : ""}</small>${item.moment?.dateUncertain ? `<i class="pm-unsure">${t("dates.unsure")}</i>` : ""}</span><span class="pm-title">${esc(label)}</span><span class="pm-kinds">${pmKinds(item)}</span></button>${moves}${edit}</div>`;
   };
   const orderBar = pm.scope === "book" ? `<div class="pm-order" role="group" aria-label="${esc(t("pm.orderLabel"))}">${["date", "date-desc", "custom"].map((o) => `<button data-action="pm-order" data-order="${o}" class="${pm.order === o ? "selected" : ""}" aria-pressed="${pm.order === o}">${t("pm.order." + o)}</button>`).join("")}<button data-action="pm-bycapture">${t("pm.byCapture")}</button></div>` : `<div class="pm-order"><button class="text-button" data-action="pm-bytime">${t("pm.byTime")}</button></div>`;
@@ -10779,7 +10927,7 @@ document.addEventListener("click", (event) => {
 function openPageMenu(date, momentId) {
   const dialog = $("#choose-dialog");
   const isCover = !momentId;
-  dialog.innerHTML = `<div class="choose-sheet page-menu-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${t(isCover ? "day.cover" : "read.pageMenu")}</h2><button class="contribute-option" data-action="read-edit" data-date="${esc(date)}" data-moment="${esc(momentId)}"><b>✎ ${t("read.edit")}</b><small>${t("read.editHint")}</small></button>${isCover || page === "reader" ? "" : `<button class="contribute-option" data-action="toc-read" data-date="${esc(date)}" data-moment="${esc(momentId)}"><b>↗ ${t("day.readFull")}</b><small>${t("day.readFullHint")}</small></button>`}${isCover && isDayCover(dayOf(state(), date) || {}) ? `<button class="contribute-option" data-action="day-cover-toggle" data-date="${esc(date)}" data-hide="1"><b>${t("cover.hide")}</b><small>${t("cover.hideHint")}</small></button>` : ""}${isCover ? "" : `<button class="contribute-option" data-action="read-rename" data-date="${esc(date)}" data-moment="${esc(momentId)}"><b>Aa ${t("read.rename")}</b><small>${t("read.titleHint")}</small></button>`}<button class="contribute-option danger-option" data-action="read-delete" data-date="${esc(date)}" data-moment="${esc(momentId)}"><b>${t(isCover ? "write.clearDay" : "write.deleteStory")}</b><small>${t("read.deleteHint")}</small></button><button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
+  dialog.innerHTML = `<div class="choose-sheet page-menu-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${t(isCover ? "day.cover" : "read.pageMenu")}</h2><button class="contribute-option" data-action="read-edit" data-date="${esc(date)}" data-moment="${esc(momentId)}"><b>${uiIcon("pen")}${t("read.edit")}</b><small>${t("read.editHint")}</small></button>${isCover || page === "reader" ? "" : `<button class="contribute-option" data-action="toc-read" data-date="${esc(date)}" data-moment="${esc(momentId)}"><b>${uiIcon("open")}${t("day.readFull")}</b><small>${t("day.readFullHint")}</small></button>`}${isCover && isDayCover(dayOf(state(), date) || {}) ? `<button class="contribute-option" data-action="day-cover-toggle" data-date="${esc(date)}" data-hide="1"><b>${t("cover.hide")}</b><small>${t("cover.hideHint")}</small></button>` : ""}${isCover ? "" : `<button class="contribute-option" data-action="read-rename" data-date="${esc(date)}" data-moment="${esc(momentId)}"><b>${uiIcon("type")}${t("read.rename")}</b><small>${t("read.titleHint")}</small></button>`}<button class="contribute-option danger-option" data-action="read-delete" data-date="${esc(date)}" data-moment="${esc(momentId)}"><b>${t(isCover ? "write.clearDay" : "write.deleteStory")}</b><small>${t("read.deleteHint")}</small></button><button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
   dialog.showModal();
 }
 async function deleteReadPage(date, momentId) {
@@ -10844,7 +10992,8 @@ function settingsPageHTML() {
   const language = languageCode() === "en" ? "en" : "zh-CN";
   const reminder = readReminder();
   const app = Boolean(reminderBridge());
-  const look = `<section class="s2-sec theme-card">${title("s2.look")}<div class="s2-row stack"><span><b>${t("theme.title")}</b><small>${t("theme.note")}</small></span>${palette}</div><div class="s2-row"><span><b>${t("language")}</b><small>${t("settings.contentNote")}</small></span><div class="s2-seg s2-lang"><button data-action="language" data-language="zh-CN" class="${language === "zh-CN" ? "selected" : ""}" aria-pressed="${language === "zh-CN"}">中文</button><button data-action="language" data-language="en" class="${language === "en" ? "selected" : ""}" aria-pressed="${language === "en"}">English</button></div></div>${liveImportRowHTML()}<div class="reminder-card">${toggle('data-action="reminder-toggle"', reminder.on && app, t("reminder.toggle"), app ? t("reminder.note") : t("reminder.appOnly"), !app)}${reminder.on && app ? `<label class="reminder-time s2-row">${t("reminder.at")}<input type="time" data-reminder-time value="${esc(reminder.time)}"></label>` : ""}${reminderNote ? `<p class="reminder-warn" role="status">${esc(reminderNote)}</p>` : ""}</div></section>`;
+  const themeRow = themesOpen() ? `<div class="s2-row stack"><span><b>${t("theme.title")}</b><small>${t("theme.note")}</small></span>${palette}</div>` : "";
+  const look = `<section class="s2-sec theme-card">${title("s2.look")}${themeRow}<div class="s2-row"><span><b>${t("language")}</b><small>${t("settings.contentNote")}</small></span><div class="s2-seg s2-lang"><button data-action="language" data-language="zh-CN" class="${language === "zh-CN" ? "selected" : ""}" aria-pressed="${language === "zh-CN"}">中文</button><button data-action="language" data-language="en" class="${language === "en" ? "selected" : ""}" aria-pressed="${language === "en"}">English</button></div></div>${liveImportRowHTML()}<div class="reminder-card">${toggle('data-action="reminder-toggle"', reminder.on && app, t("reminder.toggle"), app ? t("reminder.note") : t("reminder.appOnly"), !app)}${reminder.on && app ? `<label class="reminder-time s2-row">${t("reminder.at")}<input type="time" data-reminder-time value="${esc(reminder.time)}"></label>` : ""}${reminderNote ? `<p class="reminder-warn" role="status">${esc(reminderNote)}</p>` : ""}</div></section>`;
   // -- Data & privacy.
   const privacyRow = (id) => toggle(`data-action="privacy-toggle" data-privacy="${id}"`, privacyOn(id), t("privacy." + id), t("s2." + id + "Short"));
   // V10.10: backup first and easy to find; one short line each; the full
@@ -10985,7 +11134,7 @@ function openShelfMenu(bookId) {
   const row = (attrs, label, hint) => `<button class="contribute-option" ${attrs}><b>${label}</b><small>${hint}</small></button>`;
   const b = `data-book="${esc(bookId)}"`;
   const dialog = $("#choose-dialog");
-  dialog.innerHTML = `<div class="choose-sheet page-menu-sheet shelf-menu"><div class="choose-grabber" aria-hidden="true"></div><h2 class="shelf-menu-title">${esc(book.title)}</h2>${row(`data-action="edit-book" ${b}`, `✎ ${t("shelf.editBook")}`, t("shelf.editBookHint"))}${pages ? row(`data-action="pm-open" ${b}`, `☰ ${t("pm.manageShelf")}`, t("pm.manageShelfHint")) + row(`data-action="book-style-open" ${b}`, `✦ ${t("bs.open")}`, t("bs.hint")) : ""}${row(`data-action="shelf-arrange" ${b}`, `⇆ ${t("shelf.arrange")}`, t("shelf.arrangeHint"))}${inTrash ? row('data-action="trash-open"', `↺ ${t("trash.title")}`, tn("trash.count", { count: inTrash })) : ""}<button class="shelf-menu-delete" data-action="book-delete" ${b}>${t("shelf.deleteBook")}</button><button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
+  dialog.innerHTML = `<div class="choose-sheet page-menu-sheet shelf-menu"><div class="choose-grabber" aria-hidden="true"></div><h2 class="shelf-menu-title">${esc(book.title)}</h2>${row(`data-action="edit-book" ${b}`, `${uiIcon("pen")}${t("shelf.editBook")}`, t("shelf.editBookHint"))}${pages ? row(`data-action="pm-open" ${b}`, `${uiIcon("list")}${t("pm.manageShelf")}`, t("pm.manageShelfHint")) + row(`data-action="book-style-open" ${b}`, `${uiIcon("style")}${t("bs.open")}`, t("bs.hint")) : ""}${row(`data-action="shelf-arrange" ${b}`, `${uiIcon("arrange")}${t("shelf.arrange")}`, t("shelf.arrangeHint"))}${inTrash ? row('data-action="trash-open"', `${uiIcon("restore")}${t("trash.title")}`, tn("trash.count", { count: inTrash })) : ""}<button class="shelf-menu-delete" data-action="book-delete" ${b}>${t("shelf.deleteBook")}</button><button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
   if (!dialog.open) dialog.showModal();
 }
 // "12 页 · 30 张照片 · 2 段视频"
@@ -11415,10 +11564,11 @@ function renderTour() {
     box.innerHTML = "";
     return;
   }
-  const step = Math.max(0, Math.min(Account.TOUR.length - 1, tourStep));
-  const item = Account.TOUR[step];
-  const last = step === Account.TOUR.length - 1;
-  box.innerHTML = `<div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title"><button class="tour-skip text-button" data-action="tour-skip">${t("tour.skip")}</button><div class="tour-icon tour-${item.id}" aria-hidden="true">${item.id === "welcome" ? brandMark(52) : item.icon}</div><span class="tour-count">${step + 1} / ${Account.TOUR.length}</span><h2 id="tour-title">${item.id === "welcome" && !account.name ? t("tour.welcome.titleAnon") : t(`tour.${item.id}.title`, { name: account.name })}</h2><p>${t(`tour.${item.id}.body`)}</p>${item.id === "theme" ? `<div class="tour-themes">${(tokens.themes || []).map((theme) => `<button data-action="theme" data-theme-id="${esc(theme.id)}" class="${theme.id === loadTheme() ? "selected" : ""}" aria-pressed="${theme.id === loadTheme()}"><span class="theme-swatch" aria-hidden="true">${(theme.swatch || []).map((c) => `<i style="background:${esc(c)}"></i>`).join("")}</span>${t("theme." + theme.id)}</button>`).join("")}</div>` : ""}<div class="tour-dots" aria-hidden="true">${Account.TOUR.map((_, i) => `<i class="${i === step ? "on" : ""}"></i>`).join("")}</div><div class="tour-actions">${step ? `<button class="secondary" data-action="tour-prev">${t("tour.prev")}</button>` : "<span></span>"}<button class="primary" data-action="tour-next">${t(last ? "tour.done" : "tour.next")}</button></div></div>`;
+  const steps = tourSteps();
+  const step = Math.max(0, Math.min(steps.length - 1, tourStep));
+  const item = steps[step];
+  const last = step === steps.length - 1;
+  box.innerHTML = `<div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title"><button class="tour-skip text-button" data-action="tour-skip">${t("tour.skip")}</button><div class="tour-icon tour-${item.id}" aria-hidden="true">${item.id === "welcome" ? brandMark(52) : item.icon}</div><span class="tour-count">${step + 1} / ${steps.length}</span><h2 id="tour-title">${item.id === "welcome" && !account.name ? t("tour.welcome.titleAnon") : t(`tour.${item.id}.title`, { name: account.name })}</h2><p>${t(`tour.${item.id}.body`)}</p>${item.id === "theme" ? `<div class="tour-themes">${(tokens.themes || []).map((theme) => `<button data-action="theme" data-theme-id="${esc(theme.id)}" class="${theme.id === loadTheme() ? "selected" : ""}" aria-pressed="${theme.id === loadTheme()}"><span class="theme-swatch" aria-hidden="true">${(theme.swatch || []).map((c) => `<i style="background:${esc(c)}"></i>`).join("")}</span>${t("theme." + theme.id)}</button>`).join("")}</div>` : ""}<div class="tour-dots" aria-hidden="true">${steps.map((_, i) => `<i class="${i === step ? "on" : ""}"></i>`).join("")}</div><div class="tour-actions">${step ? `<button class="secondary" data-action="tour-prev">${t("tour.prev")}</button>` : "<span></span>"}<button class="primary" data-action="tour-next">${t(last ? "tour.done" : "tour.next")}</button></div></div>`;
   if (!box.contains(document.activeElement)) box.querySelector('[data-action="tour-next"]')?.focus({ preventScroll: true });
 }
 // ---------- Journal Studio · the three-step guide (V10.12) ----------
@@ -11829,7 +11979,7 @@ function accountAction(target) {
       return true;
     }
     case "tour-next":
-      if (tourStep >= Account.TOUR.length - 1) {
+      if (tourStep >= tourSteps().length - 1) {
         account = Account.finishTour(localStorage);
         renderTour();
         toast(t("tour.finished"));
@@ -11907,6 +12057,7 @@ function accountAction(target) {
       $("#app-scroll").scrollTop = 0;
       return true;
     case "theme": {
+      if (!themesOpen()) return true; // archived (V10.110)
       const id = target.dataset.themeId;
       try {
         localStorage.setItem(THEME_KEY, id);
@@ -12230,7 +12381,7 @@ function openCheckView(habitId, date) {
   const facts = [check.detail, check.minutes ? t("growth.minutes", { count: check.minutes }) : ""].filter(Boolean);
   const total = state().checks.filter((c) => c.habitId === habitId).length;
   const dialog = $("#choose-dialog");
-  dialog.innerHTML = `<div class="choose-sheet check-view"><div class="choose-grabber" aria-hidden="true"></div><header class="check-view-head"><span class="habit-symbol habit-book" aria-hidden="true">${themeIcon(habit.theme)}</span><div><small>${esc(shortDate(date))}${check.mood ? ` · ${esc(check.mood)}` : ""}</small><h2>${esc(habit.title)}</h2>${facts.length ? `<p class="check-view-facts">${esc(facts.join(" · "))}</p>` : ""}</div></header>${photo ? `<img class="check-view-photo" src="${esc(photo)}" alt="">` : ""}${check.note ? `<p class="check-view-note">${esc(check.note)}</p>` : `<p class="save-help">${t("growth.noNoteYet")}</p>`}<p class="save-help">${t("growth.privateNote")}</p><div class="check-view-actions"><button class="secondary" data-action="check-note" data-habit="${esc(habitId)}" data-date="${esc(date)}">✎ ${t("edit")}</button><button class="primary" data-action="habit-journey" data-habit="${esc(habitId)}">${t("journey.chip", { count: total })} ›</button></div></div>`;
+  dialog.innerHTML = `<div class="choose-sheet check-view"><div class="choose-grabber" aria-hidden="true"></div><header class="check-view-head"><span class="habit-symbol habit-book" aria-hidden="true">${themeIcon(habit.theme)}</span><div><small>${esc(shortDate(date))}${check.mood ? ` · ${esc(check.mood)}` : ""}</small><h2>${esc(habit.title)}</h2>${facts.length ? `<p class="check-view-facts">${esc(facts.join(" · "))}</p>` : ""}</div></header>${photo ? `<img class="check-view-photo" src="${esc(photo)}" alt="">` : ""}${check.note ? `<p class="check-view-note">${esc(check.note)}</p>` : `<p class="save-help">${t("growth.noNoteYet")}</p>`}<p class="save-help">${t("growth.privateNote")}</p><div class="check-view-actions"><button class="secondary" data-action="check-note" data-habit="${esc(habitId)}" data-date="${esc(date)}">${uiIcon("pen")}${t("edit")}</button><button class="primary" data-action="habit-journey" data-habit="${esc(habitId)}">${t("journey.chip", { count: total })} ›</button></div></div>`;
   dialog.showModal();
 }
 function openCheckDialog(habitId, date) {
@@ -12360,7 +12511,7 @@ async function action(target) {
     const habit = state().habits.find((h) => h.id === target.dataset.habit);
     if (!habit) return;
     const dialog = $("#choose-dialog");
-    dialog.innerHTML = `<div class="choose-sheet habit-menu-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${esc(habit.title)}</h2><button class="contribute-option" data-action="edit-habit" data-habit="${esc(habit.id)}"><b>✎ ${t("habit.edit")}</b><small>${t("habit.editHint")}</small></button><button class="contribute-option danger-option" data-action="delete-habit" data-habit="${esc(habit.id)}"><b>${t("habit.delete")}</b><small>${t("habit.deleteHint")}</small></button><button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
+    dialog.innerHTML = `<div class="choose-sheet habit-menu-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${esc(habit.title)}</h2><button class="contribute-option" data-action="edit-habit" data-habit="${esc(habit.id)}"><b>${uiIcon("pen")}${t("habit.edit")}</b><small>${t("habit.editHint")}</small></button><button class="contribute-option danger-option" data-action="delete-habit" data-habit="${esc(habit.id)}"><b>${t("habit.delete")}</b><small>${t("habit.deleteHint")}</small></button><button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
     if (!dialog.open) dialog.showModal();
     return;
   }
@@ -18560,7 +18711,7 @@ async function start() {
   document.documentElement.lang = languageCode();
   // Colors come from tokens.css / themes.css (generated from the shared
   // design tokens); only the chosen theme is applied here.
-  applyTheme(loadTheme());
+  applyTheme(shownTheme());
   // App lock: before anything personal is drawn.
   if (AppLock.readLock()) showLock("unlock");
   tellShellLock();
@@ -20318,7 +20469,7 @@ function memoryPage() {
       )
       .join("");
     const draft = book.memory?.state !== "saved";
-    return `<section class="memory-studio mem-review"><header class="mem-bar">${back}<h1>${t(draft ? "ms.reviewTitle" : "ms.title")}</h1><button class="text-button" data-action="memory-read">${t("ms.read")}</button></header><div class="mem-cover"><div class="mem-cover-art">${coverHTML(book, ctx())}<button class="text-button mem-cover-change" data-action="memory-cover">${t("ms.coverChange")}</button></div><div class="mem-cover-text"><label><span class="small-label">${t("ms.bookTitle")}</span><input data-memory-title maxlength="40" value="${esc(book.title)}" aria-label="${esc(t("ms.bookTitle"))}"></label>${book.memory?.from ? `<div class="mem-title-ideas" role="group" aria-label="${esc(t("ms.titleIdeas"))}">${Mem.titleIdeas(book.memory.from, book.memory.to, languageCode() === "en" ? "en" : "zh").filter((x) => x !== book.title).slice(0, 4).map((x) => `<button data-action="memory-title-idea" data-title="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}<label class="mem-sub"><span class="small-label">${t("ms.subtitle")}</span><input data-memory-subtitle maxlength="60" value="${esc(book.description || "")}" placeholder="${esc(book.memory?.from ? Mem.dateRange(book.memory.from, book.memory.to, locale()) : "")}" aria-label="${esc(t("ms.subtitle"))}"></label><p class="mem-stats">${esc([stampCount("ms.nDays", days.length), stampCount("ms.nPhotos", photos), lives ? t("ms.nLive", { count: lives }) : "", videos ? stampCount("ms.nVideos", videos) : "", stampCount("ms.nPages", pages.length)].filter(Boolean).join(" · "))}</p></div></div>${unsure ? `<div class="mem-unsure" role="status"><p><b>${esc(stampCount("dates.unsurePages", unsure))}</b><small>${t("dates.unsureWhy")}</small></p><button class="secondary" data-action="memory-dates" data-book="${esc(book.id)}">${t("dates.check")}</button></div>` : ""}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}<div class="book-tools mem-tools"><button class="secondary" data-action="pm-open" data-book="${esc(book.id)}">☰ ${t("bs.manage")}</button><button class="secondary" data-action="book-style-open" data-book="${esc(book.id)}">✦ ${t("bs.open")}</button></div><div class="mem-styles mem-ratios" role="group" aria-label="${esc(t("ms.ratio"))}"><span class="small-label">${t("ms.ratio")}</span>${ratios}</div><div class="mem-styles" role="group" aria-label="${esc(t("ms.style"))}"><span class="small-label">${t("ms.style")}</span>${styles}</div><div class="mem-ask"><b>${t("ms.prompt1")}</b><small>${t("ms.askNote")}</small></div>${dayHTML}<div class="mem-foot">${draft ? `<button class="text-button danger-text" data-action="memory-discard">${t("ms.discard")}</button>` : ""}<button class="primary" data-action="memory-save">${t(draft ? "ms.save" : "ms.done")}</button></div></section>`;
+    return `<section class="memory-studio mem-review"><header class="mem-bar">${back}<h1>${t(draft ? "ms.reviewTitle" : "ms.title")}</h1><button class="text-button" data-action="memory-read">${t("ms.read")}</button></header><div class="mem-cover"><div class="mem-cover-art">${coverHTML(book, ctx())}<button class="text-button mem-cover-change" data-action="memory-cover">${t("ms.coverChange")}</button></div><div class="mem-cover-text"><label><span class="small-label">${t("ms.bookTitle")}</span><input data-memory-title maxlength="40" value="${esc(book.title)}" aria-label="${esc(t("ms.bookTitle"))}"></label>${book.memory?.from ? `<div class="mem-title-ideas" role="group" aria-label="${esc(t("ms.titleIdeas"))}">${Mem.titleIdeas(book.memory.from, book.memory.to, languageCode() === "en" ? "en" : "zh").filter((x) => x !== book.title).slice(0, 4).map((x) => `<button data-action="memory-title-idea" data-title="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}<label class="mem-sub"><span class="small-label">${t("ms.subtitle")}</span><input data-memory-subtitle maxlength="60" value="${esc(book.description || "")}" placeholder="${esc(book.memory?.from ? Mem.dateRange(book.memory.from, book.memory.to, locale()) : "")}" aria-label="${esc(t("ms.subtitle"))}"></label><p class="mem-stats">${esc([stampCount("ms.nDays", days.length), stampCount("ms.nPhotos", photos), lives ? t("ms.nLive", { count: lives }) : "", videos ? stampCount("ms.nVideos", videos) : "", stampCount("ms.nPages", pages.length)].filter(Boolean).join(" · "))}</p></div></div>${unsure ? `<div class="mem-unsure" role="status"><p><b>${esc(stampCount("dates.unsurePages", unsure))}</b><small>${t("dates.unsureWhy")}</small></p><button class="secondary" data-action="memory-dates" data-book="${esc(book.id)}">${t("dates.check")}</button></div>` : ""}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}<div class="book-tools mem-tools"><button class="secondary" data-action="pm-open" data-book="${esc(book.id)}">${uiIcon("list")}${t("bs.manage")}</button><button class="secondary" data-action="book-style-open" data-book="${esc(book.id)}">${uiIcon("style")}${t("bs.open")}</button></div><div class="mem-styles mem-ratios" role="group" aria-label="${esc(t("ms.ratio"))}"><span class="small-label">${t("ms.ratio")}</span>${ratios}</div><div class="mem-styles" role="group" aria-label="${esc(t("ms.style"))}"><span class="small-label">${t("ms.style")}</span>${styles}</div><div class="mem-ask"><b>${t("ms.prompt1")}</b><small>${t("ms.askNote")}</small></div>${dayHTML}<div class="mem-foot">${draft ? `<button class="text-button danger-text" data-action="memory-discard">${t("ms.discard")}</button>` : ""}<button class="primary" data-action="memory-save">${t(draft ? "ms.save" : "ms.done")}</button></div></section>`;
   }
   // The start: what it does, one button; unfinished memory books to go back to.
   const drafts = memoryBooks().filter((b) => b.memory.state !== "saved");

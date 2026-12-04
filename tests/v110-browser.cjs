@@ -100,10 +100,11 @@ const shots = process.env.SHOTS || "";
     passed.push("Data & Privacy: 备份与恢复 first with a filled 导出 button and 从备份恢复; one short line per row; AI still off and disabled; the full facts (backup safety, limits, both switches, AI) are in 隐私说明");
 
     // 4. Themes and language untouched; preferences unchanged.
-    assert.equal(await page.locator('.s2-pal [data-action="theme"]').count(), 6);
+    // V10.110: the five extra colour themes are archived — no palette in Settings.
+    assert.equal(await page.locator('.s2-pal [data-action="theme"]').count(), 0);
     assert.equal(await page.locator('.s2-lang [data-action="language"]').count(), 2);
     assert.equal(await page.evaluate(() => localStorage.getItem("little-days.theme")), themeBefore);
-    passed.push("six colour themes and 中文 / English unchanged; stored theme preference untouched");
+    passed.push("one brand palette (themes archived, no picker); 中文 / English unchanged; stored theme preference untouched");
 
     // 5. Real phone sizes: readable text, 44px rows, nothing under the bottom navigation; English.
     for (const [w, h, lang] of [[375, 667, null], [393, 852, null], [393, 852, "en"]]) {

@@ -7,6 +7,23 @@ const { chromium } = require("playwright");
 const SS = require("./signed-in.cjs");
 SS(chromium);
 const path = require("node:path");
+// V10.110: the preview is a near full-screen sheet opened from 「预览手帐效果」.
+async function jotPreview(page, read) {
+  await page.locator('[data-action="jot-preview"]').tap();
+  await page.waitForSelector("#jot-preview-dialog[open] .jot-paper");
+  const value = await read(page.locator("#jot-preview-dialog[open]"));
+  await page.locator('#jot-preview-dialog [data-action="jot-preview-close"]').first().tap();
+  await page.waitForFunction(() => !document.querySelector("#jot-preview-dialog[open]"));
+  return value;
+}
+
+// V10.110: back with changes asks first; 保存草稿 is the old “back keeps the draft”.
+async function jotLeave(page) {
+  await page.locator('[data-action="jot-back"]').tap();
+  await page.waitForTimeout(250);
+  if (await page.locator("#choose-dialog[open] .jot-exit").count()) await page.locator('#choose-dialog[open] [data-action="jot-exit-draft"]').tap();
+}
+
 const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
 const lib = path.join(__dirname, "../Packages/LittleDaysCore/Sources/LittleDaysCore/Resources/Photos");
 const photos = (...names) => names.map((n) => path.join(lib, `LD-photo-${n}.jpg`));
@@ -55,7 +72,7 @@ async function fresh(browser, { mic = true, lang = "zh-CN", size = { width: 390,
 const lastReminder = (page) => page.evaluate(() => window.__reminders.filter((m) => m.type === "schedule").at(-1) || null);
 async function home(page) {
   if (await page.locator("#phone.in-reader").count()) await SS.leaveReader(page);
-  if (await page.locator(".jot-page").count()) await page.locator('[data-action="jot-back"]').tap();
+  if (await page.locator(".jot-page").count()) await jotLeave(page);
   await page.locator('#navigation [data-page="home"]').click();
   await page.waitForSelector(".hero");
 }
@@ -159,8 +176,8 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
       const line = "今天在 café 写下 a mixed line 🙂";
       await page.locator("#jot-text").fill(line);
       await page.waitForTimeout(500);
-      check("自己写：自动生成手帐预览（字在页面上）", (await page.locator(".jot-preview .journal-canvas").innerText()).includes("今天在 café"));
-      check("自己写：只有一本手帐，放进它（不用再选）", (await page.locator(".jot-where .sb-name").innerText()) === "我的手帐");
+      check("自己写：自动生成手帐预览（字在页面上）", (await jotPreview(page, (d) => d.locator(".journal-canvas").innerText())).includes("今天在 café"));
+      check("自己写：只有一本手帐，放进它（不用再选）", (await page.locator(".jot-book-row .jr-value").innerText()) === "我的手帐");
       await saveJot(page);
       let s = await read(page);
       let m = s.entries.find((e) => e.date === today)?.moments.at(-1);
@@ -191,7 +208,7 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
       await page.waitForSelector(".jot-page .jot-prompt");
       await page.locator("#jot-text").fill("在窗边发呆了十分钟");
       await page.waitForTimeout(450);
-      check("每日一问：预览里题目是小字，回答是正文", (await page.locator(".jot-preview .canvas-prompt").innerText()) === q2 && (await page.locator(".jot-preview .journal-canvas").innerText()).includes("在窗边发呆"));
+      check("每日一问：预览里题目是小字，回答是正文", (await jotPreview(page, async (d) => (await d.locator(".canvas-prompt").innerText()) === q2 && (await d.locator(".journal-canvas").innerText()).includes("在窗边发呆"))));
       await saveJot(page);
       s = await read(page);
       m = s.entries.find((e) => e.date === today)?.moments.at(-1);
@@ -215,7 +232,7 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
       await page.locator('[data-action="take-keep"]').tap();
       await page.waitForSelector(".take.kept", { timeout: 8000 });
       await page.waitForTimeout(400);
-      check("用这段：预览里出现这段声音", (await page.locator(".jot-preview .audio-layer").count()) === 1);
+      check("用这段：预览里出现这段声音", (await jotPreview(page, (d) => d.locator(".audio-layer").count())) === 1);
       await saveJot(page);
       s = await read(page);
       m = s.entries.find((e) => e.date === today)?.moments.at(-1);
@@ -293,7 +310,7 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
       await page.waitForSelector(".jot-page");
       await page.locator("#jot-text").fill("还没写完的一句");
       await page.waitForTimeout(200);
-      await page.locator('[data-action="jot-back"]').tap();
+      await jotLeave(page);
       await page.waitForSelector(".hero");
       check("没保存就返回：草稿留着（提示）", /草稿留着/.test(await page.locator("#toast").innerText()));
       s = await read(page);
@@ -311,8 +328,8 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
       check("点提醒通知：继续草稿，草稿还在，可以接着写", (await page.locator("#jot-text").inputValue()) === "还没写完的一句");
       check("提醒进来也可以答每日一问", (await page.locator('[data-action="jot-prompt-on"]').count()) === 1);
       await page.locator('[data-action="jot-prompt-on"]').tap();
-      check("……点一下就带上今天的题目", (await page.locator(".jot-page .jot-prompt p").innerText()) === q2);
-      await page.locator('[data-action="jot-back"]').tap();
+      check("……点一下就带上今天的题目", (await page.locator(".jot-page .jot-q").innerText()) === q2);
+      await jotLeave(page);
 
       // ------------------------------------------------ English
       await page.evaluate(() => localStorage.setItem("little-days.language", "en"));
@@ -340,7 +357,7 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
       await page.waitForSelector(".hero");
       await page.locator('[data-action="today-write"]').tap();
       await page.waitForSelector(".jot-page");
-      check("几本手帐：放进还没替人选", (await page.locator(".jot-where .sb-name").innerText()) === "选一本手帐");
+      check("几本手帐：放进还没替人选", (await page.locator(".jot-book-row .jr-value").innerText()) === "选择手帐");
       await page.locator("#jot-text").fill("放进旅行本");
       await page.locator(".jot-save").tap();
       await page.waitForSelector('#choose-dialog[open] .book-pick[data-kind="jot"]');

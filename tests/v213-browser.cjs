@@ -58,8 +58,8 @@ const overlap = (a, b) => a && b && a.top < b.bottom && b.top < a.bottom && a.le
     check(`${lang}: opening 写一句 on a phone does not lay the page out for a keyboard that is not there`, !opened.focused && !opened.open, JSON.stringify(opened));
     const restBar = await box(app, ".jot-actions");
     check(`${lang}: no keyboard: the save bar is not floating`, restBar.pos !== "fixed", restBar.pos);
-    const discardOff = await box(app, ".jot-discard");
-    check(`${lang}: 不要了 keeps its place, unseen, before anything is written`, discardOff && discardOff.vis === "hidden", JSON.stringify(discardOff));
+    // V10.110: no 不要了 on the page; back asks (完成手帐 / 保存草稿 / 放弃 / 继续编辑).
+    check(`${lang}: no 不要了 on the page (V10.110)`, (await app.locator(".jot-discard").count()) === 0);
 
     // 2 · Tap the field; the keyboard comes up (the shell reports its line).
     await app.locator("#jot-text").tap();
@@ -78,30 +78,28 @@ const overlap = (a, b) => a && b && a.top < b.bottom && b.top < a.bottom && a.le
     check(`${lang}: 保存 and 到工作室 both fit on the row`, save.right <= W && studio.right <= save.left && studio.left >= 0, JSON.stringify({ save, studio }));
 
     // 3 · Typing: nothing on the page moves; the preview is not redrawn.
-    const before = await app.evaluate(() => ({ scroll: document.querySelector("#app-scroll").scrollTop, preview: document.querySelector(".jot-preview").innerHTML, ph: Math.round(document.querySelector(".jot-preview").getBoundingClientRect().height), say: Math.round(document.querySelector(".take-start").getBoundingClientRect().top) }));
+    const before = await app.evaluate(() => ({ scroll: document.querySelector("#app-scroll").scrollTop, paper: document.querySelectorAll(".jot-page .jot-paper").length, say: Math.round(document.querySelector(".take-start").getBoundingClientRect().top) }));
     await app.locator("#jot-text").pressSequentially(lang === "zh" ? "今天下雨了，在咖啡店写了一会儿" : "A slow rainy morning at the cafe", { delay: 40 });
     await app.waitForTimeout(700);
-    const after = await app.evaluate(() => ({ scroll: document.querySelector("#app-scroll").scrollTop, preview: document.querySelector(".jot-preview").innerHTML, ph: Math.round(document.querySelector(".jot-preview").getBoundingClientRect().height), say: Math.round(document.querySelector(".take-start").getBoundingClientRect().top), saveOn: !document.querySelector(".jot-save").disabled }));
+    const after = await app.evaluate(() => ({ scroll: document.querySelector("#app-scroll").scrollTop, paper: document.querySelectorAll(".jot-page .jot-paper").length, say: Math.round(document.querySelector(".take-start").getBoundingClientRect().top), saveOn: !document.querySelector(".jot-save").disabled }));
     check(`${lang}: typing does not scroll the page`, after.scroll === before.scroll, `${before.scroll} → ${after.scroll}`);
     check(`${lang}: typing does not move 说一句`, after.say === before.say, `${before.say} → ${after.say}`);
-    check(`${lang}: the preview is not redrawn while typing (no page drawn, same height)`, !after.preview.includes("jot-paper") && after.ph === before.ph, `${before.ph} → ${after.ph}`);
+    check(`${lang}: no page is drawn on the 写一句 page while typing (V10.110: the preview opens on its own)`, after.paper === 0 && before.paper === 0);
     check(`${lang}: 保存 turns on as soon as there are words`, after.saveOn);
     bar = await box(app, ".jot-actions");
     check(`${lang}: after typing the save bar is still right on the keyboard`, bar.pos === "fixed" && Math.abs(bar.bottom - KB_LINE) <= 1, JSON.stringify(bar));
-    const discardTyping = await box(app, ".jot-discard");
-    check(`${lang}: 不要了 stays out of the short row while typing`, discardTyping.display === "none", discardTyping.display);
 
     // 4 · The draft is kept a moment after the last key, not on every key.
     const draft = await app.evaluate(() => (JSON.parse(localStorage.getItem("little-days.jot-drafts") || "[]")[0]?.text || "") /* V10.109: drafts list */);
     check(`${lang}: the draft holds every word typed`, draft === (lang === "zh" ? "今天下雨了，在咖啡店写了一会儿" : "A slow rainy morning at the cafe"), draft);
 
     // 5 · Keyboard down (✓): the bar goes back to the foot of the page, the
-    // preview shows the page, 不要了 is offered.
+    // 预览手帐效果 is offered.
     await app.evaluate(() => document.activeElement.blur());
     await app.evaluate(() => window.capidayKeyboard(0));
     await app.waitForTimeout(600);
-    const done = await app.evaluate(() => ({ open: document.documentElement.classList.contains("kb-open"), paper: Boolean(document.querySelector(".jot-preview .jot-paper")), pos: getComputedStyle(document.querySelector(".jot-actions")).position, discard: getComputedStyle(document.querySelector(".jot-discard")).visibility }));
-    check(`${lang}: keyboard down: the bar is back at the foot, the preview shows the page, 不要了 is there`, !done.open && done.paper && done.pos !== "fixed" && done.discard === "visible", JSON.stringify(done));
+    const done = await app.evaluate(() => ({ open: document.documentElement.classList.contains("kb-open"), preview: !document.querySelector('[data-action="jot-preview"]').disabled, pos: getComputedStyle(document.querySelector(".jot-actions")).position }));
+    check(`${lang}: keyboard down: the bar is back at the foot, 预览手帐效果 is on`, !done.open && done.preview && done.pos !== "fixed", JSON.stringify(done));
 
     // 6 · Typing again into a long text: the line being typed stays above the bar.
     await app.locator("#jot-text").tap();
@@ -154,13 +152,11 @@ const overlap = (a, b) => a && b && a.top < b.bottom && b.top < a.bottom && a.le
     await app.waitForTimeout(500);
     const bar = await box(app, ".jot-actions");
     const say = await box(app, ".take-start");
-    const q = await box(app, ".jot-prompt p");
+    const q = await box(app, ".jot-q");
     check(`${lang} ${w}×${h}: answering the daily question, 说一句 is above the bar`, say.bottom <= bar.top && bar.pos === "fixed", JSON.stringify({ say, bar: bar.top }));
     check(`${lang} ${w}×${h}: the question is still shown while typing`, q && q.height > 0 && q.top >= 0, JSON.stringify(q));
     const add = await box(app, ".jot-add-photo");
     check(`${lang} ${w}×${h}: 加照片 sits next to 说一句, above the bar`, add.bottom <= bar.top && Math.abs(add.top - say.top) <= 2, JSON.stringify({ add, say: say.top, bar: bar.top }));
-    const later = await app.evaluate(() => document.querySelector(".jot-preview-empty")?.textContent || "");
-    check(`${lang}: while typing, the empty preview says the page shows when the keyboard closes`, /收起键盘|Close the keyboard/.test(later), later);
     // the counter appears near the limit
     await app.evaluate(() => {
       const f = document.querySelector("#jot-text");
@@ -170,15 +166,15 @@ const overlap = (a, b) => a && b && a.top < b.bottom && b.top < a.bottom && a.le
     await app.waitForTimeout(100);
     const count = await app.evaluate(() => { const c = document.querySelector(".jot-count"); return c && !c.hidden ? c.textContent : ""; });
     check(`${lang}: near the 4000 limit the page says how much is used`, /3,?700/.test(count) && /4,?000/.test(count), count);
-    // keyboard down; 不要了 asks plainly, with a red answer
+    // keyboard down; back asks plainly (V10.110), 放弃 in red, no voice note mentioned
     await app.evaluate(() => document.activeElement.blur());
     await app.evaluate(() => window.capidayKeyboard(0));
     await app.waitForTimeout(500);
-    await app.locator(".jot-discard").tap();
-    await app.waitForSelector("#confirm-dialog[open]");
-    const ask = await app.evaluate(() => ({ text: document.querySelector("#confirm-message").textContent, danger: document.querySelector("#confirm-ok").classList.contains("danger") }));
-    check(`${lang}: 不要了 asks without mentioning a voice note that isn't there, and its answer looks like throwing away`, ask.danger && !/声音|voice/i.test(ask.text), JSON.stringify(ask));
-    await app.locator("#confirm-cancel").tap();
+    await app.locator('[data-action="jot-back"]').tap();
+    await app.waitForSelector("#choose-dialog[open] .jot-exit");
+    const ask = await app.evaluate(() => { const b = document.querySelector(".jot-exit .jot-exit-drop b"); return { text: document.querySelector(".jot-exit").textContent, red: b && getComputedStyle(b).color !== getComputedStyle(document.querySelector(".jot-exit [data-action=jot-exit-draft] b")).color }; });
+    check(`${lang}: back asks without mentioning a voice note that isn't there, and 放弃 looks like throwing away`, ask.red && !/声音|voice/i.test(ask.text), JSON.stringify(ask).slice(0, 160));
+    await app.locator("#choose-dialog[open] .jot-exit .choose-cancel").tap();
     const tile = await app.evaluate(() => { const b = document.querySelector(".jot-add-photo"); return { sw: b.scrollWidth, cw: b.clientWidth }; });
     check(`${lang}: 加照片 fits its tile`, tile.sw <= tile.cw, JSON.stringify(tile));
     await context.close();
@@ -233,7 +229,7 @@ const overlap = (a, b) => a && b && a.top < b.bottom && b.top < a.bottom && a.le
   check("computer: the caret goes into the field on opening", await dp.evaluate(() => document.activeElement?.id === "jot-text"));
   await dp.keyboard.type("hello");
   await dp.waitForTimeout(500);
-  check("computer: the preview follows the words (no keyboard mode)", await dp.evaluate(() => Boolean(document.querySelector(".jot-preview .jot-paper"))));
+  check("computer: 预览手帐效果 turns on with the words (no keyboard mode)", await dp.evaluate(() => !document.querySelector('[data-action="jot-preview"]').disabled));
   await desk.close();
 
   check("no page errors", errors.length === 0, errors.join(" | "));

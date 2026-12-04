@@ -571,6 +571,26 @@ Vapor 继续 `bash start.sh`，Swift 6.0+；Native 用 macOS + Xcode 16+ 打开 
 - **P0 根因（CAP-037）**：旧的 `bookLinkedDays` 和计数 `bookCounts` 规则不一致；现在删除只看 `visiblePages`，只写着书名的空日子改为指向它的页所在的书。
 - 测试：`tests/v211.test.mjs`（纯函数）、`tests/v211-browser.cjs`（118 项，zh / en）。
 
+## 2026-12-04 V10.110 写一句改版、退出选择、主题归档
+
+- **写一句**（`Public/app.js`）：
+  - **页面**：`jotPage()` 渲染 `.jot-head`（`.jot-q`、`.jot-head-acts`）、`.jot-sheet`（`#jot-text`、`.jot-photos`、录音、`.jot-tools`）、`.jot-settings`（`.jot-book-row`、`.jot-date-row`，日期用 `jotLongDate()` 按语言显示）、`.jot-preview-link`、`.jot-actions`。图标是 `JOT_ICONS` / `jotIcon()`。
+  - **预览**：`#jot-preview-dialog`（`index.html`）由 `openJotPreview()` 用 `sharedCanvasHTML(buildJotMoment(jot))` 画出来，和保存后的页面是同一套画法。页面上不再画缩小预览（以前的 `jotPreviewStale` 和失焦重画都删掉了）。
+  - **输入框高度**：`fitJotText()` 只在不支持 `field-sizing` 的浏览器里用 JS 调高度。
+  - **改动检测**：`jotSignature()` 比较正文、问题、录音、照片、手帐本、日期，和打开时 `jotOpened` 的记录对比；`jotOriginal` 是继续写的那份旧草稿的副本。
+  - **返回**：`jotBack()`：没有改动时调用 `leaveJot({ say: false })`，有改动时调用 `openJotExit()`（`choose-sheet.jot-exit`）。
+  - **放弃**：`dropJot()`：有 `jotOriginal` 时把旧草稿写回（按 `JotDrafts.byNewest` 排序）；没有时和以前一样 `trashDraft()`，可以撤销。
+  - **录音**：`settleJotVoice()` 在离开前停止或收下录音。
+  - 动作有 `jot-back`、`jot-preview(-close/-save)`、`jot-exit-save/-draft/-discard`。旧的 `jot-discard` 为了兼容还保留，但页面上没有这个按钮了。
+- **主题归档**：
+  - `themesOpen()` 读 `little-days.themes-archive === "open"`；
+  - `shownTheme()` 在未开放时返回 `"soft"`；
+  - `tourSteps()` 在未开放时去掉 theme 那一步；
+  - 设置里的主题行和 `case "theme"` 都看 `themesOpen()`；
+  - `little-days.theme` 从不改写。`themes.css` 里作品区域的颜色重置照旧，App 主题和作品是隔离的。
+- **设计组件**（`Public/styles.css` 末尾的 V10.110 块）：`--primary` / `--primary-ink`；`UI_ICONS` / `uiIcon()`（线条图标）；`.reader-sheet` 分组线；`.home-drafts .hd-all`。
+- **数据**：没有新的数据字段，也没有迁移；`Models.swift` 不变。
+
 ## 2026-12-04 V10.109 多份草稿、录音状态机、提示条全局避让
 
 - **草稿**（`Public/js/jot-drafts.mjs`，新）：

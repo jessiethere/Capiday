@@ -586,3 +586,24 @@ Web 运行时加载共享 JSON。`Public/tokens.css` 是加载前的回退，由
 - 位置与密度、哪里不用、Captain 场景方向：见 agent.md「V10.88」条目（同一份规则）。
 - **V10.88（续）**：Captain 场景（sleep / sit / ready / stamp）和书封插画是 `Public/botanical/*.png`，由 `tools/cut_botanical_art.py` 从 `docs/visual/botanical-board-v1.png`（Founder 素材板）裁出：纸色变白、边缘渐隐，用 `mix-blend-mode: multiply` 放在纸面上；旅行笔记白花是透明抠图。cool 主题下插画显示为圆角小画片。植物仍是 SVG。
 - **V10.88（续 4，取代上面的 SVG 说明）**：植物与 Captain 全部是 Founder 已确认的水彩插画（`Public/botanical/*.png`，透明底），没有 SVG 重画。每个资产有清晰上限（像素 ÷ 3 pt），`clearWidth()` 不允许放大；状态 APPROVED / LIMITED SIZE / NEEDS HI-RES 见 `docs/visual/asset-audit/manifest.json` 和 agent.md。NEEDS HI-RES 不上线。插画只左右镜像，不上下翻转。
+
+## 2026-12-04 V10.110 · 组件对齐（取代此前关于主按钮颜色和图标的零散说明）
+
+- **原则**：创作页面像手帐（纸张、少框、轻工具），管理页面才像工具（列表、开关）。App 有自己的品牌风格，手帐有用户自己的风格。
+- **主题**：V1 只用「温柔」（soft）一套界面配色，其他主题归档（见 ARCHITECTURE V10.110）。作品区域不受 App 主题影响。
+- **主操作**：
+  - `--primary: var(--sageDeep)`，字色 `--primary-ink: var(--paper)`。
+  - 用在 `.primary`、浮动保存、照片工具栏的主按钮、选中的筛选 chip、底部「创作」按钮。
+  - 一屏最多一个实心主按钮；阅读页（例如日历这一天）的编辑用次要按钮。
+- **图标**：
+  - 24×24 线条 SVG，`currentColor`，描边约 1.7，用 `uiIcon(name)`；写一句的图标用 `jotIcon`。
+  - 不用 emoji 或 ✎ ☰ ✦ ⇆ ↺ ◎ ↗ 这类符号当图标。印章 ✿ 和 Captain 插画属于装饰，可以用。
+- **写一句**：
+  - 编辑性标题（中文 22px/500，英文衬线 25px）；
+  - 横线纸（17px / 1.75 行高，线距 1.75em）；
+  - 纸内工具栏 `.jot-tools`；
+  - 设置行 `.jot-row`（图标 · 标签 · 值 · ›）；
+  - 底部「次要 + 主要」两个按钮，主按钮高 50px。
+- **Bottom Sheet**：抓手 → `kp-title`（带 ×）→ `contribute-option`（推荐项用 `del-recommended`，危险项用红字）→ `choose-cancel`。
+- 完整组件清单：[UIUX_AUDIT_V10_110.md](UIUX_AUDIT_V10_110.md) 第 4 节。
+

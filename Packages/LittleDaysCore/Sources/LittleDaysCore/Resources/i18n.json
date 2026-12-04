@@ -229,7 +229,7 @@
     "en": "Next month"
   },
   "calendar.dayTitle": {
-    "zh": "{date} 的小日子",
+    "zh": "{date}的小日子",
     "en": "Memories · {date}"
   },
   "calendar.growthTitle": {
@@ -1090,8 +1090,8 @@
     "en": "Maybe later"
   },
   "keeper.onboard.title": {
-    "zh": "认识 Little Keeper",
-    "en": "Meet Little Keeper"
+    "zh": "认识 Captain",
+    "en": "Meet Captain"
   },
   "keeper.onboard.body": {
     "zh": "你的手帐才是主角，它只是让这段路更温暖一点。不用喂、不用照顾，也不会因为你没来而难过。",
@@ -1254,8 +1254,8 @@
     "en": "Hi, I'm {name}."
   },
   "keeper.turnedOff": {
-    "zh": "Little Keeper 已关闭，你的记录都还在。",
-    "en": "Little Keeper is off — all your pages are still here."
+    "zh": "Captain 已关闭，你的记录都还在。",
+    "en": "Captain is off — all your pages are still here."
   },
   "keeper.ask": {
     "zh": "听听{name}怎么说",
@@ -1318,8 +1318,8 @@
     "en": "Open"
   },
   "keeper.chat.needMemories": {
-    "zh": "我还没有翻看你以前页面的许可。如果愿意，可以在设置 → Little Keeper 里打开「翻看以前的页面」。",
-    "en": "I don't have permission to look at your earlier pages. If you'd like, turn on “Look at earlier pages” in Settings → Little Keeper."
+    "zh": "我还没有翻看你以前页面的许可。如果愿意，可以在设置 → Captain 陪伴里打开「翻看以前的页面」。",
+    "en": "I don't have permission to look at your earlier pages. If you'd like, turn on “Look at earlier pages” in Settings → Captain."
   },
   "keeper.chat.noMemories": {
     "zh": "以前的页面还不多，我们慢慢攒。",
@@ -1398,8 +1398,8 @@
     "en": "No secure AI service is connected, so this stays off; replies are made on this device and your journal is never sent."
   },
   "keeper.settings.turnOff": {
-    "zh": "关闭 Little Keeper",
-    "en": "Turn off Little Keeper"
+    "zh": "关闭 Captain",
+    "en": "Turn off Captain"
   },
   "keeper.settings.offKeeps": {
     "zh": "关闭只会让它不再出现，你的记录、名字和设置都会保留。",
@@ -6797,8 +6797,8 @@
     "en": "Ask {name}"
   },
   "kp.sub": {
-    "zh": "My Little Keeper · {mode}",
-    "en": "My Little Keeper · {mode}"
+    "zh": "Captain · {mode}",
+    "en": "Captain · {mode}"
   },
   "kp.say": {
     "zh": "和{name}说点什么…",
@@ -6957,8 +6957,8 @@
     "en": "Profile saved on this device."
   },
   "s2.keeper": {
-    "zh": "Little Keeper",
-    "en": "Little Keeper"
+    "zh": "Captain 陪伴",
+    "en": "Captain"
   },
   "s2.keeperLine": {
     "zh": "{mode}陪伴 · {stage}",
@@ -11956,5 +11956,22 @@
   "take.saved": { "zh": "录音已保存", "en": "Recording saved" },
   "take.retry": { "zh": "再试一次", "en": "Try again" },
   "take.waitProcessing": { "zh": "录音还在处理，请稍等一下再保存。", "en": "The recording is still being finished — save in a moment." },
-  "voice.stopFirst": { "zh": "先停止录音，再点完成。", "en": "Stop recording first, then tap Done." }
+  "voice.stopFirst": { "zh": "先停止录音，再点完成。", "en": "Stop recording first, then tap Done." },
+  "jot.freeWrite": { "zh": "自由写", "en": "Write freely" },
+  "jot.tools": { "zh": "写作工具", "en": "Writing tools" },
+  "jot.keepIn": { "zh": "收藏至", "en": "Keep in" },
+  "jot.pickBook": { "zh": "选择手帐", "en": "Choose a journal" },
+  "jot.dateLabel": { "zh": "记录日期", "en": "Date" },
+  "jot.previewOpen": { "zh": "预览手帐效果", "en": "Preview the page" },
+  "jot.toStudioShort": { "zh": "在工作室继续创作", "en": "Continue in Studio" },
+  "jot.saveTo": { "zh": "收进手帐", "en": "Save to Journal" },
+  "jot.exitTitle": { "zh": "这次写的要怎么放？", "en": "Keep what you wrote?" },
+  "jot.exitSaveHint": { "zh": "放进《{name}》，以后还能打开修改。", "en": "Into “{name}” — you can open and change it later." },
+  "jot.exitSaveChoose": { "zh": "先选一本手帐，再放进去。", "en": "Choose a journal first, then it goes in." },
+  "jot.exitDraftHint": { "zh": "留在这台设备的草稿里，从首页「继续创作」接着写。", "en": "Kept as a draft on this device — continue it from Home." },
+  "jot.exitDrop": { "zh": "放弃这次创作", "en": "Discard this entry" },
+  "jot.exitDropHint": { "zh": "移到「最近删除」，30 天内可以恢复；已经存好的手帐不受影响。", "en": "Moves to Recently Deleted for 30 days. Saved journal pages aren't touched." },
+  "jot.exitDropChanges": { "zh": "放弃这次的修改", "en": "Discard these changes" },
+  "jot.exitDropChangesHint": { "zh": "草稿回到打开前的样子，不会被删除。", "en": "The draft goes back to how it was — it isn't deleted." },
+  "jot.changesDropped": { "zh": "这次的修改没有保留，草稿还是原来的样子。", "en": "Changes discarded — the draft is as it was." }
 }

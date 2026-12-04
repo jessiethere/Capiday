@@ -15,6 +15,8 @@ const lake = fs.readFileSync(path.join(__dirname, "../Packages/LittleDaysCore/So
   const passed = [];
   try {
     const context = await browser.newContext({ ...devices["iPhone 13"], acceptDownloads: true });
+    // V10.110: the colour themes are archived; their test opens the archive.
+    await context.addInitScript(() => localStorage.setItem("little-days.themes-archive", "open"));
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
