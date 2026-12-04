@@ -425,6 +425,26 @@
 
 **上传（成功）**：Founder 在 Xcode → Settings → Accounts 重新登录（不退出 Xcode）后，2026-12-03 **13:55 EST** 用同一个归档「Capiday 0.2.0 (7)」和 `ExportOptions-internal.plist` 运行 `xcodebuild -exportArchive … -allowProvisioningUpdates`：`Upload succeeded`、`Uploaded package is processing`、**EXPORT SUCCEEDED**。分发日志（`LittleDays_2026-12-03_13-54-35.876.xcdistributionlogs`）：BundleVersion 7、0.2.0、`testFlightInternalTestingOnly: true`（只限内部测试）、发布描述文件里有 `iCloud.com.capiday.app`。下午这次会话里先失败了 3 次（13:49、13:51、13:52，其中一次在命令沙盒外运行，排除沙盒原因），原因与上午相同（Xcode 账号列表为空）；Founder 重新登录后第 4 次成功。**Apple 处理完成 TBD；发给测试者 TBD。**
 
+### Gate 检查：0.3.0 (13)（2026-12-04，V10.112，提交 79d32ad；CAP-063 / 064 / E005 / E006）
+
+| # | 结果 |
+|---|---|
+| 1 | ✅ BUG_BACKLOG 没有 P0 |
+| 2 | ✅ 没有未修的 P1。CAP-063（P1）是 Fixed — Pending Device Verification；CAP-064 Fixed、E005 / E006 Done，都等真机 |
+| 3 | ⚠️ 网页：150 个浏览器测试文件，第一次 143 个通过。7 个没过：v169 是真 Bug（9:16 手帐空白日写第一页，这一天没有归到这本手帐），已修；v3、v156、v175、v185、v205、v207 是按旧设计写的期望或时序，已按新设计更新。7 个重跑全部通过，用到「写一页」的 11 个测试改完后再跑也全部通过。v185 / v205 / v207 在基线 08bb21c 上对照过。<br>**真机全部 Pending Device Verification；录音没在模拟器测** |
+| 4 | ✅ 升级测试见下面「升级与上传」 |
+| 5 | ✅ 网页回归里 v161、v163 通过；真机 TBD |
+| 6 | ✅ `npm test` 446/446；Python 外壳 25/25；`sync_native_web.py --check` 一致；LittleDaysCore `swift test` 9/9；新测试 v217 全部通过（A + B 33 项、C + E 29 项） |
+| 7 | ✅ Release 归档见下面「升级与上传」 |
+| 8 | ⚠️ 已知问题见发布记录；真机清单见第 3 节末尾「0.3.0 (13) 真机人工验收清单」（20 项） |
+| 9 | ✅ 构建号 13 > 12（12 已上传）。Bundle ID、签名、存储键不变；数据模型只多可选字段 `JournalBook.pageRatio`、`styleOwn`；已有页面和手帐不加字段、不迁移 |
+
+**升级与上传**：
+- **#7 Release 归档** ✅ 从干净副本（`git archive` 79d32ad）ARCHIVE SUCCEEDED：`~/Library/Developer/Xcode/Archives/2026-12-04/Capiday 0.3.0 (13).xcarchive`。`com.capiday.app`、Capiday、0.3.0 (13)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`；包内网页和 `Public/` 一致（只少两个 `manifest.json`，和以前一样不同步），网页 V10.112。
+- **#4 升级测试** ✅ `run-upgrade.sh 4f5d78e 79d32ad`，即测试者现在用的 0.3.0 (12) → (13)；专用模拟器，合成数据，测完已删除。新版第一次、第二次启动读到的书、页、正文、日草稿、写一句草稿（文字、问题、手帐本、时间、2 个文件可读）、计划、打卡、Captain、媒体 5/5、schemaVersion 1 和旧版完全一致，没有救援页。
+- **上传** ✅ 2026-12-04 15:20 `xcodebuild -exportArchive … ExportOptions-internal.plist -allowProvisioningUpdates`：Upload succeeded / EXPORT SUCCEEDED，「Uploaded package is processing」。只限内部测试。
+- 本机没有 App Store Connect 的登录信息，**没法直接查看处理状态**；Apple 处理完会发邮件，然后在 TestFlight 里出现。
+
 ### Gate 检查：0.3.0 (12)（2026-12-04，V10.103–V10.111，V10.111 UI Audit 决策实施）
 
 | # | 结果 |
@@ -654,6 +674,25 @@
 ## 5. 发布记录
 
 每个 Build 一条，追加在最上面。
+
+### 0.3.0 (13)
+
+- **Version / Build Number**：0.3.0 (13)
+- **Release Date**：
+  - 上传：2026-12-04 15:20（Upload succeeded）；
+  - Apple 处理：上传时显示「processing」，完成时间 TBD；
+  - 发给测试者：内部测试，处理完后自动可用（TBD）。
+- **代码**：提交 79d32ad，网页 V10.112。比 (12) 多了：
+  - 整本书风格真正生效（CAP-063）：自己排的页也跟着变、保留单独设置、照片背景不换、预览 = 应用、真实页数、统一先确认、可撤销；
+  - 管理页面（CAP-064 / E005）：三种排序、单独的「按拍摄时间整理」、箭头和拖动只在自定义、类型图标、「取消」没有焦点框；
+  - 页面比例（CAP-E006）：新手帐默认 9:16（可选 4:5 / 1:1），已有手帐不变；整本书风格可改比例；阅读器、导出按每页比例。
+- **Known Issues**：
+  - **真机全部 Pending Device Verification**（清单见第 3 节末尾「0.3.0 (13) 真机人工验收清单」）；
+  - 1:1 自动排版四周留白多；日页保持 4:5，9:16 手帐的记录项还在日页上；
+  - 长按拖动只能在真机完整验证；录音没在模拟器测；
+  - 快速结果页没有入口（CAP-062，等 Founder 决定）。
+- **Regression Test Results**：见第 3 节 Gate 0.3.0 (13)。
+- **TestFlight Status**：已上传，Apple 处理中（Internal Testing only）。升级测试 (12) → (13) 通过。
 
 ### 0.3.0 (12)
 
