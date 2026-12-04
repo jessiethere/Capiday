@@ -114,6 +114,8 @@ const pngSize = (buf) => ({ sig: buf.slice(1, 4).toString(), w: buf.readUInt32BE
     // Whole book PDF from the same menu.
     await more();
     await page.locator('#choose-dialog [data-action="book-share"][data-book="exp"]').click();
+    // V2: 分享与创作 — choose the keepsake PDF first.
+    await page.locator('#choose-dialog .cs-out[data-out="pdf"]').click();
     [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), page.locator('#choose-dialog [data-action="share-pdf"]').click()]);
     check("整本书 PDF：从阅读器 ··· 也能做", /\.pdf$/.test(dl.suggestedFilename()));
 

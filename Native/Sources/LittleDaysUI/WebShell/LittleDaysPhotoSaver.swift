@@ -35,23 +35,42 @@ public final class LittleDaysPhotoSaver: NSObject, WKScriptMessageHandler {
         guard type == "save", let id = body["id"] as? String else { return }
         guard !saving else { return reply(id, ok: false, reason: "busy") }
         let name = (body["name"] as? String ?? "Capiday.png").replacingOccurrences(of: "/", with: "-")
-        guard let text = body["data"] as? String, let data = Data(base64Encoded: text), data.count > 8,
-              data.starts(with: [0x89, 0x50, 0x4E, 0x47]) else { return reply(id, ok: false, reason: "data") }
+        // V2 · Creative Studio: PNG or JPEG pictures (Memory Cards) and MP4 /
+        // QuickTime movies (Memory Film) — recognised by their first bytes.
+        guard let text = body["data"] as? String, let data = Data(base64Encoded: text), data.count > 12 else { return reply(id, ok: false, reason: "data") }
+        let isPNG = data.starts(with: [0x89, 0x50, 0x4E, 0x47])
+        let isJPEG = data.starts(with: [0xFF, 0xD8, 0xFF])
+        let isMovie = data.subdata(in: 4..<8) == Data("ftyp".utf8)
+        guard isPNG || isJPEG || isMovie else { return reply(id, ok: false, reason: "data") }
+        var movieURL: URL?
+        if isMovie {
+            let ext = (name as NSString).pathExtension.lowercased() == "mov" ? "mov" : "mp4"
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("capiday-film-\(UUID().uuidString).\(ext)")
+            do { try data.write(to: url) } catch { return reply(id, ok: false, reason: "write", detail: error.localizedDescription) }
+            movieURL = url
+        }
         saving = true
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             Task { @MainActor in
                 guard status == .authorized || status == .limited else {
                     self.saving = false
+                    if let movieURL { try? FileManager.default.removeItem(at: movieURL) }
                     return self.reply(id, ok: false, reason: status == .restricted ? "restricted" : "denied", status: status)
                 }
                 PHPhotoLibrary.shared().performChanges({
                     let request = PHAssetCreationRequest.forAsset()
                     let options = PHAssetResourceCreationOptions()
                     options.originalFilename = name
-                    request.addResource(with: .photo, data: data, options: options)
+                    if let movieURL {
+                        options.shouldMoveFile = true
+                        request.addResource(with: .video, fileURL: movieURL, options: options)
+                    } else {
+                        request.addResource(with: .photo, data: data, options: options)
+                    }
                 }) { success, error in
                     Task { @MainActor in
                         self.saving = false
+                        if let movieURL { try? FileManager.default.removeItem(at: movieURL) }
                         if success {
                             self.reply(id, ok: true, reason: "", status: status, bytes: data.count)
                         } else {

@@ -187,7 +187,7 @@ struct LittleDaysWebView: UIViewRepresentable {
         configuration.mediaTypesRequiringUserActionForPlayback = []
         // Lets the shared CSS drop the "web preview" phone frame and use real safe areas.
         let marker = WKUserScript(
-            source: "window.littleDaysBiometry = '\(LittleDaysLockBridge.biometry())'; document.documentElement.dataset.shell = 'ios'; document.documentElement.dataset.biometric = window.littleDaysBiometry; window.capidayFiles = { saveBackup: 1, icloud: 1, photos: 1, savePhoto: 1 };",
+            source: "window.littleDaysBiometry = '\(LittleDaysLockBridge.biometry())'; document.documentElement.dataset.shell = 'ios'; document.documentElement.dataset.biometric = window.littleDaysBiometry; window.capidayFiles = { saveBackup: 1, icloud: 1, photos: 1, savePhoto: 1, saveVideo: 1, saveJPEG: 1 };",
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         )

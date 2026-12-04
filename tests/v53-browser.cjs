@@ -72,6 +72,8 @@ const pics = ["beach-sunset", "latte-art", "coffee-cheers"].map((id) => path.joi
     const download = page.waitForEvent("download");
     await page.locator(".book-share").tap();
     // V10.98: 分享 opens one sheet (preview · whole book / chosen pages · PDF · link).
+    // V2: 分享与创作 — four outputs; the keepsake PDF is one of them.
+    await page.locator('#choose-dialog .cs-out[data-out="pdf"]').tap();
     await page.locator('#choose-dialog [data-action="share-pdf"]').tap();
     const file = await download;
     assert.match(file.suggestedFilename(), /^Capiday-book-\d{4}-\d{2}-\d{2}\.pdf$/, "a safe file name (the title is inside the PDF)");

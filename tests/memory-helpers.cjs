@@ -71,9 +71,21 @@ async function openStudio(page) {
   await page.locator('.memory-pill[data-action="memory-new"]').tap();
   await page.waitForSelector(".mem-start");
 }
-async function pickFiles(page, files, { wait = true, timeout = 120000 } = {}) {
+// V2: after a book is made, the app asks once about the story behind it
+// (Behind the Moments). Tests that are not about that question answer
+// "the photos are enough"; v207 tests the question itself (invite: "keep").
+async function pickFiles(page, files, { wait = true, timeout = 120000, invite = "dismiss" } = {}) {
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="memory-pick"]').tap()]);
   await chooser.setFiles(files);
-  if (wait) await page.waitForSelector(".mem-review", { timeout });
+  if (!wait) return;
+  await page.waitForSelector(".mem-review", { timeout });
+  if (invite === "dismiss") await dismissStoryInvite(page);
 }
-module.exports = { makeTrip, readBooks, mediaCount, openStudio, pickFiles };
+async function dismissStoryInvite(page) {
+  const shown = await page.waitForSelector("#choose-dialog[open] .story-invite", { timeout: 4000 }).then(() => true, () => false);
+  if (shown) {
+    await page.locator('[data-action="story-invite-no"]').tap();
+    await page.waitForSelector("#choose-dialog[open] .story-invite", { state: "detached", timeout: 4000 }).catch(() => {});
+  }
+}
+module.exports = { makeTrip, readBooks, mediaCount, openStudio, pickFiles, dismissStoryInvite };

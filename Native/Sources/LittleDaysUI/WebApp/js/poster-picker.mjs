@@ -37,6 +37,74 @@ export async function frameAt(url, time = 0.5, maxSide = 1280) {
     video.load();
   }
 }
+// V2 · A cover frame that is not black: videos often open on a fade-in, a
+// dark lens or a black first frame (the TestFlight shelf showed black pages).
+// Tries a few moments and keeps the first one with enough light and detail,
+// else the best one seen. One video element, seeks only (no playback).
+export const DARK_LEVEL = 28; // mean brightness 0–255 below this = "black"
+export function frameLooks(data) {
+  let sum = 0,
+    sq = 0,
+    n = 0;
+  for (let i = 0; i < data.length; i += 16) {
+    const y = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+    sum += y;
+    sq += y * y;
+    n++;
+  }
+  const mean = n ? sum / n : 0;
+  const spread = n ? Math.sqrt(Math.max(0, sq / n - mean * mean)) : 0;
+  return { mean, spread, ok: mean >= DARK_LEVEL && spread >= 6 };
+}
+export function frameTimes(duration) {
+  const d = Number(duration) > 0 ? Number(duration) : 2;
+  return [...new Set([Math.min(1, d * 0.25), d * 0.1, d * 0.35, d * 0.5, d * 0.7, Math.min(d - 0.1, 3)].map((x) => Math.max(0, Math.round(x * 100) / 100)))];
+}
+export async function lightFrame(url, duration = 0, maxSide = 1280) {
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.setAttribute("playsinline", "");
+  video.preload = "auto";
+  video.src = url;
+  try {
+    await waitFor(video, "loadeddata");
+    const length = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : duration;
+    let best = null;
+    for (const time of frameTimes(length)) {
+      const target = Math.max(0, Math.min(time, (length || time) - 0.05));
+      if (Math.abs(video.currentTime - target) > 0.02) {
+        video.currentTime = target;
+        await waitFor(video, "seeked");
+      }
+      const w = video.videoWidth,
+        h = video.videoHeight;
+      if (!w || !h) break;
+      const probe = document.createElement("canvas");
+      probe.width = 48;
+      probe.height = Math.max(1, Math.round((48 * h) / w));
+      const pc = probe.getContext("2d", { willReadFrequently: true });
+      pc.drawImage(video, 0, 0, probe.width, probe.height);
+      let look = { mean: 0, spread: 0, ok: true };
+      try {
+        look = frameLooks(pc.getImageData(0, 0, probe.width, probe.height).data);
+      } catch {}
+      if (look.ok) return await drawFrame(video, maxSide);
+      if (!best || look.mean > best.mean) best = { mean: look.mean, time: target };
+    }
+    if (best) {
+      if (Math.abs(video.currentTime - best.time) > 0.02) {
+        video.currentTime = best.time;
+        await waitFor(video, "seeked");
+      }
+      return await drawFrame(video, maxSide);
+    }
+    throw new Error("no-frame");
+  } finally {
+    video.removeAttribute("src");
+    video.load();
+  }
+}
 function drawFrame(video, maxSide = 1280) {
   const w = video.videoWidth,
     h = video.videoHeight;

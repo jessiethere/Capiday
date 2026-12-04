@@ -11,6 +11,7 @@
 
 ## 当前状态
 
+- **V2 Personal Memory Studio（2026-12-03，V10.102 / 0.3.0 (9)）**：定位「Capiday — Your Personal Memory Studio / 个人生活回忆工坊」；视频原始日期与「待确认」、日期检查、亮缩略图、统一 Book Canvas、书名建议；Behind the Moments（`stories.mjs` / `story-recorder.mjs`）；分享与创作（`creative.mjs`：回忆卡片、回忆电影、珍藏 PDF，默认私密，导出不改原书）；互动链接只有快照和方案（SHARE_LINK_PLAN §8），没有服务器。Part 2「建议已有日记」未做。详见更新日志第一条。
 - **架构（2026-11-07 用户确认）**：最终发布 iOS App；App = Swift 外壳（SwiftUI + WKWebView）运行与 localhost 相同的 `Public/` Web 界面。用户通过 claude.ai 固定链接 https://claude.ai/artifact/VYUJ38K5TBqcZPB8VzJS7A 查看每次更新（2026-11-09 用户确认取代 Windows localhost:8080），不再使用 ZIP。云端会话开始即后台运行 `python3 tools/preview.py --port 8080` 并登记预览端口。
 - **V3.1（Web）已实现**：Calendar 只读 Day Detail（全部 Moments、照片排版、统一音频播放器/录音/视频直接播放、照片放大、成长感想）；多照片自由排版（多选、独立图层、拖动/双指缩放旋转/鼠标把手/滚轮/方向键、裁切、相框/胶带、图层顺序、五种 Auto Layout、撤销重做）；一天多个 Moments（章节、排序、复制、删除、折叠、单独保存）；Growth 打卡感想、周/月回顾、成长卡片引用插入。全部仍为 schemaVersion 1 的可选字段，旧记录不迁移即可打开。
 - 媒体对象 URL 改为按视图 scope 引用计数：图片 app 级常驻，音视频仅 Studio / Day Detail 打开时从 IndexedDB 载入，离开即撤销。
@@ -57,6 +58,60 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-03（深夜）— Capiday V2 Personal Memory Studio：V10.102（TestFlight 0.3.0 (9)）
+
+- **需求**（Founder「Capiday V2 — Personal Memory Studio 产品升级与 TestFlight 开发需求」Part 1–15）：定位升级为「Your Personal Memory Studio / 个人生活回忆工坊」（Live first. Remember beautifully. / 先好好生活，再把生活珍藏）；Daily Moments + Memory Books 两种模式；P0 修复 TestFlight 问题（视频原始日期、日期编辑与顺序、黑色视频缩略图、统一 Book Canvas、自动命名）；Behind the Moments（回忆背后的故事：文字/录音、可选、一次只问一个问题）；Creative Studio（Memory Cards、Memory Film Storybook V1、Keepsake PDF，私书永不被修改）；社交平台只用系统分享和保存到相册（不做假按钮、不绑定账号）；互动链接只做快照、成本、安全和阻塞项（不开通付费服务、不上传）；更新文档，先建 checkpoint，最后上传 TestFlight。
+- **Checkpoint**：开始前打了 tag `checkpoint/pre-v2-memory-studio`（85935dc，0.2.0 (8)）。`stash@{0}` 没动。
+- **做了什么**：
+  - **Phase 1 · P0 修复**
+    - 视频日期（`memory-book.mjs` `parseOriginalDate` / `videoDate` / `EXPORT_WINDOW_MS`）：顺序是 ① 原始拍摄日期（`com.apple.quicktime.creationdate`，按拍摄地当天，或 iOS 外壳读到的 `captured`）→ 可信；② 文件创建时间 `mvhd` → 用但标「待确认」，离导入 20 分钟内（导出副本）不用；③ 都没有 → 待确认，放在相邻照片旁边。媒体存 `capturedAt / dateSource / zone`，页面存 `dateSource / dateUncertain / importedAt / dateFixedAt`。原文件和元数据不改。
+    - iOS 外壳 `LittleDaysPhotoPicker.swift`：Memory Studio 改为请求原始文件（`.current`，共享图库配置，不弹权限），用 AVFoundation 读视频 `creationdate` 发给页面（`captured`）；已有相册权限时附 `library` 日期（只当待确认）；HEIC/RAW 原图转 JPEG 并保留 EXIF。
+    - 日期检查与修改：回忆书里一键「检查日期」，可改单页或多选一起改，书的日期范围随之更新；`dateFixedAt` 记录人工修改。
+    - 黑色缩略图（`poster-picker.mjs` `lightFrame` / `frameLooks` / `frameTimes`，`DARK_LEVEL = 28`）：试几个时间点，取第一帧亮度和细节足够的；显示播放图标和时长（`posterChosen / posterChecked`），PDF 和图片用同一帧，原视频不改。
+    - 统一 Book Canvas：封面、内页、封底同一比例（9:16 或 4:5），Reader、自动播放、缩略图、PDF 一致。
+    - 自动命名：`titleIdeas(from, to, lang)` 只按日期（季节、月份、天数）给几个书名，本地生成、不猜内容；可加副标题。英文书名建议改为「A Few Days in …」。
+  - **Phase 2 · Behind the Moments**（新文件 `Public/js/stories.mjs`、`Public/js/story-recorder.mjs`）
+    - 回忆书生成后只问一次「想留下一些照片之外的回忆吗？」；范围：某一刻 / 某一天 / 整本书（`SCOPES`），位置开头/结尾。
+    - 文字：短的一句（`isShortLine`，≤46 字宽）放在照片下（`storyLine`）；长故事 `paginate` 自动分成单独的故事页（`storyId / storyPart / storyScope`），放不下接下一页，不缩字不截断。
+    - 录音：`StoryRecorder`（最长 20 分钟，暂停、试听、重录），音频进 IndexedDB，不进 LocalStorage。
+    - 后来的新感想另存一篇，不覆盖原故事（`experienceDate`）。
+    - 「给我一点灵感」：`PROMPTS` 一次只出一个问题，不自动写进文字；没有 AI、不上传。
+  - **Phase 3 · 分享与创作 Creative Studio**（新文件 `Public/js/creative.mjs`，`app.js` 新的 `openShareSheet`）
+    - 四个输出：回忆卡片 / 回忆电影 / 珍藏 PDF / 互动链接（准备中）。选页面（可全选）、记住上次的选择（`book.share`）。
+    - 隐私默认：故事、录音、Capiday 署名默认不包含；日期默认显示，可隐藏。所有输出用 `sharePage` 复制页面后再改，原书不变。
+    - 回忆卡片：原比例 / 9:16 / 4:5 / 3:4 / 1:1，高清（宽 2160），JPG 或 PNG，整页放进画面不裁切（纸色加深当底、阴影），预览，一次最多 20 张，保存到相册（原生 `saveToPhotos`）或系统分享；可选「Made with Capiday」小署名。
+    - 回忆电影 Storybook V1：9:16 1080×1920，15 / 30 / 60 秒或完整（`filmPlan`：封面 3s、页面 3.2s、故事页 5–9s、片尾 2.4s，最短 1.6s，视频最长 12s；页数太多时均匀挑选，首末页保留），翻页 0.6s，视频原声、录音旁白（旁白时原声降到 0.25）、静音；进度、取消、失败重试；保存到相册/分享。用 canvas `captureStream` + MediaRecorder 实时录制（MP4）。
+    - WebKit 修正：画面不变时 WebKit 不发帧 → `requestFrame` + 角落 1 像素变化；AudioContext 必须在点按里创建并 resume，开录前最多等 1.5 秒，仍未运行就不带声音并提示（`cs.filmNoSound`），否则片头丢失（模拟器 15 秒的片子只有 ~11 秒）；静音 ConstantSource 保持音轨连续。预览 `#t=0.1` + preload auto，不再是黑块。
+    - 封面/片尾标题按词换行（`wrapWords`），长英文书名不再在词中间断开、不和副标题重叠（V10.98 起就有的问题，模拟器电影里发现）。
+    - iOS 外壳：`LittleDaysPhotoSaver.swift` 支持 PNG、JPEG、视频（`ftyp` → 临时文件 → `PHAssetCreationRequest` 视频资源，完成后删除临时文件）；`window.capidayFiles` 增加 `saveVideo / saveJPEG`。
+  - **Phase 4 · 互动链接（只做准备，没有上线）**：`buildShareSnapshot`（`SNAPSHOT_VERSION = 1`）生成分享时的冻结快照（深拷贝，之后改书不影响；只含选中页面和实际用到的媒体；默认 30 天过期；选项 hideDate / includeStories / includeVoice / allowDownload / signature 默认都关），分享面板里显示「如果生成链接会包含什么」。`docs/SHARE_LINK_PLAN.md` §8：快照 JSON、API 表、三种成本情景（每月 1,000 个链接：A ≈ $7、B ≈ $31、C ≈ $135）、生命周期、安全、阻塞项 B1–B5。**没有开通任何付费服务，没有上传任何内容。**
+  - 文档：`docs/PRODUCT_SPEC.md` 顶部新增 V2 定位、七条原则、两种模式、需求状态表、AI 原则、UI 原则；`docs/ROADMAP.md` 新增 V2 阶段表和 Phase 5 计划。
+  - Swift Core（全部可选字段）：`JournalBook.stories / share`，新结构 `BookStory`、`StoryAudio`、`BookShareSettings`；`MemoryBookInfo.invited`；`JournalMedia.capturedAt / dateSource / zone / posterChosen / posterChecked`；`StickerLayer.storyId / storyPart / storyRole / lineHeight`；`JournalMoment.storyId / storyPart / storyScope / storyLine / dateSource / dateUncertain / importedAt / dateFixedAt`。新测试 `testV2MemoryStudioFieldsRoundTrip`。
+  - i18n 新增 `cs.*` 62 个键（共 3192）；whats-new 10.102。版本 0.3.0 (9)（`MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`）。
+- **决策与原因**：
+  - 视频日期宁可标「待确认」也不猜：导出副本的创建时间就是导入那天（TestFlight 滑雪视频 11/25 落在 12/3 的原因），所以离导入太近的时间不用。
+  - 所有导出都从页面副本生成，原书一个字节都不改（Founder 原则「私书永不被修改」）。
+  - 故事、录音、署名默认不分享：私人手帐默认 Private（AGENTS.md）；需要时每次分享单独打开。
+  - 不做小红书/Instagram 等假按钮、不绑定账号：用系统分享和保存到相册就能发到任何 App。
+  - 回忆电影用 MediaRecorder 实时录制：不需要服务器和第三方库；代价是录制时间 ≈ 影片长度（完整版会比较久），记为已知限制。
+  - 书名建议只用日期，不用 AI、不猜「雪」「朋友」等内容。
+- **测试**：
+  - `npm test` **426/426**（新 `tests/v206.test.mjs` 15 个：视频日期顺序与导出窗口、缩略图帧选择、书名建议、故事分页与短句、卡片尺寸与不裁切、分享副本隐私、电影计划、快照深拷贝与默认关、app 接线）。
+  - 新浏览器测试（Chromium + 合成数据）：`v206-browser` **35/35**（中英文：带时区原始日期的视频落在拍摄日、只有「刚刚」导出时间的视频待确认、检查日期后页面移动且视频文件不变、黑开头视频有亮封面、封面与内页同比例、书名建议；合成视频由 `tests/make-video.swift` 生成）、`v207-browser` **49/49**（Behind the Moments，中英文：只问一次、「照片就够了」不加任何东西、长故事分页不缺字、单页短句、某天录音（开始→暂停→继续→停止→保存）、后来的感想另存、重排后故事页不乱、灵感一次一个且不插入、9:16→4:5 重新分页、麦克风被拒有提示；Chromium 假麦克风）、`v208-browser` **35/35**（分享与创作：四个输出、卡片 5 种比例、电影计划与生成、PDF、链接快照预览、记住选择、默认私密、`navigator.share` 存根、无系统对话框）。
+  - 更新的旧测试：v206 导入后关掉故事邀请；v53、v180 先点「珍藏 PDF」再导出。
+  - 全量回归：**131/140 个浏览器测试文件通过**。第一遍 127/140，新增失败 3 个都是测试本身跟不上新设计，已改测试后单独重跑通过：v201（「N 张没有拍摄时间」的说明改成了「N 页的日期待确认」框，测试改为检查这个框和「检查日期」按钮）、v205 M1（PDF 现在经 `shareablePages` 读同一个顺序，正则跟着改）、v208（`tests/memory-helpers.cjs` 的 `pickFiles` 现在默认回答故事邀请「照片就够了」，v207 用 `invite: "keep"` 自己测邀请；v206、v208 去掉重复的关闭）。v202 34/34、v148、v61、v64 这次也通过（v202 有了 `tests/make-video.swift` 生成的合成视频）。其余 9 个都和 V10.101 基线一样失败、原因是这台电脑的环境：v51、v52、v53、v180（等不到下载事件）、v107、v112（录音）、v154（撤销后的像素计数）、v152（月份标签）、v111（光标检查）。
+  - `swift test` **8/8**；`sync_native_web --check` 一致。
+  - **Playwright WebKit 探针**（scratchpad，不提交）：电影所有段都录到，有声/无声都正确。
+  - **iOS 模拟器**（Debug，Xcode 27.2，"Capiday Memory Check"）：BUILD SUCCEEDED；打开后原有数据都在；分享面板显示正常、选择被记住；回忆电影生成 MP4（7.5–12 MB），15 秒预设约 14–15 秒，从封面开始；预览显示封面帧；日页的视频有播放图标和 0:03 时长。**没有点「保存到相册」**（会弹系统权限，没有替用户批准）。
+  - **真机：都没有测**。特别是：原生选照片读出的视频原始日期、录音、保存 JPG/视频到相册、系统分享面板。
+- **固定链接**：Version 144（V10.101，`1796333591-3882`）→ **Version 145（V10.102）**，`1796345313-655f`（只上传改动和新增的 13 个文件，其余保留）。
+- **未完成 / 已知问题**：
+  - Part 2「新建回忆书时建议已有的日记（需用户确认、引用同一媒体）」**没有做**。
+  - 互动链接没有上线（阻塞 B1–B4：服务器/存储、账号、费用确认、审核与删除流程），见 SHARE_LINK_PLAN §8。
+  - 回忆电影是实时录制：完整版录制时间等于影片长度；后台/锁屏时可能中断（未在真机测）。
+  - v53、v180 在无头 Chrome 里 `navigator.share` 会卡住（V10.101 基线就这样）。
+- **下一步**：Founder 在 TestFlight 装 0.3.0 (9) 后按 BETA_RELEASE_PLAN「0.3.0 (9) 真机重点验收」逐项确认；然后决定互动链接是否开通（成本见 §8）和 Part 2 的「建议已有日记」。
 
 ### 2026-12-03（夜）— V10.101 Memory Book 排版与个性化编辑：日期标签、管理页面、更换排版、整本书风格（与 V10.98–V10.100 同一个 Build 0.2.0 (8)）
 

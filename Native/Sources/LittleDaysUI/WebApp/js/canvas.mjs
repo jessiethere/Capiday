@@ -136,13 +136,21 @@ export function layerHTML(layer, ctx, options = {}) {
     const src = media.resolve(clip.source);
     const poster = media.resolve(clip.poster || "");
     classes += ` media-layer ${layer.kind}-layer${layer.kind === "video" && isShape(layer.shape) ? ` shape-${layer.shape}` : ""}`;
+    // V2 · A video always shows its cover frame (an image, so it is there in
+    // thumbnails and on the shelf where the video itself is not loaded, and
+    // on an iPhone before playback): never a black box. A small ▶ and the
+    // length say it is a video.
     const play = src
       ? `<button type="button" class="layer-play" data-action="layer-play" aria-label="${t("media.play")} ${esc(clip.name)}"><span class="ld-play-icon" aria-hidden="true"></span></button>`
-      : `<span class="layer-loading">${t("media.loading")}</span>`;
+      : layer.kind === "video" && (poster || readOnly)
+        ? `<span class="layer-play still" aria-hidden="true"><span class="ld-play-icon"></span></span>`
+        : `<span class="layer-loading">${t("media.loading")}</span>`;
+    const secs = Number(clip.duration) || 0;
+    const length = layer.kind === "video" && secs > 0 ? `<i class="video-length" aria-hidden="true">${Math.floor(secs / 60)}:${String(Math.round(secs % 60) % 60).padStart(2, "0")}</i>` : "";
     inner =
       layer.kind === "video"
         ? // V10.99: when reading, a video also has its own full-screen button.
-          `<span class="video-frame">${src ? `<video src="${esc(src)}" ${poster ? `poster="${esc(poster)}"` : ""} playsinline preload="metadata"></video>` : ""}${play}${src && readOnly ? `<button type="button" class="layer-full" data-action="video-full" aria-label="${t("reader.fullVideo")}"><span aria-hidden="true"></span></button>` : ""}</span>`
+          `<span class="video-frame">${poster ? `<img class="video-poster" src="${esc(poster)}" alt="" draggable="false" loading="lazy">` : ""}${src ? `<video src="${esc(src)}" ${poster ? `poster="${esc(poster)}"` : ""} playsinline preload="metadata"></video>` : ""}${play}${length}${src && readOnly ? `<button type="button" class="layer-full" data-action="video-full" aria-label="${t("reader.fullVideo")}"><span aria-hidden="true"></span></button>` : ""}</span>`
         : // V10.66: a voice note is small — load it whole ahead of the tap, so the first play starts at once.
           audioSkinHTML(skinOf(layer), clip, play, src ? `<audio src="${esc(src)}" preload="auto"></audio>` : "");
     if (layer.kind === "audio") classes += ` skin-${skinOf(layer)}`;

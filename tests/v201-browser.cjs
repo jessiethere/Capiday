@@ -140,7 +140,10 @@ const check = (name, ok, detail = "") => {
       const days = [...new Set(book.pages.map((p) => p.date))];
       check("B 103 张（100 张跨 7 天 + 3 张没有时间）全部放进书里", photos.length === 103 && new Set(photos).size === 103, `${photos.length}`);
       check("B 按拍摄日期分成 7 天（11 月 1–7 日）", JSON.stringify(days) === JSON.stringify(["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07"]), days.join(","));
-      check("B 没有拍摄时间的 3 张：放在相邻的那一天，并有一句说明", (await page.locator(".mem-notes").innerText()).includes("3 张没有拍摄时间"));
+      // V2: the note became the 待确认 box (pages whose date is not sure, with 检查日期).
+      const unsureText = await page.locator(".mem-unsure").innerText().catch(() => "");
+      const unsurePages = book.pages.filter((p) => JSON.parse(p.json).dateUncertain).length;
+      check("B 没有拍摄时间的 3 张：放在相邻的那一天，并标「待确认」（可以检查日期）", unsurePages >= 1 && unsureText.includes(`${unsurePages} 页的日期待确认`) && (await page.locator('.mem-unsure [data-action="memory-dates"]').count()) === 1, `${unsurePages} · ${unsureText.slice(0, 40)}`);
       check("B 每页最多 4 张", book.pages.every((p) => p.photos.length <= 4));
       const perDay = days.map((d) => book.pages.filter((p) => p.date === d).map((p) => p.photos.length));
       check("B 照片多的那天页面有变化（不是一样的页面一直重复）", perDay.filter((sizes) => sizes.length >= 5).every((sizes) => new Set(sizes).size >= 3), JSON.stringify(perDay));

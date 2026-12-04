@@ -75,9 +75,99 @@ export function parseVideoInfo(buffer) {
         walk(from, to);
       }
       if (type === "mvhd") Object.assign(out, readMvhd(view, from, to));
+      // V2 · the original capture date, as the camera wrote it (with the
+      // place's own time zone): QuickTime `meta` (mdta keys) or `udta` ©day.
+      if (type === "meta" || type === "udta") {
+        const original = readOriginalDate(view, type, from, to);
+        if (original && !out.original) out.original = original;
+      }
     });
   walk(0, view.byteLength);
   return found || out.duration ? out : null;
+}
+// ---------- V2 · when a video was really taken ----------
+// iPhone videos carry `com.apple.quicktime.creationdate` ("2026-11-25T10:31:07-0700"):
+// the shutter time in the place's own time zone. The `mvhd` creation time is
+// when the FILE was made — for a video exported again by another app
+// (Insta360, an editor, the photo picker's compatible copy) that is the export
+// time, not the day it was filmed.
+const ORIGINAL_KEYS = ["com.apple.quicktime.creationdate"];
+const text = (view, at, end) => {
+  let out = "";
+  for (let i = at; i < end && i < view.byteLength; i++) out += String.fromCharCode(view.getUint8(i));
+  return out;
+};
+function readOriginalDate(view, kind, from, to) {
+  let found = "";
+  if (kind === "udta") {
+    boxes(view, from, to, (type, f, e) => {
+      // ©day: [len 2][lang 2][text]
+      if (type === "\u00a9day" && !found && f + 4 <= e) found = text(view, f + 4, Math.min(e, f + 4 + view.getUint16(f)));
+      if (type === "meta" && !found) found = readOriginalDate(view, "meta", f, e) || "";
+    });
+    return parseOriginalDate(found);
+  }
+  // `meta` is a full box in MP4 (4 bytes of version / flags) but not in QuickTime.
+  let start = from;
+  if (from + 12 <= to && view.getUint32(from) === 0) start = from + 4;
+  const keys = [];
+  let items = null;
+  boxes(view, start, to, (type, f, e) => {
+    if (type === "keys" && f + 8 <= e) {
+      let at = f + 8;
+      for (let i = 0, n = view.getUint32(f + 4); i < n && at + 8 <= e; i++) {
+        const size = view.getUint32(at);
+        if (size < 8) break;
+        keys.push(text(view, at + 8, at + size));
+        at += size;
+      }
+    }
+    if (type === "ilst") items = [f, e];
+  });
+  if (!items) return null;
+  boxes(view, items[0], items[1], (type, f, e) => {
+    const index = view.getUint32(f - 4);
+    const name = type === "\u00a9day" ? "\u00a9day" : keys[index - 1] || "";
+    if (found || !(ORIGINAL_KEYS.includes(name) || name === "\u00a9day")) return;
+    boxes(view, f, e, (t2, f2, e2) => {
+      if (t2 === "data" && f2 + 8 <= e2) found = text(view, f2 + 8, e2);
+    });
+  });
+  return parseOriginalDate(found);
+}
+// "2026-11-25T10:31:07-0700" → { day: "2026-11-25" (the place's own date),
+// time: ms, zone: "-07:00" | "" }. Anything else: null.
+export function parseOriginalDate(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(Z|[+-]\d{2}:?\d{2})?/.exec(String(value || "").trim());
+  if (!m) return null;
+  const [y, mo, d, h, mi, sec] = m.slice(1, 7).map((n) => Number(n || 0));
+  if (y < 1990 || mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null;
+  let zone = m[7] || "";
+  if (zone && zone !== "Z" && !zone.includes(":")) zone = `${zone.slice(0, 3)}:${zone.slice(3)}`;
+  const iso = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${String(sec).padStart(2, "0")}${zone}`;
+  const time = zone ? Date.parse(iso) : new Date(y, mo - 1, d, h, mi, sec).getTime();
+  if (!Number.isFinite(time) || time > Date.now() + 86400000) return null;
+  return { day: `${m[1]}-${m[2]}-${m[3]}`, time, zone: zone === "Z" ? "+00:00" : zone };
+}
+// How far from the import a file's own creation time must be before it can be
+// a capture time (closer = the copy / export made for this import).
+export const EXPORT_WINDOW_MS = 20 * 60 * 1000;
+// The date of one video, in order of trust (V2, Founder 2026-12-03):
+//   1. the original capture date (camera metadata, or what the iPhone app
+//      read from the file / the photo library) → reliable, the place's own day;
+//   2. the file's creation time (`mvhd`) → used, but marked 待确认: it may be
+//      an export time; if it is "just now" it is not used at all;
+//   3. nothing → 待确认, placed beside its neighbours.
+// Returns { time, day, reliable, source, zone, uncertain }.
+export function videoDate(info, { importedAt = Date.now(), native = null } = {}) {
+  const fromNative = native?.captured ? parseOriginalDate(native.captured) : null;
+  const original = fromNative || info?.original || null;
+  if (original) return { time: original.time, day: original.day, reliable: true, source: "video-original", zone: original.zone || "", uncertain: false };
+  const library = native?.library ? Date.parse(native.library) : NaN;
+  if (Number.isFinite(library) && importedAt - library > EXPORT_WINDOW_MS) return { time: library, day: dayKeyOf(library), reliable: true, source: "photos-library", zone: "", uncertain: true };
+  const made = info?.time;
+  if (Number.isFinite(made) && importedAt - made > EXPORT_WINDOW_MS) return { time: made, day: dayKeyOf(made), reliable: true, source: "video-created", zone: "", uncertain: true };
+  return { time: null, day: "", reliable: false, source: Number.isFinite(made) ? "video-export" : "none", zone: "", uncertain: true };
 }
 function readMvhd(view, from, to) {
   const version = view.getUint8(from);
@@ -132,7 +222,8 @@ export async function readVideoInfo(file) {
 // in time order within a day (undated ones stay next to their neighbour).
 export function planDays(items, today) {
   const list = [...items].sort((a, b) => a.order - b.order);
-  const keyed = list.map((item) => ({ item, date: item.reliable && Number.isFinite(item.time) ? dayKeyOf(item.time) : "", at: item.reliable && Number.isFinite(item.time) ? item.time : null }));
+  // V2: an item may carry its own day (a video's day where it was filmed).
+  const keyed = list.map((item) => ({ item, date: item.reliable && Number.isFinite(item.time) ? (/^\d{4}-\d{2}-\d{2}$/.test(item.day || "") ? item.day : dayKeyOf(item.time)) : "", at: item.reliable && Number.isFinite(item.time) ? item.time : null }));
   let undated = 0;
   for (let i = 0; i < keyed.length; i++) {
     if (keyed[i].date) continue;
@@ -212,6 +303,38 @@ export function defaultTitle(from, to, lang = "zh") {
   if (fy === ty && fm === tm) return zh ? `${name(fm)}的回忆` : `${name(fm)} Memories`;
   if (fy === ty) return zh ? `${name(fm)}到${name(tm)}的回忆` : `${name(fm)}–${name(tm)} Memories`;
   return zh ? `${fy}年${name(fm)}到${ty}年${name(tm)}的回忆` : `${name(fm)} ${fy} – ${name(tm)} ${ty} Memories`;
+}
+// V2 · A few titles to choose from, made only from the dates (the season,
+// the month, how many days) — local, no AI, nothing uploaded, and never a
+// guess about what happened (no "snow" or "friends" the app cannot know).
+const ZH_NUM = ["零", "一", "两", "三", "四", "五", "六", "七", "八", "九", "十"];
+const EN_NUM = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const SEASON_ZH = ["冬日", "冬日", "春日", "春日", "春日", "夏日", "夏日", "夏日", "秋日", "秋日", "冬日", "冬日"];
+const SEASON_EN = ["Winter", "Winter", "Spring", "Spring", "Spring", "Summer", "Summer", "Summer", "Autumn", "Autumn", "Winter", "Winter"];
+export function titleIdeas(from, to, lang = "zh") {
+  const [fy, fm] = from.split("-").map(Number);
+  const [ty, tm] = to.split("-").map(Number);
+  const days = Math.round((new Date(`${to}T12:00:00`) - new Date(`${from}T12:00:00`)) / 86400000) + 1;
+  const zh = lang !== "en";
+  const out = [];
+  if (zh) {
+    const season = SEASON_ZH[fm - 1];
+    const n = days <= 10 ? ZH_NUM[days] : String(days);
+    if (days > 1) out.push(`${n}天的小旅行`);
+    out.push(`${season}旅行记`);
+    out.push(fm === tm && fy === ty ? `${MONTH_ZH[fm - 1]}的小日子` : `${season}的回忆`);
+    out.push(days === 1 ? "那一天" : "那几天");
+    out.push(`${fy}·${season}`);
+  } else {
+    const season = SEASON_EN[fm - 1];
+    const n = days <= 10 ? EN_NUM[days] : String(days);
+    if (days > 1) out.push(`${n} Days to Remember`);
+    out.push(`${season} Memories`);
+    out.push(fm === tm && fy === ty ? `A Few Days in ${MONTH_EN[fm - 1]}` : `${season} Days`);
+    out.push(days === 1 ? "That Day" : "Those Days");
+    out.push(`${season} ${fy}`);
+  }
+  return [...new Set(out)].slice(0, 5);
 }
 export function dateRange(from, to, locale = "zh-CN") {
   const a = new Date(`${from}T12:00:00`),

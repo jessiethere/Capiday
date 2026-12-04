@@ -42,7 +42,7 @@ const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July
 const DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const DAYS_ZH = ["日", "一", "二", "三", "四", "五", "六"];
 
-// "2026-11-28" → "11月28日 周六" / "Sat, Nov 28" / "November 28, 2026" …
+// "2026-11-28" → "11月28日 · 周六" / "Nov 28 · Saturday" / "November 28, 2026" …
 export function formatDateTag(iso, settings = {}, appLang = "zh") {
   if (!validDate(iso)) return "";
   const s = { ...DATE_TAG_DEFAULTS, ...settings };
@@ -56,11 +56,13 @@ export function formatDateTag(iso, settings = {}, appLang = "zh") {
       const month = s.format === "long" ? MONTHS_EN[m - 1] : MONTHS_EN[m - 1].slice(0, 3);
       text = `${month} ${d}${s.year ? `, ${y}` : ""}`;
     }
-    if (s.weekday) text = `${s.format === "long" ? DAYS_EN[wd] : DAYS_EN[wd].slice(0, 3)}, ${text}`;
+    // V2 (2026-12-03 Founder): "Nov 26 · Thursday"; the long form reads as a sentence.
+    if (s.weekday) text = s.format === "long" ? `${DAYS_EN[wd]}, ${text}` : `${text} · ${s.format === "numeric" ? DAYS_EN[wd].slice(0, 3) : DAYS_EN[wd]}`;
     return text;
   }
   let text = s.format === "numeric" ? (s.year ? `${y}.${String(m).padStart(2, "0")}.${String(d).padStart(2, "0")}` : `${m}.${d}`) : `${s.year ? `${y}年` : ""}${m}月${d}日`;
-  if (s.weekday) text += s.format === "long" ? ` 星期${DAYS_ZH[wd]}` : ` 周${DAYS_ZH[wd]}`;
+  // "11月26日 · 周四" (V2); the long form "11月26日 星期四".
+  if (s.weekday) text += s.format === "long" ? ` 星期${DAYS_ZH[wd]}` : ` · 周${DAYS_ZH[wd]}`;
   return text;
 }
 

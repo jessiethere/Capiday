@@ -13,7 +13,7 @@ const strings = JSON.parse(fs.readFileSync(new URL("../Packages/LittleDaysCore/S
 
 test("date tag: Chinese and English, each format, weekday and year (2026-11-28 is a Saturday)", () => {
   const f = (s, appLang = "zh") => DT.formatDateTag("2026-11-28", s, appLang);
-  assert.equal(f({}), "11月28日 周六", "the default: short, weekday on, no year");
+  assert.equal(f({}), "11月28日 · 周六", "the default: short, weekday on, no year (V2: 「11月26日 · 周四」)");
   assert.equal(f({ weekday: false }), "11月28日");
   assert.equal(f({ year: true, weekday: false }), "2026年11月28日");
   assert.equal(f({ format: "long" }), "11月28日 星期六");
@@ -21,7 +21,7 @@ test("date tag: Chinese and English, each format, weekday and year (2026-11-28 i
   assert.equal(f({ format: "numeric", year: true, weekday: false }), "2026.11.28");
   assert.equal(f({ lang: "en", weekday: false }), "Nov 28");
   assert.equal(f({ lang: "en", format: "long", year: true, weekday: false }), "November 28, 2026");
-  assert.equal(f({ lang: "en" }), "Sat, Nov 28");
+  assert.equal(f({ lang: "en" }), "Nov 28 · Saturday", "V2: 「Nov 26 · Thursday」");
   assert.equal(f({ lang: "en", format: "long" }), "Saturday, November 28");
   assert.equal(f({ lang: "en", format: "numeric", weekday: false }), "11/28");
   // 跟随 App: the app's language; a fixed language ignores it.
@@ -50,9 +50,9 @@ test("date tag: the capture date (not the import day); custom date; hidden = no 
   assert.equal(DT.captureDateOf({ layers: [{ kind: "photo", capturedAt: photoAt }] }, "2026-12-01"), "2026-11-28", "the first photo's own capture time");
   assert.equal(DT.captureDateOf({}, "2026-12-01"), "2026-12-01", "else the day it is on");
   const page = { captureDate: "2026-11-28" };
-  assert.equal(DT.dateTagText(null, page), "11月28日 周六");
-  assert.equal(DT.dateTagText(null, { ...page, dateTag: { source: "custom", custom: "2026-12-25" } }), "12月25日 周五");
-  assert.equal(DT.dateTagText(null, { ...page, dateTag: { source: "custom", custom: "" } }), "11月28日 周六", "custom with no date: the capture date");
+  assert.equal(DT.dateTagText(null, page), "11月28日 · 周六");
+  assert.equal(DT.dateTagText(null, { ...page, dateTag: { source: "custom", custom: "2026-12-25" } }), "12月25日 · 周五");
+  assert.equal(DT.dateTagText(null, { ...page, dateTag: { source: "custom", custom: "" } }), "11月28日 · 周六", "custom with no date: the capture date");
   assert.equal(DT.dateTagText({ bookStyle: { dateTag: { show: false } } }, page), "");
   // Only what is shown changes: the page's capture date is never written.
   const kept = { captureDate: "2026-11-28", dateTag: { source: "custom", custom: "2026-01-01" } };
@@ -63,8 +63,8 @@ test("date tag: the capture date (not the import day); custom date; hidden = no 
 test("the date layer reads its words when drawn (so a language change needs no rewrite)", () => {
   const layer = { kind: "text", gen: true, bind: "date", text: "stale" };
   setDateLabelResolver((p) => DT.dateTagText(null, p, { appLang: p.lang }));
-  assert.equal(boundText(layer, { captureDate: "2026-11-28", lang: "en" }), "Sat, Nov 28");
-  assert.equal(boundText(layer, { captureDate: "2026-11-28", lang: "zh" }), "11月28日 周六");
+  assert.equal(boundText(layer, { captureDate: "2026-11-28", lang: "en" }), "Nov 28 · Saturday");
+  assert.equal(boundText(layer, { captureDate: "2026-11-28", lang: "zh" }), "11月28日 · 周六");
   setDateLabelResolver(null);
 });
 

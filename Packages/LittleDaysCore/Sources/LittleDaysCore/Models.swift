@@ -78,6 +78,62 @@ public struct JournalBook: Codable, Identifiable, Equatable {
     public var memory: MemoryBookInfo?
     /// V10.101 · Book Style (整本书风格): the look of the whole book; nil = as each page is.
     public var bookStyle: BookStyle?
+    /// V2 · Behind the Moments (回忆背后的故事): the person's own words and
+    /// voice about a moment, a day or the whole book. Optional; a later
+    /// thought is a new story (the first is never overwritten).
+    public var stories: [BookStory]?
+    /// V2 · Creative Studio: the share choices last used for this book.
+    public var share: BookShareSettings?
+}
+
+/// V2 · One story of a book (`Public/js/stories.mjs`).
+public struct BookStory: Codable, Identifiable, Equatable {
+    public var id: String
+    /// "moment", "day" or "book".
+    public var scope: String
+    /// The day ("yyyy-MM-dd") for moment / day stories.
+    public var date: String?
+    /// The page (moment id) a moment story is about.
+    public var momentId: String?
+    /// "open" (before / at the start) or "end" (after / closing words).
+    public var place: String?
+    public var text: String?
+    public var audio: [StoryAudio]?
+    /// The inspiration question that was showing, if the person asked for one.
+    public var prompt: String?
+    /// What the story is about (experience date), when it differs from `date`.
+    public var experienceDate: String?
+    /// When it was first recorded and last edited (ISO 8601).
+    public var createdAt: String?
+    public var editedAt: String?
+}
+
+/// V2 · A voice recording of a story: the original sound, kept as recorded.
+public struct StoryAudio: Codable, Identifiable, Equatable {
+    public var id: String
+    /// "media:<id>" in the media store.
+    public var source: String
+    public var name: String?
+    public var mime: String?
+    public var duration: Double?
+    public var recordedAt: String?
+}
+
+/// V2 · Creative Studio choices (分享与创作). Private by default.
+public struct BookShareSettings: Codable, Equatable {
+    /// "cards", "film", "pdf" or "link".
+    public var out: String?
+    /// "original", "9:16", "4:5", "3:4" or "1:1".
+    public var ratio: String?
+    /// "png" or "jpg".
+    public var fmt: String?
+    /// "15", "30", "60" or "full".
+    public var length: String?
+    public var hideDate: Bool?
+    public var stories: Bool?
+    public var voice: Bool?
+    public var sound: Bool?
+    public var sign: Bool?
 }
 
 /// V10.101 · Date Tag (日期标签) settings, on a book (its default) or a page
@@ -126,6 +182,8 @@ public struct MemoryBookInfo: Codable, Equatable {
     public var createdAt: String?
     /// Days that had nothing before the book (removed again if it is discarded while a draft).
     public var newDays: [String]?
+    /// V2: "later" once the person answered the story question with "the photos are enough".
+    public var invited: String?
 }
 
 /// V10.74: the example photos a cover template shows when the book has no
@@ -189,6 +247,16 @@ public struct JournalMedia: Codable, Identifiable, Equatable {
     /// V10.63: a sound's loudness in 20 bars (0–1), worked out once when it
     /// is added; nil for older clips (the player draws a steady pattern).
     public var peaks: [Double]?
+    /// V2 · a video's original capture time (ISO 8601) and where it came from:
+    /// "video-original" (camera metadata), "photos-library", "video-created"
+    /// (the file's own time, needs checking), "user"; `zone` the place's UTC
+    /// offset ("-07:00"). The file itself is never changed.
+    public var capturedAt: String?
+    public var dateSource: String?
+    public var zone: String?
+    /// V2 · black thumbnails: the cover frame was picked by the person / already checked for darkness.
+    public var posterChosen: Bool?
+    public var posterChecked: Bool?
 }
 
 public struct JournalTextStyle: Codable, Equatable {
@@ -338,6 +406,13 @@ public struct StickerLayer: Codable, Identifiable, Equatable {
     // V10.80 (kind == "text" / "audio"): a thought or voice note added later
     // for one photo on the page — that photo layer's id. Nil = the page's own.
     public var forPhoto: String?
+    // V2 · Behind the Moments: the story whose words / voice this layer shows,
+    // which part of it, and its role ("head", "words", "written").
+    public var storyId: String?
+    public var storyPart: Int?
+    public var storyRole: String?
+    /// V2: line spacing of a text layer (story words: 1.55).
+    public var lineHeight: Double?
 
     public init(text: String, x: Double = 80, y: Double = 60) {
         self.id = UUID().uuidString
@@ -444,6 +519,20 @@ public struct JournalMoment: Codable, Identifiable, Equatable {
     public var savedAt: String?
     /// V10.80: the 每日一问 this page answers (shown as a small line); nil = none.
     public var prompt: JournalPrompt?
+    /// V2 · a story page of the book: its story's id, the part (0…), and
+    /// "moment" / "day" / "book".
+    public var storyId: String?
+    public var storyPart: Int?
+    public var storyScope: String?
+    /// V2: a short story line shown as this page's title (kept apart so sharing can leave it out).
+    public var storyLine: String?
+    /// V2 · where captureDate came from ("video-original", "photos-library",
+    /// "video-created", "exif-original", "neighbour", "user", …); true when it
+    /// needs checking (待确认); when the page was imported / its date fixed.
+    public var dateSource: String?
+    public var dateUncertain: Bool?
+    public var importedAt: String?
+    public var dateFixedAt: String?
 }
 
 /// V10.80 · 每日一问 / Daily prompt: the question's id in the app's question

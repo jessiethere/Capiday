@@ -3,6 +3,7 @@ import { captionFit } from "./story-style.mjs";
 import { boundText, boundMarks, isFolio } from "./scrapbook-layout.mjs";
 import { cropView } from "./crop.mjs";
 import { runsOf } from "./rich-text.mjs";
+import { FILM, fitRect, sameShape, signCard } from "./creative.mjs";
 const safePhoto = (photo) =>
   typeof photo !== "string"
     ? ""
@@ -40,6 +41,29 @@ function wrapText(ctx, text, x, y, width, lineHeight, maxLines) {
     if (char !== "\n") line += char;
   }
   if (row < maxLines) ctx.fillText(line, x, y + row * lineHeight);
+}
+// V2 · Titles on the cover / closing card: English breaks between words
+// (Chinese anywhere); returns the number of lines drawn, so what comes under
+// the title moves down instead of overlapping it.
+function wrapWords(ctx, text, x, y, width, lineHeight, maxLines) {
+  const bits = String(text || "").match(/[A-Za-z0-9'’.,:;!?&()\-–—]+\s*|\s+|./gu) || [];
+  const lines = [];
+  let line = "";
+  for (const bit of bits) {
+    if (line && ctx.measureText((line + bit).trimEnd()).width > width) {
+      lines.push(line.trimEnd());
+      line = bit.trimStart();
+    } else line += bit;
+  }
+  if (line.trim()) lines.push(line.trimEnd());
+  const shown = lines.slice(0, maxLines);
+  if (lines.length > maxLines) {
+    let last = shown[maxLines - 1];
+    while (last && ctx.measureText(`${last}…`).width > width) last = last.slice(0, -1);
+    shown[maxLines - 1] = `${last.trimEnd()}…`;
+  }
+  shown.forEach((l, i) => ctx.fillText(l, x, y + i * lineHeight));
+  return shown.length;
 }
 // The same wrapping for words with bold / italic / underline / strikethrough
 // on parts of them (V10.6). Without marks it is exactly wrapText. Each piece
@@ -621,20 +645,25 @@ function download(href, name) {
   link.click();
 }
 // The first page of a shared book: its cover photo, title and dates.
-export async function renderBookTitleCanvas({ title = "", description = "", coverSrc = "", line = "", color = "#7D8E66" } = {}) {
+// V2 · The cover page has the same shape as the book's pages (9:16 for a
+// phone memory book, 4:5 otherwise): turning from the cover to page one in a
+// PDF never changes the page size. `height` 1920 or 1350.
+export async function renderBookTitleCanvas({ title = "", description = "", coverSrc = "", line = "", color = "#7D8E66", height = 1350 } = {}) {
+  const H = height === 1920 ? 1920 : 1350;
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
-  canvas.height = 1350;
+  canvas.height = H;
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#FBF8F1";
-  ctx.fillRect(0, 0, 1080, 1350);
+  ctx.fillRect(0, 0, 1080, H);
   const sans = '"PingFang SC", -apple-system, "Helvetica Neue", "Noto Sans SC", sans-serif';
   ctx.fillStyle = "#9A8F80";
   ctx.font = `600 28px ${sans}`;
   ctx.textAlign = "center";
-  ctx.fillText("L I T T L E   D A Y S", 540, 120);
+  ctx.fillText("C A P I D A Y", 540, 120);
   // Cover photo in a soft frame (or the book's colour).
-  const box = { x: 150, y: 190, w: 780, h: 700 };
+  const box = H === 1920 ? { x: 110, y: 190, w: 860, h: 1240 } : { x: 150, y: 190, w: 780, h: 700 };
+  const below = box.y + box.h;
   ctx.save();
   ctx.shadowColor = "rgba(60,45,30,.18)";
   ctx.shadowBlur = 30;
@@ -664,13 +693,13 @@ export async function renderBookTitleCanvas({ title = "", description = "", cove
   }
   ctx.fillStyle = "#2B2622";
   ctx.font = `600 66px ${sans}`;
-  wrapText(ctx, title, 540, 1010, 900, 80, 2);
+  const titleLines = wrapWords(ctx, title, 540, below + 120, 900, 80, 2);
   ctx.fillStyle = "#7A7166";
   ctx.font = `32px ${sans}`;
-  if (description) wrapText(ctx, description, 540, 1120, 860, 46, 2);
+  if (description) wrapWords(ctx, description, 540, below + 120 + titleLines * 80 + 30, 860, 46, titleLines > 1 ? 1 : 2);
   ctx.fillStyle = "#9A8F80";
   ctx.font = `500 30px ${sans}`;
-  ctx.fillText(line, 540, 1260);
+  ctx.fillText(line, 540, H - 90);
   return canvas;
 }
 // A 9:16 picture for Stories: the page centred on paper, with a small
@@ -920,6 +949,17 @@ export async function exportJournalVideo(editor, options = {}) {
     }
   }
   const stream = canvas.captureStream(30);
+  if (audio && audio.state !== "running") {
+    // Sound that cannot start would cut the start of the film (WebKit): wait
+    // a moment; if it still cannot play, make the film without sound.
+    await Promise.race([audio.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+    if (audio.state !== "running") {
+      audio.close?.().catch?.(() => {});
+      audio = null;
+      mix = null;
+      options.onNoSound?.();
+    }
+  }
   mix?.stream.getAudioTracks().forEach((track) => stream.addTrack(track));
   const mime =
     ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find(
@@ -988,5 +1028,302 @@ export async function exportJournalVideo(editor, options = {}) {
   const url = URL.createObjectURL(blob);
   download(url, fileName(editor, options, type.includes("mp4") ? "mp4" : "webm"));
   setTimeout(() => URL.revokeObjectURL(url), 20000);
+  return blob;
+}
+
+// ---------- V2 · Memory Film (Storybook V1) ----------
+// The closing card of a film: the book's title, its dates and a quiet line.
+export function renderFilmEndCanvas({ title = "", line = "", motto = "", height = 1920 } = {}) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#FBF8F1";
+  ctx.fillRect(0, 0, 1080, height);
+  const sans = '"PingFang SC", -apple-system, "Helvetica Neue", "Noto Sans SC", sans-serif';
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#2B2622";
+  ctx.font = `600 64px ${sans}`;
+  wrapWords(ctx, title, 540, height / 2 - 60, 880, 80, 2);
+  ctx.fillStyle = "#8A8072";
+  ctx.font = `500 32px ${sans}`;
+  ctx.fillText(line, 540, height / 2 + 70);
+  if (motto) {
+    ctx.fillStyle = "#A99E8E";
+    ctx.font = `italic 30px ${sans}`;
+    ctx.fillText(motto, 540, height / 2 + 170);
+  }
+  return canvas;
+}
+// Records a Storybook film: page after page on a 9:16 canvas, with a soft
+// page turn between them; videos play in their frames (from the start, for as
+// long as their page is shown); the person's own voice recordings play over
+// their pages; the videos' own sound can be kept, lowered under a voice, or
+// muted. Nothing is uploaded and the book is not changed.
+// segments: [{ still: canvas (page without its videos), pageH: 1350|1920,
+//   videos: [{ layer, src }], voices: [src], duration }]
+// options: { sound, narration, signature, width, onProgress(sec, total),
+//   isCancelled() } → Blob (MP4 where the browser can, else WebM)
+export async function exportMemoryFilm(segments, options = {}) {
+  const W = options.width === 720 ? 720 : FILM.width,
+    H = Math.round((W * FILM.height) / FILM.width),
+    k = W / FILM.width;
+  const total = segments.reduce((sum, s) => sum + s.duration, 0);
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const sound = options.sound !== false,
+    narration = Boolean(options.narration);
+  const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
+  // segments may carry make(): the page is drawn only shortly before it is
+  // shown (and let go after), so a long book never holds every page at once.
+  const hasAudio = AudioCtx && (sound || narration) && options.audible !== false;
+  // options.audio: a context the app opened (and resumed) during the tap
+  // itself — WebKit only lets sound start from a tap.
+  let audio = hasAudio ? options.audio || new AudioCtx() : null;
+  let mix = audio?.createMediaStreamDestination();
+  if (audio) {
+    // Silence that never stops, so the film's sound track runs from 0 s.
+    try {
+      const hum = audio.createConstantSource ? audio.createConstantSource() : audio.createOscillator();
+      const quiet = audio.createGain();
+      quiet.gain.value = 0;
+      hum.connect(quiet).connect(mix);
+      hum.start();
+    } catch {}
+  }
+  // Where a page sits on the film, and the colour around it.
+  const place = (s) => {
+    const fills = sameShape(s.still.width, s.still.height, FILM.width, FILM.height);
+    s.rect = fills ? { x: 0, y: 0, w: FILM.width, h: FILM.height } : fitRect(s.still.width, s.still.height, FILM.width, FILM.height, 64);
+    s.fills = fills;
+    let tone = [244, 239, 230];
+    try {
+      const d = s.still.getContext("2d", { willReadFrequently: true }).getImageData(4, 4, 1, 1).data;
+      tone = [d[0], d[1], d[2]].map((v) => Math.round(v * 0.93));
+    } catch {}
+    s.tone = `rgb(${tone.join(",")})`;
+  };
+  for (const s of segments) s.els = null;
+  const media = (src, kind) =>
+    new Promise((done) => {
+      const el = document.createElement(kind);
+      el.preload = "auto";
+      el.playsInline = true;
+      el.crossOrigin = "anonymous";
+      el.muted = kind === "video" && !(sound && audio);
+      el.src = src;
+      const timer = setTimeout(() => done(el), 6000);
+      el.onloadeddata = el.oncanplay = () => {
+        clearTimeout(timer);
+        done(el);
+      };
+      el.onerror = () => {
+        clearTimeout(timer);
+        done(null);
+      };
+      el.load?.();
+    });
+  // Load a page's videos and voices (a little ahead of time).
+  const prepare = (s) =>
+    (s.ready ||= (async () => {
+      if (s.make) Object.assign(s, await s.make());
+      s.videos ||= [];
+      s.voices ||= [];
+      place(s);
+      const videos = (await Promise.all(s.videos.map(async (v) => ({ layer: v.layer, el: await media(v.src, "video") })))).filter((v) => v.el);
+      const voices = narration ? (await Promise.all(s.voices.map((src) => media(src, "audio")))).filter(Boolean) : [];
+      if (audio) {
+        for (const v of videos) {
+          if (!sound) continue;
+          v.gain = audio.createGain();
+          v.gain.gain.value = voices.length ? 0.25 : 1; // softer under the person's voice
+          audio.createMediaElementSource(v.el).connect(v.gain).connect(mix);
+        }
+        for (const el of voices) audio.createMediaElementSource(el).connect(mix);
+      }
+      s.els = { videos, voices };
+    })());
+  const drawPage = (s, x, alpha = 1) => {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x * k, 0);
+    ctx.scale(k, k);
+    ctx.fillStyle = s.tone;
+    ctx.fillRect(0, 0, FILM.width, FILM.height);
+    const r = s.rect;
+    if (!s.fills) {
+      ctx.save();
+      ctx.shadowColor = "rgba(60,45,30,.2)";
+      ctx.shadowBlur = 30;
+      ctx.shadowOffsetY = 10;
+      ctx.fillStyle = "#FFFDF8";
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.restore();
+    }
+    ctx.drawImage(s.still, r.x, r.y, r.w, r.h);
+    if (s.els?.videos.length) {
+      const scale = r.w / 1080;
+      const before = PH;
+      PH = s.pageH;
+      ctx.save();
+      ctx.translate(r.x, r.y);
+      ctx.scale(scale, scale);
+      ctx.beginPath();
+      ctx.rect(0, 0, 1080, PH);
+      ctx.clip();
+      for (const { layer, el } of s.els.videos) {
+        ctx.save();
+        ctx.translate((layer.x / 100) * 1080, (layer.y / 100) * PH);
+        ctx.rotate(((layer.rotation || 0) * Math.PI) / 180);
+        ctx.scale(layer.scale || 1, layer.scale || 1);
+        drawVideoLayer(ctx, el.readyState >= 2 ? el : null, layer);
+        ctx.restore();
+      }
+      ctx.restore();
+      PH = before;
+    }
+    ctx.restore();
+  };
+  const frame = (i, t) => {
+    const s = segments[i];
+    const next = segments[i + 1];
+    const turn = Math.min(FILM.turn, s.duration / 3);
+    const into = t - (s.duration - turn);
+    if (next && into > 0 && next.els) {
+      // The page turn: this page slides a little and dims; the next comes in from the right.
+      const p = Math.min(1, into / turn);
+      const ease = p * p * (3 - 2 * p);
+      drawPage(s, -ease * 220);
+      ctx.fillStyle = `rgba(30,24,18,${0.18 * ease})`;
+      ctx.fillRect(0, 0, W, H);
+      const x = (1 - ease) * FILM.width;
+      ctx.save();
+      ctx.shadowColor = "rgba(30,24,18,.35)";
+      ctx.shadowBlur = 40 * k;
+      ctx.shadowOffsetX = -12 * k;
+      ctx.fillStyle = next.tone;
+      ctx.fillRect(x * k, 0, W, H);
+      ctx.restore();
+      drawPage(next, x);
+    } else drawPage(s, 0);
+    if (options.signature) signCard(ctx, W, H, true);
+    // An invisible corner pixel that changes every frame keeps the stream
+    // moving where requestFrame is missing.
+    tickPixel = (tickPixel + 1) % 2;
+    ctx.fillStyle = s.tone;
+    ctx.globalAlpha = tickPixel ? 0.98 : 1;
+    ctx.fillRect(0, H - 1, 1, 1);
+    ctx.globalAlpha = 1;
+    pushFrame?.();
+  };
+  let tickPixel = 0;
+  if (!globalThis.MediaRecorder || !canvas.captureStream) throw Object.assign(new Error("film.unsupported"), { code: "unsupported" });
+  // WebKit (the iPhone app) only sends a frame when the picture changes, so a
+  // still page or the closing card came out shorter than planned: every tick
+  // asks for a frame of its own (requestFrame), whether it changed or not.
+  const stream = canvas.captureStream(30);
+  const videoTrack = stream.getVideoTracks()[0];
+  const pushFrame = () => {
+    try {
+      videoTrack?.requestFrame?.();
+    } catch {}
+  };
+  if (audio && audio.state !== "running") {
+    // Sound that cannot start would cut the start of the film (WebKit): wait
+    // a moment; if it still cannot play, make the film without sound.
+    await Promise.race([audio.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+    if (audio.state !== "running") {
+      audio.close?.().catch?.(() => {});
+      audio = null;
+      mix = null;
+      options.onNoSound?.();
+    }
+  }
+  mix?.stream.getAudioTracks().forEach((track) => stream.addTrack(track));
+  const mime =
+    ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((type) => globalThis.MediaRecorder?.isTypeSupported(type)) || "";
+  const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: W > 720 ? 6000000 : 3500000 } : {});
+  const chunks = [];
+  recorder.ondataavailable = (event) => event.data.size && chunks.push(event.data);
+  const stopped = new Promise((done) => (recorder.onstop = done));
+  let cancelled = false;
+  const cancelledNow = () => (cancelled ||= Boolean(options.isCancelled?.()));
+  await prepare(segments[0]);
+  if (segments[1]) prepare(segments[1]);
+  frame(0, 0);
+  recorder.start(500);
+  let done = 0;
+  try {
+    for (let i = 0; i < segments.length && !cancelledNow(); i++) {
+      const s = segments[i];
+      if (!s.els) {
+        // Still loading (a long video): hold the recording until it is ready.
+        recorder.state === "recording" && recorder.pause();
+        await s.ready;
+        recorder.state === "paused" && recorder.resume();
+      }
+      if (segments[i + 1]) prepare(segments[i + 1]);
+      if (segments[i + 2]) prepare(segments[i + 2]);
+      for (const { el } of s.els.videos) {
+        try {
+          el.currentTime = 0;
+        } catch {}
+        el.play().catch(() => {});
+      }
+      const voiceAt = 0.3;
+      let voicesOn = false;
+      const started = performance.now();
+      await new Promise((resolve) => {
+        const tick = () => {
+          const t = (performance.now() - started) / 1000;
+          if (!voicesOn && t >= voiceAt) {
+            voicesOn = true;
+            s.els.voices.forEach((el) => {
+              el.currentTime = 0;
+              el.play().catch(() => {});
+            });
+          }
+          frame(i, Math.min(t, s.duration));
+          options.onProgress?.(done + Math.min(t, s.duration), total);
+          if (cancelledNow() || t >= s.duration) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      // This page's media stop here (a video longer than its page is cut).
+      s.els.videos.forEach(({ el }) => el.pause());
+      s.els.voices.forEach((el) => el.pause());
+      done += s.duration;
+      if (i > 0 && segments[i - 1].make) segments[i - 1].still = null; // let a shown page go
+    }
+    // Hold the closing card a moment so the encoder writes its last frames.
+    if (!cancelled) {
+      const last = segments.length - 1;
+      const until = performance.now() + 400;
+      await new Promise((resolve) => {
+        const hold = () => {
+          frame(last, segments[last].duration);
+          if (performance.now() >= until) resolve();
+          else requestAnimationFrame(hold);
+        };
+        requestAnimationFrame(hold);
+      });
+    }
+  } finally {
+    if (recorder.state !== "inactive") recorder.stop();
+    await stopped;
+    stream.getTracks().forEach((track) => track.stop());
+    for (const s of segments) {
+      for (const v of s.els?.videos || []) v.el.removeAttribute("src");
+      for (const el of s.els?.voices || []) el.removeAttribute("src");
+    }
+    await audio?.close?.();
+  }
+  if (cancelled) throw Object.assign(new Error("export.cancelled"), { code: "cancelled" });
+  const type = recorder.mimeType || mime || "video/webm";
+  const blob = new Blob(chunks, { type });
+  if (!blob.size) throw new Error("export.videoFailed");
   return blob;
 }

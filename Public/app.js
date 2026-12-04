@@ -1,4 +1,4 @@
-import { MediaStore, migrateLegacyPhotos, mediaReferences, visitMediaReferences, errName } from "./js/media.mjs";
+import { MediaStore, migrateLegacyPhotos, mediaReferences, visitMediaReferences, errName, blobOf } from "./js/media.mjs";
 import * as MediaCheck from "./js/media-check.mjs";
 import {
   configureI18n,
@@ -37,7 +37,8 @@ import {
   tagsValue,
   fieldLabel,
 } from "./js/personal-ui.mjs";
-import { loadImage, exportJournalImage, exportJournalVideo, shareStory, renderJournalCanvas, renderBookTitleCanvas } from "./js/export.mjs";
+import { loadImage, exportJournalImage, exportJournalVideo, shareStory, renderJournalCanvas, renderBookTitleCanvas, exportMemoryFilm, renderFilmEndCanvas } from "./js/export.mjs";
+import * as Creative from "./js/creative.mjs";
 import { bookSharePages, limitPages, dateRange, buildPdf } from "./js/book-share.mjs";
 import * as Capiday from "./js/capiday-format.mjs";
 import * as Prompts from "./js/daily-prompts.mjs";
@@ -94,7 +95,7 @@ import { renderEdited, isIdentity, normalizeEdit } from "./js/photo-edit.mjs";
 import { openCropEditor } from "./js/crop-editor.mjs";
 import * as Crop from "./js/crop.mjs";
 import { SHAPES, shapeSize, shapeForSize } from "./js/shapes.mjs";
-import { frameAt, openPosterPicker } from "./js/poster-picker.mjs";
+import { frameAt, lightFrame, openPosterPicker } from "./js/poster-picker.mjs";
 import { collabSectionHTML } from "./js/collab-view.mjs";
 import {
   createMoment,
@@ -161,6 +162,8 @@ import * as Cap from "./js/captain.mjs";
 import * as Mem from "./js/memory-book.mjs";
 import { layoutPhonePage, PHONE_RATIO, PHONE_VARIANTS, DATE_TAG_SPOT } from "./js/phone-layout.mjs";
 import * as DateTag from "./js/date-tag.mjs";
+import * as Stories from "./js/stories.mjs";
+import { StoryRecorder, clock as recClock } from "./js/story-recorder.mjs";
 import { contentDays as stampContentDays } from "./js/recorded-days.mjs";
 
 // The iOS Swift shell opens index.html?shell=ios (and also injects this marker).
@@ -3370,6 +3373,17 @@ document.addEventListener("visibilitychange", () => {
 });
 let flipIndex = 0,
   flipTurn = 0;
+// V2 · One canvas for the whole book: the cover takes the shape of the
+// book's pages (9:16 for a phone memory book, else 4:5), so turning from the
+// cover to page one never changes the book's size or centre.
+function bookRatioOf(book) {
+  if (!book) return "4:5";
+  if (book.memory?.ratio === PHONE_RATIO) return PHONE_RATIO;
+  if (book.memory) return "4:5";
+  const pages = bookSharePages(state(), book.id);
+  const tall = pages.filter((p) => (p.moment || p.entry)?.pageRatio === PHONE_RATIO).length;
+  return pages.length && tall * 2 > pages.length ? PHONE_RATIO : "4:5";
+}
 function flipPages(bookId) {
   // V10.41 (S1): sample days are not part of reading a book.
   return bookSharePages(state(), bookId);
@@ -3499,7 +3513,7 @@ function readerHTML() {
     // V10.99: the cover is the reading canvas itself (no paper card around
     // it), as large as the screen allows. Title, dates and the page count
     // stay for screen readers. A book with no pages offers its first page.
-    paper = `<article class="flip-page reader-page is-cover ${turn}"><div class="reader-cover-art">${coverHTML(book, ctx())}</div><div class="visually-hidden"><h2>${esc(book.title)}</h2>${book.description && !book.memory ? `<p>${esc(book.description)}</p>` : ""}<small>${esc(span)} · ${t("bookShare.pages", { count })}</small></div></article>`;
+    paper = `<article class="flip-page reader-page is-cover ${bookRatioOf(book) === PHONE_RATIO ? "cover-916" : "cover-45"} ${turn}"><div class="reader-cover-art">${coverHTML(book, ctx())}</div><div class="visually-hidden"><h2>${esc(book.title)}</h2>${book.description && !book.memory ? `<p>${esc(book.description)}</p>` : ""}<small>${esc(span)} · ${t("bookShare.pages", { count })}</small></div></article>`;
     if (!count && !isOurBook(book)) paper += `<div class="reader-first"><button class="primary" data-action="book-write" data-book="${esc(book.id)}">${t("lib.writeFirst")} →</button></div>`;
     else if (!count) paper += `<p class="reader-first quiet">${t("reader.empty")}</p>`;
     caption = "";
@@ -3934,7 +3948,7 @@ function openReaderThumbs() {
   const when = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { month: "short", day: "numeric" });
   // Not a <button>: a page can hold its own play button, and buttons cannot nest.
   const item = (at, inner, label, extra = "") => `<div class="reader-thumb ${at === flipIndex ? "current" : ""}" role="button" tabindex="0" data-action="reader-go" data-at="${at}" aria-current="${at === flipIndex}" aria-label="${at ? esc(label) : t("reader.coverEntry")}"><span class="reader-thumb-paper" inert>${inner}</span><small>${label}${extra}</small></div>`;
-  const cover = item(0, `<span class="reader-thumb-cover">${coverHTML(book, ctx())}</span>`, t("reader.coverEntry"));
+  const cover = item(0, `<span class="reader-thumb-cover ${bookRatioOf(book) === PHONE_RATIO ? "cover-916" : "cover-45"}">${coverHTML(book, ctx())}</span>`, t("reader.coverEntry"));
   const rest = pages.map(({ date, entry, moment }, i) => item(i + 1, sharedCanvasHTML(moment || entry, ctx(), { readOnly: true, dayPage: !moment }), `${i + 1} · ${esc(when(date))}`, entry.isDemo || moment?.isDemo ? ` <span class="badge">${t("entry.sample")}</span>` : draftTagHTML(date))).join("");
   const dialog = $("#choose-dialog");
   dialog.innerHTML = `<div class="choose-sheet kp reader-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("reader.thumbs")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div><p class="reader-sheet-note">${t("reader.thumbsHint", { count: pages.length })}</p><div class="reader-thumbs">${cover}${rest}</div></div>`;
@@ -3966,7 +3980,7 @@ function openReaderMore() {
   const exportGroup = `<div class="reader-menu-group reader-export">${wallRow}${item ? row('data-action="page-export" data-kind="png"', t("pageExport.png")) + row('data-action="page-export" data-kind="share"', t("pageExport.share")) + row('data-action="page-export" data-kind="pdf"', t("pageExport.pdf")) : ""}${row(`data-action="book-share" data-book="${esc(readerBook)}"`, t("pageExport.book"))}</div>`;
   const coverRow = item && isDayCover(item.entry) ? row(`data-action="day-cover-toggle" data-date="${esc(item.date)}" data-hide="${item.entry.dayCoverHidden ? "" : "1"}"`, t(item.entry.dayCoverHidden ? "cover.show" : "cover.hide")) : "";
   const dialog = $("#choose-dialog");
-  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${item ? esc(Reader.positionLabel(flipIndex, pages.length, t)) : t("reader.more")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>${checklist}<div class="reader-menu-group">${row(`data-action="pm-open" data-book="${esc(readerBook)}"`, t("pm.manage"))}${row(`data-action="book-style-open" data-book="${esc(readerBook)}"`, t("bs.open"))}${item ? row(`data-action="open-day" data-date="${esc(item.date)}"`, t("flip.openDay")) : ""}</div><div class="reader-menu-group">${row('data-action="music-sheet" data-target="book"', t("music.bookTitle"), track ? esc(trackName(track, languageCode())) : "")}${flipIndex > 0 ? row('data-action="reader-go" data-at="0"', t("reader.toCover")) : ""}${coverRow}<button class="privacy-row s2-toggle reader-controls-row" data-action="reader-controls" role="switch" aria-checked="${readerControlsAlways()}"><span><b>${t("reader.controlsAlways")}</b><small>${t("reader.controlsNote")}</small></span><i class="switch ${readerControlsAlways() ? "on" : ""}" aria-hidden="true"></i></button><button class="privacy-row s2-toggle reader-folio-row" data-action="reader-folio" role="switch" aria-checked="${folioOn()}"><span><b>${t("reader.folio")}</b><small>${t("reader.folioNote")}</small></span><i class="switch ${folioOn() ? "on" : ""}" aria-hidden="true"></i></button></div>${exportGroup}${item && !demo ? `<div class="reader-menu-group reader-keeper">${keeperAskHTML(item.date, item.moment?.id || "")}</div>` : ""}</div>`;
+  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${item ? esc(Reader.positionLabel(flipIndex, pages.length, t)) : t("reader.more")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>${checklist}<div class="reader-menu-group">${row(`data-action="pm-open" data-book="${esc(readerBook)}"`, t("pm.manage"))}${row(`data-action="book-style-open" data-book="${esc(readerBook)}"`, t("bs.open"))}${item ? row(`data-action="open-day" data-date="${esc(item.date)}"`, t("flip.openDay")) : ""}</div>${demo ? "" : `<div class="reader-menu-group reader-story">${row('data-action="story-reader"', t("bm.title"), item?.moment?.storyId ? t("bm.editThis") : "")}${state().books.find((b) => b.id === readerBook)?.memory ? row(`data-action="memory-dates" data-book="${esc(readerBook)}"`, t("dates.check")) : ""}</div>`}<div class="reader-menu-group">${row('data-action="music-sheet" data-target="book"', t("music.bookTitle"), track ? esc(trackName(track, languageCode())) : "")}${flipIndex > 0 ? row('data-action="reader-go" data-at="0"', t("reader.toCover")) : ""}${coverRow}<button class="privacy-row s2-toggle reader-controls-row" data-action="reader-controls" role="switch" aria-checked="${readerControlsAlways()}"><span><b>${t("reader.controlsAlways")}</b><small>${t("reader.controlsNote")}</small></span><i class="switch ${readerControlsAlways() ? "on" : ""}" aria-hidden="true"></i></button><button class="privacy-row s2-toggle reader-folio-row" data-action="reader-folio" role="switch" aria-checked="${folioOn()}"><span><b>${t("reader.folio")}</b><small>${t("reader.folioNote")}</small></span><i class="switch ${folioOn() ? "on" : ""}" aria-hidden="true"></i></button></div>${exportGroup}${item && !demo ? `<div class="reader-menu-group reader-keeper">${keeperAskHTML(item.date, item.moment?.id || "")}</div>` : ""}</div>`;
   if (!dialog.open) dialog.showModal();
 }
 // V10.78 · CAP-E004 · This one page, on its own: a PNG, the share sheet, or a
@@ -6593,6 +6607,8 @@ function fontsArrived() {
 // Lay out one page in the story's style (its own variant), replacing only
 // what the engine made before; the user's own stickers / text stay.
 function layoutStoryPage(target, isCover, date = null) {
+  // V2: a story page (回忆背后的故事) is built from its story, not from photos.
+  if (!isCover && target?.storyId) return refillStoryPage(target);
   const style = styleOf(target.layoutStyle || story?.style);
   const variant = Number(target.layoutVariant) || 0;
   const look = STYLE_LOOK[style];
@@ -9067,30 +9083,381 @@ function openSuggestedBook(preset) {
 // V10.98 · Share a book: one sheet — a preview, the whole book or chosen
 // pages, the PDF (works now, offline), and the interactive link (needs a
 // share server that is not set up yet: nothing is uploaded, it says so).
-let shareSel = null; // { book, mode: "all" | "pick", picked: Set<index> }
+// ---------- V2 · 分享与创作 (Creative Studio) ----------
+// One memory, many ways to show it: picture cards for social apps, a
+// Storybook film, a keepsake PDF — and later an interactive link. Every
+// output is made from a copy of the chosen pages; the book is never changed.
+// Private by default: stories, voice recordings and the CAPIDAY signature
+// are only added when switched on here; the choices are kept on the book
+// (book.share) for next time.
+const SHARE_DEFAULTS = Object.freeze({ out: "cards", ratio: "original", fmt: "png", length: "30", hideDate: false, stories: false, voice: false, sound: true, sign: false });
+const SHARE_OUTS = ["cards", "film", "pdf", "link"];
+let shareSel = null; // { book, mode: "all" | "pick", picked: Set<page key>, o: options }
+const sharePageKey = (p) => (p.moment ? p.moment.id : `day:${p.date}`);
+function shareOptsOf(book) {
+  const o = { ...SHARE_DEFAULTS, ...(book?.share || {}) };
+  if (!SHARE_OUTS.includes(o.out)) o.out = SHARE_DEFAULTS.out;
+  if (!Creative.CARD_RATIOS.includes(o.ratio)) o.ratio = SHARE_DEFAULTS.ratio;
+  if (!Creative.FILM_PRESETS.includes(String(o.length))) o.length = SHARE_DEFAULTS.length;
+  return o;
+}
+// The book's pages this output can show (story pages only when stories are on).
+function shareablePages(bookId, o) {
+  return bookSharePages(state(), bookId).filter((p) => o.stories || !p.moment?.storyId);
+}
+function sharePicked(sel) {
+  const pages = shareablePages(sel.book, sel.o);
+  return sel.mode === "pick" ? pages.filter((p) => sel.picked.has(sharePageKey(p))) : pages;
+}
+function rememberShare(bookId, o) {
+  store.update((next) => {
+    const book = next.books.find((b) => b.id === bookId);
+    if (book) book.share = { ...o };
+    return next;
+  });
+}
 function openShareSheet(bookId, { keep = false } = {}) {
   const book = state().books.find((b) => b.id === bookId);
   if (!book) return;
-  const pages = bookSharePages(state(), bookId);
-  if (!pages.length) return toast(t("bookShare.empty"));
-  if (!keep || shareSel?.book !== bookId) shareSel = { book: bookId, mode: "all", picked: new Set(pages.map((_, i) => i)) };
-  const range = dateRange(pages);
+  if (!bookSharePages(state(), bookId).length) return toast(t("bookShare.empty"));
+  if (!keep || shareSel?.book !== bookId) {
+    const o = shareOptsOf(book);
+    shareSel = { book: bookId, mode: "all", picked: new Set(shareablePages(bookId, o).map(sharePageKey)), o };
+  }
+  const o = shareSel.o;
+  const pages = shareablePages(bookId, o);
+  const range = dateRange(pages.length ? pages : bookSharePages(state(), bookId));
   const when = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "short", day: "numeric" });
   const span = range ? (range.from === range.to ? when(range.from) : `${when(range.from)} – ${when(range.to)}`) : "";
   const pick = shareSel.mode === "pick";
   const short = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { month: "short", day: "numeric" });
-  const grid = pick
-    ? `<div class="reader-thumbs share-pick">${pages.map(({ date, entry, moment }, i) => `<div class="reader-thumb share-thumb" role="button" tabindex="0" data-action="share-page" data-at="${i}" aria-pressed="${shareSel.picked.has(i)}" aria-label="${esc(`${i + 1} · ${short(date)}`)}"><span class="reader-thumb-paper" inert>${sharedCanvasHTML(moment || entry, ctx(), { readOnly: true, dayPage: !moment })}</span><small>${i + 1} · ${esc(short(date))}</small><i class="share-check" aria-hidden="true">✓</i></div>`).join("")}</div>`
+  const grid = pick && o.out !== "link"
+    ? `<div class="reader-thumbs share-pick">${pages.map(({ date, entry, moment }, i) => { const key = sharePageKey({ date, moment }); return `<div class="reader-thumb share-thumb" role="button" tabindex="0" data-action="share-page" data-key="${esc(key)}" aria-pressed="${shareSel.picked.has(key)}" aria-label="${esc(`${i + 1} · ${short(date)}`)}"><span class="reader-thumb-paper" inert>${sharedCanvasHTML(moment || entry, ctx(), { readOnly: true, dayPage: !moment })}</span><small>${i + 1} · ${esc(short(date))}</small><i class="share-check" aria-hidden="true">✓</i></div>`; }).join("")}</div>`
     : "";
-  const label = pick ? t("share.pdfPicked", { count: shareSel.picked.size }) : t("share.pdfAll", { count: pages.length });
+  const count = sharePicked(shareSel).length;
+  const outTile = (out, glyph) => `<button class="cs-out" data-action="share-out" data-out="${out}" aria-pressed="${o.out === out}">${svIcon(glyph)}<b>${t(`cs.out.${out}`)}</b><small>${t(`cs.out.${out}.hint`)}</small></button>`;
+  const seg = (key, values) => `<div class="dt-seg cs-seg" role="group">${values.map(([v, text]) => `<button data-action="share-opt" data-key="${key}" data-value="${esc(v)}" aria-pressed="${String(o[key]) === String(v)}">${esc(text)}</button>`).join("")}</div>`;
+  const toggle = (key, name, hint, on = Boolean(o[key])) => `<button class="privacy-row s2-toggle cs-toggle" data-action="share-opt" data-key="${key}" data-value="${on ? "0" : "1"}" role="switch" aria-checked="${on}"><span><b>${name}</b>${hint ? `<small>${hint}</small>` : ""}</span><i class="switch ${on ? "on" : ""}" aria-hidden="true"></i></button>`;
+  const hasStories = bookSharePages(state(), bookId).some((p) => p.moment?.storyId) || (book.stories || []).length > 0;
+  const common = `<span class="small-label">${t("cs.include")}</span>${toggle("hideDate", t("cs.dates"), "", !o.hideDate)}${hasStories ? toggle("stories", t("cs.stories"), t("cs.storiesHint")) : ""}${toggle("sign", t("cs.sign"), t("cs.signHint"))}`;
+  let panel = "";
+  let go = "";
+  if (o.out === "cards") {
+    panel = `<span class="small-label">${t("cs.ratio")}</span>${seg("ratio", Creative.CARD_RATIOS.map((r) => [r, r === "original" ? t("cs.ratio.original") : r]))}<p class="save-help cs-ratio-note">${t("cs.ratioNote")}</p><span class="small-label">${t("cs.format")}</span>${seg("fmt", [["png", t("cs.fmt.png")], ["jpg", t("cs.fmt.jpg")]])}${common}<div class="cs-preview" id="cs-preview" aria-live="polite"><small>${t("cs.previewing")}</small></div>`;
+    go = `<button class="primary full-width" data-action="share-go" ${count ? "" : "disabled"}>${esc(t("cs.makeCards", { count: Math.min(count, CARD_LIMIT) }))}</button>${count > CARD_LIMIT ? `<p class="share-note">${t("cs.cardLimit", { count: CARD_LIMIT })}</p>` : ""}`;
+  } else if (o.out === "film") {
+    const plan = filmPlanFor(shareSel);
+    panel = `<span class="small-label">${t("cs.length")}</span>${seg("length", Creative.FILM_PRESETS.map((v) => [v, v === "full" ? t("cs.length.full") : t("cs.length.sec", { n: v })]))}${toggle("sound", t("cs.sound"), t("cs.soundHint"))}${toggle("voice", t("cs.voice"), t("cs.voiceHint"))}${common}<p class="cs-plan">${esc(t("cs.filmPlan", { sec: Math.round(plan.total), pages: plan.segments.length }))}${plan.dropped ? ` · ${esc(t("cs.filmDropped", { count: plan.dropped }))}` : ""}</p><p class="share-note">${t("cs.filmNote")}</p>`;
+    go = `<button class="primary full-width" data-action="share-go" ${count ? "" : "disabled"}>${t("cs.makeFilm")}</button>`;
+  } else if (o.out === "pdf") {
+    panel = common;
+    go = `<button class="primary full-width" data-action="share-pdf" data-book="${esc(book.id)}" ${count ? "" : "disabled"}>${esc(pick ? t("share.pdfPicked", { count }) : t("share.pdfAll", { count }))}</button><p class="share-note">${t("share.pdfNote")}</p>`;
+  } else {
+    // What a link WOULD carry (made on the phone, nothing uploaded): only the
+    // chosen pages and the media they use; stories and voices stay private.
+    const snap = Creative.buildShareSnapshot(book, sharePicked(shareSel), { hideDate: o.hideDate, includeStories: o.stories, includeVoice: false });
+    const kinds = snap.media.reduce((n, m) => ({ ...n, [m.kind]: (n[m.kind] || 0) + 1 }), {});
+    const would = t("cs.linkWould", { pages: snap.pages.length, photos: kinds.image || 0, videos: kinds.video || 0 });
+    panel = `<div class="share-link-card"><b>${t("share.linkTitle")}</b><small>${t("share.linkBody")}</small><small class="cs-link-would">${esc(would)}</small><button class="secondary" disabled aria-disabled="true">${t("share.linkSoon")}</button><small class="share-link-why">${t("share.linkWhy")}</small></div><button class="text-button share-manage" data-action="share-manage">${t("share.manage")}</button>`;
+  }
   const dialog = $("#choose-dialog");
-  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet share-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("share.title")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div><div class="share-preview"><span class="share-cover">${coverHTML(book, ctx())}</span><span class="share-copy"><b>${esc(book.title)}</b><small>${esc([span, t("bookShare.pages", { count: pages.length })].filter(Boolean).join(" · "))}</small><small>${t("share.private")}</small></span></div><div class="share-scope" role="group" aria-label="${esc(t("share.scope"))}"><button data-action="share-scope" data-scope="all" aria-pressed="${!pick}">${t("share.all")}</button><button data-action="share-scope" data-scope="pick" aria-pressed="${pick}">${t("share.pick")}</button></div>${grid}<button class="primary full-width" data-action="share-pdf" data-book="${esc(book.id)}">${esc(label)}</button><p class="share-note">${t("share.pdfNote")}</p><div class="share-link-card"><b>${t("share.linkTitle")}</b><small>${t("share.linkBody")}</small><button class="secondary" disabled aria-disabled="true">${t("share.linkSoon")}</button><small class="share-link-why">${t("share.linkWhy")}</small></div><button class="text-button share-manage" data-action="share-manage">${t("share.manage")}</button></div>`;
+  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet share-sheet cs-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("cs.title")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div><div class="share-preview"><span class="share-cover">${coverHTML(book, ctx())}</span><span class="share-copy"><b>${esc(book.title)}</b><small>${esc([span, t("bookShare.pages", { count: pages.length })].filter(Boolean).join(" · "))}</small><small>${t("cs.private")}</small></span></div><div class="cs-outs" role="group" aria-label="${esc(t("cs.outLabel"))}">${outTile("cards", "photos")}${outTile("film", "video")}${outTile("pdf", "book")}${outTile("link", "eye")}</div>${o.out === "link" ? "" : `<div class="share-scope" role="group" aria-label="${esc(t("share.scope"))}"><button data-action="share-scope" data-scope="all" aria-pressed="${!pick}">${t("share.all")}</button><button data-action="share-scope" data-scope="pick" aria-pressed="${pick}">${t("share.pick")}</button></div>`}${grid}<div class="cs-panel">${panel}</div>${go}</div>`;
+  if (!dialog.open) dialog.showModal();
+  if (o.out === "cards") cardPreview(shareSel);
+}
+// ---------- Memory Cards ----------
+const CARD_LIMIT = 20;
+let cardPreviewRun = 0;
+async function cardPreview(sel) {
+  const run = ++cardPreviewRun;
+  const first = sharePicked(sel)[0];
+  const box = () => $("#cs-preview");
+  if (!first) return box() && (box().innerHTML = "");
+  try {
+    const card = await drawCard(first, sel.o, { hd: false });
+    if (run !== cardPreviewRun || !box()) return;
+    box().innerHTML = `<img alt="${esc(t("cs.preview"))}" src="${card.toDataURL("image/jpeg", 0.8)}"><small>${t("cs.preview")}</small>`;
+  } catch {
+    if (run === cardPreviewRun && box()) box().innerHTML = "";
+  }
+}
+async function drawCard(p, o, { hd = true } = {}) {
+  const copy = Creative.sharePage(p.moment || p.entry, { hideDate: o.hideDate, includeStories: o.stories, includeVoice: true });
+  const pageCanvas = await renderJournalCanvas(copy, { ...exportOptionsFor(!p.moment, p.date, ""), scale: hd ? 2 : 1 });
+  return Creative.cardCanvas(pageCanvas, o.ratio, { signature: o.sign, hd });
+}
+let cardResult = null; // { files: File[], urls: string[] }
+async function makeCards(sel) {
+  if (busyMedia) return;
+  const book = state().books.find((b) => b.id === sel.book);
+  const list = sharePicked(sel).slice(0, CARD_LIMIT);
+  if (!book || !list.length) return toast(t("share.pickSome"));
+  rememberShare(sel.book, sel.o);
+  busyMedia = true;
+  let cancelled = false;
+  const dialog = $("#export-dialog");
+  $("#export-title").textContent = t("cs.makingCards");
+  $("#export-cancel").textContent = t("cancel");
+  $("#export-progress").style.width = "0%";
+  $("#export-time").textContent = "";
+  $("#export-cancel").onclick = () => (cancelled = true);
+  dialog.oncancel = (event) => {
+    event.preventDefault();
+    cancelled = true;
+  };
+  $("#choose-dialog").close();
+  dialog.showModal();
+  const jpg = sel.o.fmt === "jpg";
+  const base = `Capiday-${book.title.replace(/[\\/:*?"<>|]+/g, "").slice(0, 30) || "card"}`;
+  const files = [];
+  try {
+    for (let i = 0; i < list.length; i++) {
+      if (cancelled) throw Object.assign(new Error("cancelled"), { code: "cancelled" });
+      const canvas = await drawCard(list[i], sel.o);
+      if (canvasLooksBlank(canvas)) continue;
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, jpg ? "image/jpeg" : "image/png", 0.92));
+      if (blob) files.push(new File([blob], `${base}-${String(i + 1).padStart(2, "0")}.${jpg ? "jpg" : "png"}`, { type: blob.type }));
+      $("#export-progress").style.width = `${Math.round(((i + 1) / list.length) * 100)}%`;
+      $("#export-time").textContent = t("bookShare.progress", { now: i + 1, total: list.length });
+    }
+    if (!files.length) throw new Error("empty");
+    logEvent("cs_cards", { pages: files.length, kind: sel.o.ratio });
+    dialog.close();
+    openCardResult(files, sel);
+  } catch (error) {
+    if (error?.code === "cancelled") toast(t("export.cancelled"));
+    else {
+      console.warn("Cards failed", error?.name);
+      toast(t("cs.failed"));
+    }
+  } finally {
+    if (dialog.open) dialog.close();
+    busyMedia = false;
+  }
+}
+function releaseCardResult() {
+  cardResult?.urls.forEach((u) => URL.revokeObjectURL(u));
+  cardResult = null;
+}
+function openCardResult(files, sel) {
+  releaseCardResult();
+  cardResult = { files, urls: files.map((f) => URL.createObjectURL(f)), sel };
+  const canPhotos = nativePhotoSave() && (files[0].type === "image/png" || window.capidayFiles?.saveJPEG);
+  const dialog = $("#choose-dialog");
+  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet cs-result"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("cs.cardsReady", { count: files.length })}</b><button class="kp-x" data-action="cs-done" aria-label="${t("close")}">×</button></div><div class="cs-cards">${cardResult.urls.map((u, i) => `<img src="${u}" alt="${esc(t("cs.cardN", { n: i + 1 }))}">`).join("")}</div>${canPhotos ? `<button class="primary full-width" data-action="cs-save-photos">${t("cs.savePhotos")}</button>` : ""}<button class="${canPhotos ? "secondary" : "primary"} full-width" data-action="cs-share-cards">${t("cs.shareCards")}</button><button class="text-button" data-action="cs-back">${t("cs.back")}</button><p class="share-note">${t("cs.cardsNote")}</p></div>`;
   if (!dialog.open) dialog.showModal();
 }
-async function shareBook(bookId, { only = null } = {}) {
+async function shareFiles(files, title) {
+  if (navigator.canShare?.({ files })) {
+    try {
+      await navigator.share({ files, title });
+      return "shared";
+    } catch (error) {
+      if (error?.name === "AbortError") return "cancelled";
+    }
+  }
+  for (const file of files) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = /^[\w .()-]+\.\w+$/.test(file.name) ? file.name : `Capiday-${dateKey()}-${files.indexOf(file) + 1}.${file.name.split(".").pop()}`;
+    link.hidden = true;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  }
+  return "saved";
+}
+async function saveFilesToPhotos(files) {
+  let saved = 0;
+  for (const file of files) {
+    const answer = await saveToPhotos(file);
+    if (answer?.ok) saved++;
+    else if (answer?.reason === "denied" || answer?.reason === "restricted") {
+      await photosDenied();
+      return saved;
+    } else {
+      toast(t("cs.photosFailed"));
+      return saved;
+    }
+  }
+  return saved;
+}
+// ---------- Memory Film (Storybook V1) ----------
+function filmItemsFor(sel) {
+  const pages = sharePicked(sel);
+  const clipsOn = (page, kind) => (page?.layers || []).filter((l) => l.kind === kind).map((l) => (page.media || []).find((c) => c.id === l.clipId)).filter((c) => c && /^media:/.test(c.source || ""));
+  const items = [{ kind: "cover", video: 0, voice: 0 }];
+  for (const p of pages) {
+    const pg = p.moment || p.entry;
+    const videos = clipsOn(pg, "video");
+    const voices = sel.o.voice ? clipsOn(pg, "audio") : [];
+    items.push({ kind: pg?.storyId ? "story" : "page", page: p, video: Math.max(0, ...videos.map((c) => Number(c.duration) || 0)), voice: voices.reduce((sum, c) => sum + (Number(c.duration) || 0), 0), words: (pg?.layers || []).filter((l) => l.storyRole === "words").reduce((n, l) => n + String(l.text || "").length, 0) });
+  }
+  items.push({ kind: "end", video: 0, voice: 0 });
+  return items;
+}
+function filmPlanFor(sel) {
+  return Creative.filmPlan(filmItemsFor(sel), String(sel.o.length));
+}
+let filmResult = null; // { file, url }
+async function makeFilm(sel) {
+  if (busyMedia) return;
+  const book = state().books.find((b) => b.id === sel.book);
+  if (!book || !sharePicked(sel).length) return toast(t("share.pickSome"));
+  rememberShare(sel.book, sel.o);
+  const items = filmItemsFor(sel);
+  const plan = Creative.filmPlan(items, String(sel.o.length));
+  // Sound has to be switched on during the tap itself (iPhone): open it now.
+  const audible = items.some((it) => it.video > 0 || it.voice > 0) && (sel.o.sound || sel.o.voice);
+  let soundCtx = null;
+  if (audible) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      soundCtx = Ctx ? new Ctx() : null;
+      soundCtx?.resume().catch(() => {});
+    } catch {}
+  }
+  let noSound = false;
+  busyMedia = true;
+  let cancelled = false;
+  const dialog = $("#export-dialog");
+  $("#export-title").textContent = t("cs.makingFilm");
+  $("#export-cancel").textContent = t("cancel");
+  $("#export-progress").style.width = "0%";
+  $("#export-time").textContent = t("export.preparing");
+  $("#export-cancel").onclick = () => {
+    cancelled = true;
+    $("#export-time").textContent = t("export.cancelling");
+  };
+  dialog.oncancel = (event) => {
+    event.preventDefault();
+    cancelled = true;
+  };
+  $("#choose-dialog").close();
+  dialog.showModal();
+  document.querySelectorAll("#app audio, #app video").forEach((element) => element.pause());
+  music.stop();
+  const range = dateRange(sharePicked(sel));
+  const when = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "short", day: "numeric" });
+  const line = range ? (range.from === range.to ? when(range.from) : `${when(range.from)} – ${when(range.to)}`) : "";
+  const urlOf = async (ref) => (/^media:/.test(ref || "") ? await media.url(ref.slice(6), "film") : safePhoto(ref));
+  const segments = plan.segments.map(({ index, duration }) => {
+    const item = items[index];
+    return {
+      duration,
+      make: async () => {
+        if (item.kind === "cover") return { still: await renderBookTitleCanvas({ title: book.title, description: book.description || "", coverSrc: safePhoto(coverPhotoRef(book, catalog)), line, height: 1920 }), pageH: 1920, videos: [], voices: [] };
+        if (item.kind === "end") return { still: renderFilmEndCanvas({ title: book.title, line, motto: t("cs.motto"), height: 1920 }), pageH: 1920, videos: [], voices: [] };
+        const p = item.page;
+        const copy = Creative.sharePage(p.moment || p.entry, { hideDate: sel.o.hideDate, includeStories: sel.o.stories, includeVoice: sel.o.voice });
+        const still = await renderJournalCanvas(copy, { ...exportOptionsFor(!p.moment, p.date, ""), skipVideo: true });
+        const clip = (l) => (copy.media || []).find((c) => c.id === l.clipId);
+        const videos = [];
+        for (const l of copy.layers.filter((x) => x.kind === "video")) {
+          const c = clip(l);
+          const src = c && (await urlOf(c.source));
+          if (src) videos.push({ layer: l, src });
+        }
+        const voices = [];
+        if (sel.o.voice) for (const l of copy.layers.filter((x) => x.kind === "audio")) {
+          const c = clip(l);
+          const src = c && (await urlOf(c.source));
+          if (src) voices.push(src);
+        }
+        return { still, pageH: still.height, videos, voices };
+      },
+    };
+  });
+  try {
+    const blob = await exportMemoryFilm(segments, {
+      audible,
+      audio: soundCtx,
+      onNoSound: () => (noSound = true),
+      sound: sel.o.sound,
+      narration: sel.o.voice,
+      signature: sel.o.sign,
+      isCancelled: () => cancelled,
+      onProgress: (seconds, total) => {
+        $("#export-progress").style.width = `${Math.min(100, (seconds / total) * 100)}%`;
+        $("#export-time").textContent = t("cs.filmProgress", { now: formatDuration(seconds), total: formatDuration(total) });
+      },
+    });
+    const ext = blob.type.includes("mp4") ? "mp4" : "webm";
+    const file = new File([blob], `Capiday-${book.title.replace(/[\\/:*?"<>|]+/g, "").slice(0, 30) || "film"}.${ext}`, { type: blob.type });
+    logEvent("cs_film", { pages: plan.segments.length, seconds: Math.round(plan.total) });
+    dialog.close();
+    openFilmResult(file, sel);
+    if (noSound) toast(t("cs.filmNoSound"));
+  } catch (error) {
+    if (error?.code === "cancelled") toast(t("export.cancelled"));
+    else {
+      console.warn("Film failed", error?.name, error?.message);
+      toast(t(error?.code === "unsupported" ? "cs.filmUnsupported" : "cs.filmFailed"));
+      if (error?.code !== "unsupported") openShareSheet(sel.book, { keep: true });
+    }
+  } finally {
+    if (dialog.open) dialog.close();
+    media.release("film");
+    busyMedia = false;
+  }
+}
+function releaseFilmResult() {
+  if (filmResult?.url) URL.revokeObjectURL(filmResult.url);
+  filmResult = null;
+}
+function openFilmResult(file, sel) {
+  releaseFilmResult();
+  filmResult = { file, url: URL.createObjectURL(file), sel };
+  const canPhotos = nativePhotoSave() && window.capidayFiles?.saveVideo && /mp4|quicktime/.test(file.type);
+  const dialog = $("#choose-dialog");
+  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet cs-result"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("cs.filmReady")}</b><button class="kp-x" data-action="cs-done" aria-label="${t("close")}">×</button></div><video class="cs-film" src="${filmResult.url}#t=0.1" controls playsinline preload="auto"></video><small class="cs-film-size">${esc(`${(file.size / 1048576).toFixed(1)} MB · ${file.name.split(".").pop().toUpperCase()}`)}</small>${canPhotos ? `<button class="primary full-width" data-action="cs-save-film">${t("cs.savePhotos")}</button>` : ""}<button class="${canPhotos ? "secondary" : "primary"} full-width" data-action="cs-share-film">${t("cs.shareFilm")}</button><button class="text-button" data-action="cs-again">${t("cs.again")}</button><p class="share-note">${t("cs.filmDoneNote")}</p></div>`;
+  if (!dialog.open) dialog.showModal();
+}
+async function shareAction(name) {
+  if (name === "share-out") return;
+  if (name === "cs-done") {
+    $("#choose-dialog").close();
+    releaseCardResult();
+    releaseFilmResult();
+    return;
+  }
+  if (name === "cs-back" || name === "cs-again") {
+    const sel = cardResult?.sel || filmResult?.sel || shareSel;
+    releaseCardResult();
+    releaseFilmResult();
+    if (sel) {
+      shareSel = sel;
+      openShareSheet(sel.book, { keep: true });
+    }
+    return;
+  }
+  if (name === "cs-save-photos" && cardResult) {
+    const saved = await saveFilesToPhotos(cardResult.files);
+    if (saved) toast(t("cs.savedPhotos", { count: saved }));
+    return;
+  }
+  if (name === "cs-share-cards" && cardResult) {
+    const how = await shareFiles(cardResult.files, "Capiday");
+    if (how === "saved") toast(t("cs.downloaded", { count: cardResult.files.length }));
+    return;
+  }
+  if (name === "cs-save-film" && filmResult) {
+    const saved = await saveFilesToPhotos([filmResult.file]);
+    if (saved) toast(t("cs.filmSaved"));
+    return;
+  }
+  if (name === "cs-share-film" && filmResult) {
+    const how = await shareFiles([filmResult.file], "Capiday");
+    if (how === "saved") toast(t("cs.filmDownloaded"));
+  }
+}
+async function shareBook(bookId, { only = null, opts = null } = {}) {
   const book = state().books.find((b) => b.id === bookId);
   if (!book || busyMedia) return;
-  const all = bookSharePages(state(), bookId).filter((_, i) => !only || only.has(i));
+  // V2: the same choices as the other outputs (dates, stories); a copy of each page.
+  const o = opts || shareOptsOf(book);
+  const all = shareablePages(bookId, o).filter((p) => !only || only.has(sharePageKey(p)));
   if (!all.length) {
     toast(t("bookShare.empty"));
     return;
@@ -9117,12 +9484,13 @@ async function shareBook(bookId, { only = null } = {}) {
   try {
     const when = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "short", day: "numeric" });
     const line = `${range.from === range.to ? when(range.from) : `${when(range.from)} – ${when(range.to)}`} · ${t("bookShare.pages", { count: pages.length })}`;
-    const images = [await jpeg(await renderBookTitleCanvas({ title: book.title, description: book.description || "", coverSrc: safePhoto(coverPhotoRef(book, catalog)), line }))];
+    const images = [await jpeg(await renderBookTitleCanvas({ title: book.title, description: book.description || "", coverSrc: safePhoto(coverPhotoRef(book, catalog)), line, height: bookRatioOf(book) === PHONE_RATIO ? 1920 : 1350 }))];
     for (let i = 0; i < pages.length; i++) {
       if (cancelled) throw Object.assign(new Error("cancelled"), { code: "cancelled" });
       const { date, entry, moment } = pages[i];
       const firstOfDay = i === 0 || pages[i - 1].date !== date;
-      const canvas = await renderJournalCanvas(moment || entry, { ...exportOptionsFor(!moment, date, "", firstOfDay), skipVideo: true });
+      const copy = Creative.sharePage(moment || entry, { hideDate: o.hideDate, includeStories: o.stories, includeVoice: true });
+      const canvas = await renderJournalCanvas(copy, { ...exportOptionsFor(!moment, date, "", firstOfDay), skipVideo: true });
       images.push(await jpeg(canvas));
       $("#export-progress").style.width = `${Math.round(((i + 1) / pages.length) * 100)}%`;
       $("#export-time").textContent = t("bookShare.progress", { now: i + 1, total: pages.length });
@@ -9238,6 +9606,20 @@ function pmItems() {
 function pmOrdered(order, items = pmItems()) {
   return orderPages(items, { pageOrder: order, customOrder: pm.custom }).map(pageKey);
 }
+// V2 · 检查日期: the book's pages whose date is 待确认, chosen, with
+// "move to a date" open and "this is the right date" on.
+function openDateCheck(bookId) {
+  openPageManager({ bookId });
+  if (!pm) return;
+  const unsure = pmItems().filter((item) => item.moment?.dateUncertain).map(pageKey);
+  pm.selecting = true;
+  pm.selected = new Set(unsure);
+  pm.redate = unsure.length > 0;
+  pm.redateFix = true;
+  pm.redateTo = unsure[0]?.split("|")[0] || "";
+  pm.notice = unsure.length ? t("dates.checkNotice", { count: unsure.length }) : t("dates.allSure");
+  pmRender();
+}
 function openPageManager({ bookId = null, date = null } = {}) {
   if ($("#choose-dialog")?.open) $("#choose-dialog").close();
   if (date) {
@@ -9305,17 +9687,21 @@ function pmRender() {
     const index = sortable.indexOf(key);
     const moves = pm.selecting || fixed ? "" : `<span class="pm-moves"><button data-action="pm-move" data-key="${esc(key)}" data-dir="-1" aria-label="${esc(t("pm.up"))}" ${index <= 0 ? "disabled" : ""}>↑</button><button data-action="pm-move" data-key="${esc(key)}" data-dir="1" aria-label="${esc(t("pm.down"))}" ${index >= sortable.length - 1 ? "disabled" : ""}>↓</button></span>`;
     const edit = pm.selecting ? "" : `<button class="pm-edit" data-action="pm-edit" data-key="${esc(key)}" aria-label="${esc(t("pm.edit"))}">✎</button>`;
-    return `<div class="pm-card ${on ? "selected" : ""} ${fixed ? "fixed" : ""}" data-key="${esc(key)}"><button class="pm-open" data-action="${pm.selecting ? "pm-pick" : "pm-open"}" data-key="${esc(key)}" aria-pressed="${pm.selecting ? on : "false"}"><span class="pm-thumb ${thumb ? "" : "words"}">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" draggable="false">` : `<span>${esc(String(p.title || p.body || "").slice(0, 40))}</span>`}${pm.selecting ? `<i class="pm-check" aria-hidden="true">${on ? "✓" : ""}</i>` : ""}</span><span class="pm-meta"><b>${fixed ? "" : String(n).padStart(2, "0")}</b><small>${esc(shortDate(item.date))}${item.moment?.time ? ` · ${esc(item.moment.time)}` : ""}</small></span><span class="pm-title">${esc(label)}</span><span class="pm-kinds">${pmKinds(item)}</span></button>${moves}${edit}</div>`;
+    return `<div class="pm-card ${on ? "selected" : ""} ${fixed ? "fixed" : ""}" data-key="${esc(key)}"><button class="pm-open" data-action="${pm.selecting ? "pm-pick" : "pm-open"}" data-key="${esc(key)}" aria-pressed="${pm.selecting ? on : "false"}"><span class="pm-thumb ${thumb ? "" : "words"}">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" draggable="false">` : `<span>${esc(String(p.title || p.body || "").slice(0, 40))}</span>`}${pm.selecting ? `<i class="pm-check" aria-hidden="true">${on ? "✓" : ""}</i>` : ""}</span><span class="pm-meta"><b>${fixed ? "" : String(n).padStart(2, "0")}</b><small>${esc(shortDate(item.date))}${item.moment?.time ? ` · ${esc(item.moment.time)}` : ""}</small>${item.moment?.dateUncertain ? `<i class="pm-unsure">${t("dates.unsure")}</i>` : ""}</span><span class="pm-title">${esc(label)}</span><span class="pm-kinds">${pmKinds(item)}</span></button>${moves}${edit}</div>`;
   };
   const orderBar = pm.scope === "book" ? `<div class="pm-order" role="group" aria-label="${esc(t("pm.orderLabel"))}">${["date", "date-desc", "custom"].map((o) => `<button data-action="pm-order" data-order="${o}" class="${pm.order === o ? "selected" : ""}" aria-pressed="${pm.order === o}">${t("pm.order." + o)}</button>`).join("")}<button data-action="pm-bycapture">${t("pm.byCapture")}</button></div>` : `<div class="pm-order"><button class="text-button" data-action="pm-bytime">${t("pm.byTime")}</button></div>`;
   const grid = pm.keys.length ? `${cover ? `<div class="pm-grid pm-cover-row">${card(cover, 0)}</div>` : ""}<div class="pm-grid" data-pm-grid>${sortable.map((key, i) => card(key, i + 1)).join("")}</div>` : `<p class="pm-empty">${t("pm.empty")}</p>`;
   // V10.101: 复制 · 移到其他日期 · 删除 for the chosen pages (the day cover is not copied or moved).
   const movable = [...pm.selected].filter((k) => !k.endsWith("|")).length;
-  const redate = pm.redate ? `<div class="pm-redate" role="group"><label class="field">${t("pm.redateLabel", { count: movable })}<input type="date" data-pm-date value="${esc(pm.redateTo || [...pm.selected][0]?.split("|")[0] || dateKey())}"></label><div class="pm-redate-row"><button class="secondary" data-action="pm-redate-cancel">${t("cancel")}</button><button class="primary" data-action="pm-redate-go">${t("pm.redateGo")}</button></div><p class="save-help">${t("pm.redateNote")}</p></div>` : "";
+  const redate = pm.redate ? `<div class="pm-redate" role="group"><label class="field">${t("pm.redateLabel", { count: movable })}<input type="date" data-pm-date value="${esc(pm.redateTo || [...pm.selected][0]?.split("|")[0] || dateKey())}"></label><div class="pm-redate-row"><button class="secondary" data-action="pm-redate-cancel">${t("cancel")}</button><button class="primary" data-action="pm-redate-go">${t("pm.redateGo")}</button></div><label class="pm-fix"><input type="checkbox" data-pm-fix ${pm.redateFix ? "checked" : ""}><span>${t("dates.fixLabel")}</span></label><p class="save-help">${t(pm.redateFix ? "dates.fixNote" : "pm.redateNote")}</p></div>` : "";
   const foot = pm.selecting ? `${redate}<div class="pm-foot"><button class="secondary" data-action="pm-select">${t("pm.selectDone")}</button><button class="secondary" data-action="pm-dup" ${movable ? "" : "disabled"}>${t("pm.dup")}</button><button class="secondary" data-action="pm-redate" ${movable ? "" : "disabled"}>${t("pm.redate")}</button><button class="primary danger-fill" data-action="pm-delete" ${pm.selected.size ? "" : "disabled"}>${t("pm.delete", { count: pm.selected.size })}</button></div>` : "";
   const add = pm.scope === "book" && !pm.selecting ? `<button class="text-button pm-add" data-action="pm-add">＋ ${t("pm.add")}</button>` : "";
   dialog.innerHTML = `<header class="pm-top"><button class="text-button" data-action="pm-cancel">${t("cancel")}</button><b>${esc(title)}</b><button class="primary" data-action="pm-done">${t("pm.done")}</button></header><div class="pm-sub">${orderBar}${add}<button class="text-button pm-select" data-action="pm-select">${pm.selecting ? t("pm.selectDone") : t("pm.select")}</button></div>${pm.notice ? `<p class="pm-notice" role="status">${esc(pm.notice)}</p>` : `<p class="pm-hint">${t(pm.selecting ? "pm.selectHint" : "pm.hint")}</p>`}<div class="pm-body">${grid}</div>${foot}`;
   dialog.querySelector("[data-pm-date]")?.addEventListener("change", (event) => (pm.redateTo = event.target.value));
+  dialog.querySelector("[data-pm-fix]")?.addEventListener("change", (event) => {
+    pm.redateFix = event.target.checked;
+    pmRender();
+  });
   if (!dialog.open) dialog.showModal();
 }
 // ---------- V10.101 · 复制 · 移到其他日期 · 按拍摄时间 ----------
@@ -9370,14 +9756,37 @@ function pmDuplicate() {
 function pmRedate() {
   const to = pm.redateTo || $("#page-manager [data-pm-date]")?.value || "";
   if (!DateTag.validDate(to)) return toast(t("pm.redatePick"));
+  const fix = Boolean(pm.redateFix);
+  // V2: a moment's story pages go with it (they belong to that moment).
+  if (pm.bookId) {
+    const book = state().books.find((b) => b.id === pm.bookId);
+    const mine = new Set([...pm.selected].map((k) => k.split("|")[1]));
+    const linked = new Set(bookStories(book).filter((st) => st.scope === "moment" && mine.has(st.momentId)).map((st) => st.id));
+    if (linked.size) for (const item of pmItems()) if (item.moment?.storyId && linked.has(item.moment.storyId)) pm.selected.add(pageKey(item));
+  }
+  // V2: "this is the right date" also for pages already on that day (clears 待确认).
+  const stay = fix ? [...pm.selected].filter((k) => !k.endsWith("|") && k.split("|")[0] === to) : [];
   const keys = [...pm.selected].filter((k) => !k.endsWith("|") && k.split("|")[0] !== to);
-  if (!keys.length) {
+  if (!keys.length && !stay.length) {
     pm.redate = false;
     return pmRender();
   }
   flushDraft();
   const moved = new Map();
+  const fixPage = (page) => {
+    page.captureDate = to;
+    page.dateSource = "user";
+    page.dateFixedAt = new Date().toISOString();
+    delete page.dateUncertain;
+  };
   store.update((next) => {
+    for (const key of stay) {
+      const [date, momentId] = key.split("|");
+      for (const day of readCopies(date)(next)) {
+        const m = (day.moments || []).find((x) => x.id === momentId);
+        if (m) fixPage(m);
+      }
+    }
     for (const key of keys) {
       const [date, momentId] = key.split("|");
       let page = null;
@@ -9390,8 +9799,10 @@ function pmRedate() {
         removeMoment(day, momentId);
       }
       if (!page) continue;
-      // Its date tag keeps the day its photos were taken.
-      if (!hasDateTag(page) && page.layers?.some((l) => l.bind === "date")) page.captureDate = date;
+      // Its date tag keeps the day its photos were taken — unless the person
+      // says this is the right date (V2: a correction, e.g. a video dated by its export).
+      if (fix) fixPage(page);
+      else if (!hasDateTag(page) && page.layers?.some((l) => l.bind === "date")) page.captureDate = date;
       let entry = next.entries.find((e) => e.date === to && !e.isDemo);
       if (!entry) {
         next.entries = next.entries.filter((e) => !(e.date === to && e.isDemo));
@@ -9406,15 +9817,27 @@ function pmRedate() {
     }
   });
   reloadEditorFor([to, ...keys.map((k) => k.split("|")[0])]);
+  if (editor?.date === to) for (const key of stay) {
+    const m = (editor.moments || []).find((x) => x.id === key.split("|")[1]);
+    if (m) fixPage(m);
+  }
   pm.keys = pm.keys.map((k) => moved.get(k) || k);
   if (Array.isArray(pm.custom)) pm.custom = pm.custom.map((k) => moved.get(k) || k);
+  // The saved order follows the moved pages at once (their keys changed).
+  if (pm.bookId && moved.size)
+    store.update((next) => {
+      const book = next.books.find((b) => b.id === pm.bookId);
+      if (book && Array.isArray(book.customOrder)) book.customOrder = book.customOrder.map((k) => moved.get(k) || k);
+    });
+  if (pm.bookId) refreshBookRange(pm.bookId);
   pm.redate = false;
+  pm.redateFix = false;
   pm.selected = new Set();
   pm.selecting = false;
-  logEvent("pages_redated", { count: moved.size });
+  logEvent("pages_redated", { count: moved.size, fixed: fix ? moved.size + stay.length : 0 });
   pmRender();
   render();
-  toast(t("pm.redated", { count: moved.size, date: shortDate(to) }));
+  toast(fix ? t("dates.fixed", { count: moved.size + stay.length, date: shortDate(to) }) : t("pm.redated", { count: moved.size, date: shortDate(to) }));
 }
 // The book in the order its photos were taken (each page by its first capture time).
 function pmByCapture() {
@@ -9504,6 +9927,7 @@ async function pmDelete() {
     });
     if (editor?.date === date) for (const momentId of ids) if (momentId) removeMoment(editor, momentId);
   }
+  if (pm.bookId) refreshBookRange(pm.bookId);
   logEvent("pages_deleted", { count: keys.length });
   pm.selected = new Set();
   pm.selecting = false;
@@ -9547,6 +9971,9 @@ function pmAction(name, target) {
     return true;
   } else if (name === "pm-redate") {
     pm.redate = true;
+    // V2: pages whose date is 待确认 are corrected, not just moved.
+    const items = new Map(pmItems().map((item) => [pageKey(item), item]));
+    pm.redateFix = [...pm.selected].some((k) => items.get(k)?.moment?.dateUncertain);
   } else if (name === "pm-redate-cancel") {
     pm.redate = false;
   } else if (name === "pm-redate-go") {
@@ -11061,6 +11488,20 @@ async function action(target) {
   }
   if (actionName === "memory-line-save") {
     const text = String($("#choose-dialog [data-mem-line]")?.value || "").trim();
+    // V2: the line is this moment's story (回忆背后的故事), shown under its photos.
+    const bookId = memoryStudio?.bookId;
+    const book = state().books.find((b) => b.id === bookId);
+    const at = book ? findBookMoment(state(), target.dataset.moment) : null;
+    const own = at?.moment.storyLine ? bookStories(book).find((x) => x.id === at.moment.storyLine) : null;
+    if (book && at) {
+      updateMemoryPage(target.dataset.date, target.dataset.moment, (m) => {
+        m.title = "";
+        delete m.storyLine;
+      });
+      if (own && !text) deleteStory(bookId, own.id);
+      else if (text) saveStory(bookId, own ? { ...own, text } : Stories.newStory({ id: id(), scope: "moment", date: at.date, momentId: at.moment.id, text, experienceDate: DateTag.captureDateOf(at.moment, at.date) }));
+      else updateMemoryPage(target.dataset.date, target.dataset.moment, (m, date) => !m.layoutEdited && layoutStoryPage(m, false, date));
+    } else
     updateMemoryPage(target.dataset.date, target.dataset.moment, (m, date) => {
       m.title = text;
       if (!m.layoutEdited) layoutStoryPage(m, false, date);
@@ -11083,6 +11524,36 @@ async function action(target) {
     return openReader(memoryStudio?.bookId, `${target.dataset.date}|${target.dataset.moment}`);
   }
   if (actionName === "memory-read" && memoryStudio?.bookId) return openReader(memoryStudio.bookId, Reader.COVER);
+  if (actionName === "memory-title-idea" && memoryStudio?.bookId) {
+    const title = String(target.dataset.title || "").trim().slice(0, 40);
+    if (!title) return;
+    store.update((s) => {
+      const book = s.books.find((b) => b.id === memoryStudio.bookId);
+      if (book) book.title = title;
+    });
+    logEvent("memory_title_idea", {});
+    return render();
+  }
+  if (actionName === "story-open") {
+    const bookId = target.dataset.book || memoryStudio?.bookId || readerBook;
+    return openStorySheet({ bookId, scope: target.dataset.scope || "book", date: target.dataset.date || "", momentId: target.dataset.moment || "", storyId: target.dataset.story || "" });
+  }
+  if (actionName === "story-reader") return openStoryFromReader();
+  if (actionName === "story-invite-yes") return openStoryScopes(target.dataset.book);
+  if (actionName === "story-invite-no") {
+    store.update((s) => {
+      const b = s.books.find((x) => x.id === target.dataset.book);
+      if (b?.memory) b.memory.invited = "later";
+    });
+    logEvent("story_invite", { answer: "later" });
+    $("#choose-dialog").close();
+    return toast(t("bm.laterNote"));
+  }
+  if (actionName === "story-scope-pick") return storyScopePick(target.dataset.book, target.dataset.scope);
+  if (actionName === "story-day-pick") return openStorySheet({ bookId: target.dataset.book, scope: "day", date: target.dataset.date });
+  if (actionName === "story-moment-pick") return openStorySheet({ bookId: target.dataset.book, scope: "moment", date: target.dataset.date, momentId: target.dataset.moment });
+  if (actionName?.startsWith("ss-")) return storySheetAction(actionName, target);
+  if (actionName === "memory-dates") return openDateCheck(target.dataset.book || memoryStudio?.bookId);
   if (actionName === "memory-save") return finishMemoryBook();
   if (actionName === "memory-discard") return discardMemoryBook();
   if (actionName === "close-dialog") $("#form-dialog").close();
@@ -11580,25 +12051,50 @@ async function action(target) {
     shareSel.mode = target.dataset.scope === "pick" ? "pick" : "all";
     return openShareSheet(shareSel.book, { keep: true });
   }
+  if (actionName === "share-out") {
+    if (!shareSel) return;
+    shareSel.o.out = SHARE_OUTS.includes(target.dataset.out) ? target.dataset.out : "cards";
+    return openShareSheet(shareSel.book, { keep: true });
+  }
+  if (actionName === "share-opt") {
+    if (!shareSel) return;
+    const key = target.dataset.key;
+    const v = target.dataset.value;
+    if (key === "hideDate") shareSel.o.hideDate = v !== "1"; // the row reads "show dates"
+    else if (["stories", "voice", "sound", "sign"].includes(key)) shareSel.o[key] = v === "1";
+    else if (key === "ratio" && Creative.CARD_RATIOS.includes(v)) shareSel.o.ratio = v;
+    else if (key === "fmt") shareSel.o.fmt = v === "jpg" ? "jpg" : "png";
+    else if (key === "length" && Creative.FILM_PRESETS.includes(v)) shareSel.o.length = v;
+    if (key === "stories") {
+      // Story pages join (or leave) the chosen pages with the switch.
+      for (const p of bookSharePages(state(), shareSel.book)) if (p.moment?.storyId) shareSel.o.stories ? shareSel.picked.add(sharePageKey(p)) : shareSel.picked.delete(sharePageKey(p));
+    }
+    return openShareSheet(shareSel.book, { keep: true });
+  }
   if (actionName === "share-page") {
     if (!shareSel) return;
-    const at = Number(target.dataset.at);
-    if (shareSel.picked.has(at)) shareSel.picked.delete(at);
-    else shareSel.picked.add(at);
-    target.setAttribute("aria-pressed", String(shareSel.picked.has(at)));
-    const go = $("#choose-dialog [data-action='share-pdf']");
-    if (go) go.textContent = t("share.pdfPicked", { count: shareSel.picked.size });
-    return;
+    const key = target.dataset.key;
+    if (shareSel.picked.has(key)) shareSel.picked.delete(key);
+    else shareSel.picked.add(key);
+    return openShareSheet(shareSel.book, { keep: true });
+  }
+  if (actionName === "share-go") {
+    const sel = shareSel;
+    if (!sel) return;
+    if (!sharePicked(sel).length) return toast(t("share.pickSome"));
+    if (sel.o.out === "film") return makeFilm(sel);
+    return makeCards(sel);
   }
   if (actionName === "share-pdf") {
     const sel = shareSel;
     if (!sel) return;
-    if (sel.mode === "pick" && !sel.picked.size) return toast(t("share.pickSome"));
+    if (sel.mode === "pick" && !sharePicked(sel).length) return toast(t("share.pickSome"));
     $("#choose-dialog").close();
-    shareSel = null;
-    await shareBook(sel.book, sel.mode === "pick" ? { only: new Set(sel.picked) } : {});
+    rememberShare(sel.book, sel.o);
+    await shareBook(sel.book, sel.mode === "pick" ? { only: new Set(sel.picked), opts: sel.o } : { opts: sel.o });
     return;
   }
+  if (actionName.startsWith("cs-")) return shareAction(actionName);
   if (actionName === "share-manage") return toast(t("share.noLinks"));
   if (actionName === "book-suggest") openSuggestedBook(target.dataset.preset);
   if (actionName === "greeting-name") return openNameSheet();
@@ -12469,6 +12965,16 @@ $("#memory-input").addEventListener("change", (event) => {
   event.target.value = "";
   if (!files.length || !memoryStudio) return;
   importMemory(files.map((file) => ({ load: async () => file })));
+});
+// V2 · 副标题 (the date line under the title): the person's own words, or empty.
+document.addEventListener("change", (event) => {
+  if (!event.target.matches?.("[data-memory-subtitle]") || !memoryStudio?.bookId) return;
+  const line = event.target.value.trim().slice(0, 60);
+  store.update((s) => {
+    const book = s.books.find((b) => b.id === memoryStudio.bookId);
+    if (book) book.description = line;
+  });
+  render();
 });
 document.addEventListener("change", (event) => {
   if (!event.target.matches?.("[data-memory-title]") || !memoryStudio?.bookId) return;
@@ -13830,7 +14336,7 @@ async function saveBookForm() {
       // change made while the dialog was open (管理页面, 整本书风格) is kept.
       store.update((next) => {
         const live = next.books.find((b) => b.id === book.id);
-        if (live) for (const key of ["pageOrder", "customOrder", "bookStyle", "memory"]) key in live ? (book[key] = structuredClone(live[key])) : delete book[key];
+        if (live) for (const key of ["pageOrder", "customOrder", "bookStyle", "memory", "stories"]) key in live ? (book[key] = structuredClone(live[key])) : delete book[key];
         saveBook(next, book);
       });
     } catch (error) {
@@ -15989,7 +16495,7 @@ async function handleImageUpload(event, target) {
     } else if (target?.kind === "poster") {
       changeTarget((entry) => {
         const clip = entry.media.find((item) => item.id === target.clip);
-        if (clip) clip.poster = reference;
+        if (clip) Object.assign(clip, { poster: reference, posterChosen: true });
       });
       flushDraft();
     } else if (target?.kind === "story-cover") {
@@ -16132,7 +16638,7 @@ async function chooseVideoCover(clipId) {
   const posterId = await media.put(result.blob, { kind: "photo", name: `${clip.name} cover` });
   changeTarget((entry) => {
     const item = entry.media.find((c) => c.id === clipId);
-    if (item) item.poster = `media:${posterId}`;
+    if (item) Object.assign(item, { poster: `media:${posterId}`, posterChosen: true });
   });
   flushDraft();
   toast(t("poster.saved"));
@@ -16841,6 +17347,8 @@ async function start() {
     await migrateLegacyPhotos(store, media);
     // V10.97: files of a memory-book import the app was closed in the middle of.
     await cleanupMemoryImport().catch(() => {});
+    // V2: covers for videos that have none (or a black one), in the background.
+    setTimeout(() => fixVideoPosters().catch(() => {}), 2500);
   } catch (error) {
     warning = t("media.migrationFailed");
     console.warn("Media initialization incomplete", error.name);
@@ -17111,6 +17619,91 @@ async function removeUnusedMedia(ids) {
 }
 // An import the app was closed in the middle of: its files are not part of any
 // page, so they go (anything a page does use stays).
+// ---------- V2 · Video covers that are never black ----------
+// A video page shows its cover frame wherever the video itself is not loaded
+// (the shelf, thumbnails, the PDF). Videos imported before V2 may have none
+// (the frame took too long) or a black one (a fade-in at the first second).
+// Once per video, in the background: a lit frame is found and saved as its
+// cover (an image in the media store), so nothing is decoded again while
+// scrolling. A cover the person chose is never replaced; the video file is
+// only read, never changed.
+let postersRunning = false;
+function darkImage(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        c.width = 32;
+        c.height = Math.max(1, Math.round((32 * img.naturalHeight) / Math.max(1, img.naturalWidth)));
+        const g = c.getContext("2d", { willReadFrequently: true });
+        g.drawImage(img, 0, 0, c.width, c.height);
+        const data = g.getImageData(0, 0, c.width, c.height).data;
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 4) sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+        resolve(sum / (data.length / 4) < 24);
+      } catch {
+        resolve(false);
+      }
+    };
+    img.onerror = () => resolve(false);
+    img.src = src;
+  });
+}
+async function fixVideoPosters() {
+  if (postersRunning) return;
+  postersRunning = true;
+  try {
+    const todo = new Map();
+    for (const e of state().entries) {
+      for (const pg of [e, ...(e.moments || [])])
+        for (const c of pg.media || [])
+          if (c.kind === "video" && /^media:/.test(c.source || "") && !c.posterChosen && !c.posterChecked && !todo.has(c.id)) todo.set(c.id, { date: e.date, clip: c });
+    }
+    for (const { date, clip } of todo.values()) {
+      if (busyMedia) break;
+      let poster = "";
+      const current = clip.poster ? media.resolve(clip.poster) : "";
+      const needs = !current || (await darkImage(current));
+      if (needs) {
+        try {
+          const record = await media.get(clip.source.slice(6));
+          const blob = record && blobOf(record);
+          if (blob) {
+            const url = URL.createObjectURL(blob);
+            try {
+              const frame = await Promise.race([lightFrame(url, clip.duration || 0, 720), new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 15000))]);
+              const posterId = await media.put(frame, { kind: "photo", name: "cover" }, "app");
+              poster = `media:${posterId}`;
+            } finally {
+              URL.revokeObjectURL(url);
+            }
+          }
+        } catch {}
+      }
+      store.update((next) => {
+        for (const day of readCopies(date)(next))
+          for (const pg of [day, ...(day.moments || [])])
+            for (const c of pg.media || [])
+              if (c.id === clip.id) {
+                if (poster) c.poster = poster;
+                c.posterChecked = true;
+              }
+      });
+      if (editor?.date === date)
+        for (const pg of [editor, ...(editor.moments || [])])
+          for (const c of pg.media || [])
+            if (c.id === clip.id) {
+              if (poster) c.poster = poster;
+              c.posterChecked = true;
+            }
+      if (poster && page !== "studio") render();
+      await new Promise((r) => setTimeout(r, 120));
+    }
+  } finally {
+    postersRunning = false;
+  }
+}
 async function cleanupMemoryImport() {
   let session = null;
   try {
@@ -17140,6 +17733,8 @@ async function pickMemoryMedia() {
     }
     // Each file is read only when its turn comes (a long video is never held twice).
     const sources = answer.files.map((one) => ({
+      // V2: the date the iPhone app read (the video's own capture date, or the photo library's).
+      meta: { captured: typeof one.captured === "string" ? one.captured : "", library: typeof one.library === "string" ? one.library : "" },
       load: async () => {
         const response = await fetch(one.url);
         if (!response.ok) throw new Error("read");
@@ -17185,7 +17780,7 @@ const yieldToScreen = () => new Promise((resolve) => setTimeout(resolve, 0));
 async function importMemory(sources, { missing = 0 } = {}) {
   if (busyMedia) return toast(t("media.busy"));
   busyMedia = true;
-  memoryStudio = { step: "import", total: sources.length, done: 0, cancel: false, skipped: { dup: 0, big: 0, failed: 0, missing } };
+  memoryStudio = { step: "import", total: sources.length, done: 0, cancel: false, skipped: { dup: 0, big: 0, failed: 0, missing }, startedAt: Date.now() };
   render();
   const job = memoryStudio;
   const written = [];
@@ -17209,6 +17804,7 @@ async function importMemory(sources, { missing = 0 } = {}) {
             job.skipped.big++;
           } else {
             const info = await Mem.readVideoInfo(file);
+            const when = Mem.videoDate(info, { importedAt: job.startedAt, native: source.meta });
             const key = Mem.sameFileKey(file, info?.time);
             if (seen.has(key)) job.skipped.dup++;
             else {
@@ -17218,7 +17814,8 @@ async function importMemory(sources, { missing = 0 } = {}) {
               let poster = "";
               const url = URL.createObjectURL(file);
               try {
-                const frame = await Promise.race([frameAt(url, Math.min(1, (info?.duration || 2) * 0.25), 720), new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 8000))]);
+                // V2: a frame that is not black (a fade-in or a lens cap is never the cover).
+                const frame = await Promise.race([lightFrame(url, info?.duration || 0, 720), new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 12000))]);
                 const posterId = note(MediaStore.newId());
                 await media.put(frame, { kind: "photo", name: "cover" }, "app", posterId);
                 poster = `media:${posterId}`;
@@ -17226,11 +17823,15 @@ async function importMemory(sources, { missing = 0 } = {}) {
               URL.revokeObjectURL(url);
               const w = info?.width || 0,
                 h = info?.height || 0;
-              items.push({ kind: "video", ref: `media:${mediaId}`, name: file.name, mime: file.type || "video/quicktime", size: file.size, duration: info?.duration || 0, width: w, height: h, aspect: w && h ? w / h : 16 / 9, poster, time: info?.time ?? null, reliable: Number.isFinite(info?.time), timeSource: info?.time ? "video-meta" : "none", order });
+              items.push({ kind: "video", ref: `media:${mediaId}`, name: file.name, mime: file.type || "video/quicktime", size: file.size, duration: info?.duration || 0, width: w, height: h, aspect: w && h ? w / h : 16 / 9, poster, time: when.time, day: when.day, reliable: when.reliable, timeSource: when.source, zone: when.zone, uncertain: when.uncertain, order });
             }
           }
         } else {
           const shot = await photoTime(file);
+          // V2: no capture time in the photo itself → the photo library's date
+          // (when the iPhone app could read it), marked 待确认; never the file's date.
+          const lib = !reliableTime(shot?.source) && source.meta?.library ? Date.parse(source.meta.library) : NaN;
+          const libOk = Number.isFinite(lib) && job.startedAt - lib > Mem.EXPORT_WINDOW_MS;
           const key = Mem.sameFileKey(file, shot?.time);
           if (seen.has(key)) job.skipped.dup++;
           else {
@@ -17239,7 +17840,8 @@ async function importMemory(sources, { missing = 0 } = {}) {
             const aspect = imageAspects.get(blob);
             const mediaId = note(MediaStore.newId());
             await media.put(blob, { kind: "photo", name: file.name, aspect }, "app", mediaId);
-            items.push({ kind: "photo", ref: `media:${mediaId}`, name: file.name, aspect, time: shot?.time ?? null, reliable: reliableTime(shot?.source), timeSource: shot?.source || "none", order });
+            const sure = reliableTime(shot?.source);
+            items.push({ kind: "photo", ref: `media:${mediaId}`, name: file.name, aspect, time: libOk ? lib : (shot?.time ?? null), reliable: sure || libOk, timeSource: libOk ? "photos-library" : shot?.source || "none", uncertain: !sure, order });
           }
         }
       } catch {
@@ -17267,10 +17869,17 @@ async function importMemory(sources, { missing = 0 } = {}) {
     const bookId = buildMemoryBook(items);
     // The files are part of pages now: nothing to clean up after a restart.
     writeImportSession(null);
-    memoryStudio = { step: "review", bookId, skipped: job.skipped, undated: memoryStudio?.undated || 0 };
+    memoryStudio = { step: "review", bookId, skipped: job.skipped, undated: memoryStudio?.undated || 0, invite: true };
     logEvent("memory_made", { photos: items.filter((i) => i.kind === "photo").length, videos: items.filter((i) => i.kind === "video").length, ...job.skipped });
     render();
     $("#app-scroll").scrollTop = 0;
+    // V2: once, lightly — "would you like to keep a little more of the story?"
+    setTimeout(() => {
+      if (memoryStudio?.step === "review" && memoryStudio.bookId === bookId && memoryStudio.invite && page === "memory") {
+        memoryStudio.invite = false;
+        openStoryInvite(bookId);
+      }
+    }, 450);
   } catch (error) {
     // Something failed before the book was made: nothing of it stays.
     await removeUnusedMedia(written).catch(() => {});
@@ -17293,7 +17902,11 @@ function memoryMoment(entry, items, { bookId, date, first, variant, style, ratio
   // V10.101: the date shown is the date tag (from the photos' capture day); the time stays a time.
   const m = createMoment(entry, { time: lead ? clockLabel(lead.time) : "" });
   m.bookId = bookId;
-  m.captureDate = lead ? Mem.dayKeyOf(lead.time) : date;
+  m.captureDate = lead ? (/^\d{4}-\d{2}-\d{2}$/.test(lead.day || "") ? lead.day : Mem.dayKeyOf(lead.time)) : date;
+  // V2 · where the date came from; 待确认 when no item on the page has a sure capture date.
+  m.dateSource = lead?.timeSource || "neighbour";
+  if (!items.some((i) => i.reliable && !i.uncertain)) m.dateUncertain = true;
+  m.importedAt = new Date().toISOString();
   if (ratio === PHONE_RATIO) m.pageRatio = PHONE_RATIO;
   m.layoutTemplate = "scrapbook";
   m.layoutStyle = style;
@@ -17301,7 +17914,7 @@ function memoryMoment(entry, items, { bookId, date, first, variant, style, ratio
   if (lead) m.capturedAt = new Date(lead.time).toISOString();
   for (const [order, item] of items.entries()) {
     if (item.kind === "video") {
-      const clip = { id: id(), kind: "video", name: item.name, mime: item.mime, size: item.size, duration: item.duration, source: item.ref, poster: item.poster || "", ...(item.width && item.height ? { width: item.width, height: item.height } : {}) };
+      const clip = { id: id(), kind: "video", name: item.name, mime: item.mime, size: item.size, duration: item.duration, source: item.ref, poster: item.poster || "", ...(item.poster ? { posterChecked: true } : {}), ...(item.width && item.height ? { width: item.width, height: item.height } : {}), ...(Number.isFinite(item.time) ? { capturedAt: new Date(item.time).toISOString() } : {}), dateSource: item.timeSource || "none", ...(item.zone ? { zone: item.zone } : {}) };
       m.media.push(clip);
       const shape = shapeForSize(item.width, item.height);
       m.layers.push(mediaLayer(clip, { shape, ...shapeSize(shape), aspect: Math.round(item.aspect * 1000) / 1000 }));
@@ -17388,6 +18001,559 @@ function reloadEditorFor(dates) {
 // Every page of the book, in reading order: { date, moment }.
 function memoryPagesOf(bookId) {
   return bookSharePages(state(), bookId).filter((p) => p.moment);
+}
+// ---------- V2 · The Behind the Moments sheets ----------
+// After a book is made: one light question, two equal answers. Then (only if
+// wanted) which part, and the story sheet: a few words, a longer story or the
+// person's own voice — any of them, or several, at any time later. A
+// question for inspiration only when asked, one at a time. Nothing is
+// required; a book without words is complete.
+function openStoryInvite(bookId) {
+  const book = state().books.find((b) => b.id === bookId);
+  if (!book) return;
+  store.update((s) => {
+    const b = s.books.find((x) => x.id === bookId);
+    if (b?.memory && !b.memory.invited) b.memory.invited = "asked";
+  });
+  logEvent("story_invite", { answer: "shown" });
+  $("#choose-dialog").innerHTML = `<div class="choose-sheet mem-sheet story-invite"><div class="choose-grabber" aria-hidden="true"></div><h2>${t("bm.inviteTitle")}</h2><p>${t("bm.inviteBody")}</p><div class="story-invite-acts"><button class="secondary" data-action="story-invite-yes" data-book="${esc(bookId)}">${t("bm.inviteYes")}</button><button class="secondary" data-action="story-invite-no" data-book="${esc(bookId)}">${t("bm.inviteNo")}</button></div></div>`;
+  if (!$("#choose-dialog").open) $("#choose-dialog").showModal();
+}
+function openStoryScopes(bookId) {
+  logEvent("story_invite", { answer: "yes" });
+  const opt = (scope) => `<button class="story-scope-opt" data-action="story-scope-pick" data-book="${esc(bookId)}" data-scope="${scope}"><b>${t("bm.scope." + scope)}</b><small>${t("bm.scopeNote." + scope)}</small></button>`;
+  $("#choose-dialog").innerHTML = `<div class="choose-sheet mem-sheet story-scopes"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("bm.whichPart")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>${opt("moment")}${opt("day")}${opt("book")}</div>`;
+  if (!$("#choose-dialog").open) $("#choose-dialog").showModal();
+}
+function storyScopePick(bookId, scope) {
+  if (scope === "book") return openStorySheet({ bookId, scope: "book" });
+  const pages = memoryPagesOf(bookId).filter((p) => !p.moment.storyId);
+  if (scope === "day") {
+    const days = [...new Set(pages.map((p) => p.date))];
+    $("#choose-dialog").innerHTML = `<div class="choose-sheet mem-sheet story-scopes"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><button class="text-button" data-action="story-invite-yes" data-book="${esc(bookId)}">‹ ${t("back")}</button><b>${t("bm.pickDay")}</b><span></span></div><div class="story-days">${days.map((d) => `<button class="secondary" data-action="story-day-pick" data-book="${esc(bookId)}" data-date="${d}">${esc(memoryDayLabel(d))}</button>`).join("")}</div></div>`;
+  } else {
+    $("#choose-dialog").innerHTML = `<div class="choose-sheet mem-sheet story-scopes"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><button class="text-button" data-action="story-invite-yes" data-book="${esc(bookId)}">‹ ${t("back")}</button><b>${t("bm.pickMoment")}</b><span></span></div><div class="mem-pages story-moments">${pages.map((p) => `<button class="mem-page" data-action="story-moment-pick" data-book="${esc(bookId)}" data-date="${p.date}" data-moment="${esc(p.moment.id)}">${memoryPageThumb(p.moment)}</button>`).join("")}</div></div>`;
+  }
+  if (!$("#choose-dialog").open) $("#choose-dialog").showModal();
+}
+// From the Reader: this page's story (or this story page), the book's on the cover.
+function openStoryFromReader() {
+  const pages = readerPages();
+  const item = flipIndex > 0 ? pages[flipIndex - 1] : null;
+  const book = state().books.find((b) => b.id === readerBook);
+  if (!book) return;
+  if (item?.moment?.storyId) {
+    const st = bookStories(book).find((x) => x.id === item.moment.storyId);
+    if (st) return openStorySheet({ bookId: book.id, scope: st.scope, date: st.date || "", momentId: st.momentId || "", storyId: st.id });
+  }
+  if (item?.moment) return openStorySheet({ bookId: book.id, scope: "moment", date: item.date, momentId: item.moment.id });
+  return openStorySheet({ bookId: book.id, scope: "book" });
+}
+let ss = null;
+// Closing the sheet by Esc / the backdrop never loses a recording silently.
+$("#choose-dialog").addEventListener("cancel", (event) => {
+  if (ss && (ss.rec?.busy || ss.rec?.blob) && document.querySelector("#choose-dialog .story-sheet")) {
+    event.preventDefault();
+    toast(t("bm.finishTakeFirst"));
+  }
+});
+$("#choose-dialog").addEventListener("close", () => {
+  if (ss && !document.querySelector("#choose-dialog .story-sheet")) return;
+  if (ss && !$("#choose-dialog").open) {
+    ss.rec?.discard();
+    if (ss.acquired) media.release("story-sheet");
+    ss = null;
+  }
+});
+function openStorySheet({ bookId, scope = "book", date = "", momentId = "", storyId = "", place = "" } = {}) {
+  const book = state().books.find((b) => b.id === bookId);
+  if (!book) return;
+  ss?.rec?.discard();
+  if (ss?.acquired) media.release("story-sheet");
+  ss = { bookId, scope, date, momentId, place: place || "open", storyId: "", text: "", audio: [], mode: "short", promptAt: -1, rec: null, firstDate: memoryPagesOf(bookId)[0]?.date || "" };
+  // The page's own day: what a moment / day story is about.
+  if (scope === "moment" && momentId) {
+    const at = findBookMoment(state(), momentId);
+    if (at) ss.date = at.date;
+  }
+  if (storyId) loadStoryIntoSheet(storyId);
+  logEvent("story_sheet", { scope });
+  renderStorySheet();
+}
+function loadStoryIntoSheet(storyId) {
+  const book = state().books.find((b) => b.id === ss.bookId);
+  const st = bookStories(book).find((x) => x.id === storyId);
+  if (!st) return;
+  Object.assign(ss, { storyId: st.id, scope: st.scope, date: st.date || ss.date, momentId: st.momentId || ss.momentId, place: st.place, text: st.text, audio: structuredClone(st.audio), mode: Stories.isShortLine(st) || !st.text ? "short" : "long" });
+  if (st.audio.length && !st.text) ss.mode = "voice";
+  media.acquire(st.audio.map((a) => a.source.slice(6)), "story-sheet").then(() => {
+    ss && (ss.acquired = true);
+    if (ss && $("#choose-dialog .story-sheet")) renderStorySheet();
+  });
+}
+function storyTargetLabel() {
+  if (ss.scope === "book") return t(ss.place === "end" ? "bm.target.bookEnd" : "bm.target.bookOpen");
+  if (ss.scope === "day") return `${memoryDayLabel(ss.date)} · ${t(ss.place === "end" ? "bm.target.dayEnd" : "bm.target.dayOpen")}`;
+  const pages = memoryPagesOf(ss.bookId);
+  const n = pages.findIndex((p) => p.moment.id === ss.momentId) + 1;
+  return t("bm.target.moment", { date: ss.date ? memoryDayLabel(ss.date) : "", n: n || "" });
+}
+function storyRecorderHTML() {
+  const r = ss.rec;
+  const st = r?.state || "idle";
+  const err = r?.error ? `<p class="story-rec-error" role="alert">${t("bm.rec." + r.error)}</p>` : "";
+  if (st === "starting") return `<div class="story-rec starting" id="story-rec" role="status"><span class="story-rec-dot"></span><b>${t("bm.rec.starting")}</b></div>`;
+  if (st === "recording" || st === "paused") {
+    const bars = Array.from({ length: 12 }, (_, i) => `<i style="height:${Math.round(18 + 70 * Math.max(0.05, (r.level || 0) * (0.55 + 0.45 * Math.sin(i * 1.7 + r.seconds))))}%"></i>`).join("");
+    return `<div class="story-rec ${st}" id="story-rec" role="status" aria-live="polite"><div class="story-rec-now"><span class="story-rec-dot"></span><b>${t(st === "recording" ? "bm.rec.on" : "bm.rec.paused")}</b><span class="story-rec-time">${recClock(r.seconds)}</span><span class="story-rec-level" aria-hidden="true">${bars}</span></div>${r.interrupted ? `<p class="story-rec-note">${t("bm.rec.interrupted")}</p>` : ""}<div class="story-rec-acts">${st === "recording" ? `<button class="secondary" data-action="ss-rec-pause">${t("bm.rec.pause")}</button>` : `<button class="secondary" data-action="ss-rec-resume">${t("bm.rec.resume")}</button>`}<button class="primary" data-action="ss-rec-stop">${t("bm.rec.stop")}</button></div></div>`;
+  }
+  if (st === "saving") return `<div class="story-rec" id="story-rec" role="status"><b>${t("bm.rec.saving")}</b></div>`;
+  if (st === "stopped") return `<div class="story-rec stopped" id="story-rec"><p class="story-rec-take"><b>${t("bm.rec.take", { time: recClock(r.seconds) })}</b><small>${t("bm.rec.takeNote")}</small></p><audio controls preload="auto" src="${esc(r.url)}"></audio><div class="story-rec-acts"><button class="secondary" data-action="ss-rec-again">${t("bm.rec.again")}</button></div></div>`;
+  return `<div class="story-rec idle ${ss.mode === "voice" ? "big" : ""}" id="story-rec">${err}<button class="${ss.mode === "voice" ? "primary" : "secondary"} story-rec-start" data-action="ss-rec-start"><span class="story-rec-dot" aria-hidden="true"></span>${t(ss.audio.length ? "bm.rec.startMore" : "bm.rec.start")}</button></div>`;
+}
+function refreshStoryRecorder() {
+  const box = document.getElementById("story-rec");
+  if (box && ss) box.outerHTML = storyRecorderHTML();
+}
+function renderStorySheet() {
+  if (!ss) return;
+  const book = state().books.find((b) => b.id === ss.bookId);
+  if (!book) return;
+  const lang = storyLang();
+  const scopes = ["moment", "day", "book"].filter((sc) => sc !== "moment" || ss.momentId).filter((sc) => sc !== "day" || ss.date);
+  const scopeRow = ss.storyId ? "" : `<div class="story-chips" role="group" aria-label="${esc(t("bm.scopeLabel"))}">${scopes.map((sc) => `<button data-action="ss-scope" data-scope="${sc}" aria-pressed="${ss.scope === sc}">${t("bm.chip." + sc)}</button>`).join("")}</div>`;
+  const placeRow = ss.scope === "moment" ? "" : `<div class="story-chips small" role="group" aria-label="${esc(t("bm.placeLabel"))}">${["open", "end"].map((pl) => `<button data-action="ss-place" data-place="${pl}" aria-pressed="${ss.place === pl}">${t(`bm.place.${ss.scope}.${pl}`)}</button>`).join("")}</div>`;
+  const earlier = Stories.storiesAt({ stories: bookStories(book) }, { scope: ss.scope, date: ss.date, momentId: ss.momentId });
+  const others = earlier.filter((x) => x.id !== ss.storyId);
+  const list = others.length || ss.storyId
+    ? `<div class="story-earlier"><span class="small-label">${t("bm.earlier")}</span>${others.map((x) => `<button class="story-card" data-action="ss-pick" data-id="${esc(x.id)}"><small>${esc(Stories.writtenLine(x, lang))}${x.place === "end" && x.scope !== "moment" ? ` · ${esc(t(`bm.place.${x.scope}.end`))}` : ""}</small><span>${esc(String(x.text || "").slice(0, 60) || t("bm.onlyVoice"))}</span>${x.audio.length ? `<i aria-hidden="true">♪ ${x.audio.length}</i>` : ""}</button>`).join("")}${ss.storyId ? `<button class="text-button story-new" data-action="ss-new">＋ ${t("bm.addAnother")}</button>` : ""}</div>`
+    : "";
+  const editing = ss.storyId ? bookStories(book).find((x) => x.id === ss.storyId) : null;
+  const editNote = editing ? `<p class="story-editing">${t("bm.editing", { when: Stories.writtenLine(editing, lang) })}</p>` : others.length ? `<p class="story-editing">${t("bm.newOne")}</p>` : "";
+  const modes = ["short", "long", "voice"].map((m) => `<button data-action="ss-mode" data-mode="${m}" aria-pressed="${ss.mode === m}">${t("bm.mode." + m)}</button>`).join("");
+  const prompt = ss.promptAt >= 0 ? Stories.promptAt(ss.scope, lang, ss.promptAt) : "";
+  const inspire = prompt
+    ? `<div class="story-prompt" role="note"><p>${esc(prompt)}</p><div><button class="text-button" data-action="ss-prompt-next">${t("bm.promptNext")}</button><button class="text-button" data-action="ss-prompt-off">${t("bm.promptOff")}</button></div></div>`
+    : `<button class="text-button story-inspire" data-action="ss-prompt">✦ ${t("bm.inspire")}</button>`;
+  const text = ss.mode === "voice" && !ss.text ? "" : `<label class="story-text"><span class="visually-hidden">${t("bm.textLabel")}</span><textarea data-story-text rows="${ss.mode === "long" ? 9 : 3}" maxlength="20000" placeholder="${esc(prompt || t(ss.mode === "long" ? "bm.placeholderLong" : "bm.placeholder"))}">${esc(ss.text)}</textarea></label>`;
+  const voices = ss.audio.length ? `<div class="story-voices"><span class="small-label">${t("bm.voices")}</span>${ss.audio.map((a) => `<div class="story-voice"><audio controls preload="none" src="${esc(media.resolve(a.source) || "")}"></audio><small>${esc(recClock(a.duration || 0))}</small><button class="text-button danger-text" data-action="ss-voice-remove" data-id="${esc(a.id)}">${t("bm.voiceRemove")}</button></div>`).join("")}</div>` : "";
+  const html = `<div class="choose-sheet mem-sheet story-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><button class="text-button" data-action="ss-cancel">${t("cancel")}</button><b>${t("bm.title")}</b><button class="primary" data-action="ss-save">${t("bm.save")}</button></div><p class="story-target">${esc(storyTargetLabel())}</p>${scopeRow}${placeRow}${list}${editNote}<div class="story-chips modes" role="group" aria-label="${esc(t("bm.modeLabel"))}">${modes}</div>${text}${inspire}${voices}${storyRecorderHTML()}${editing ? `<button class="text-button danger-text story-delete" data-action="ss-delete">${t("bm.delete")}</button>` : ""}<p class="s2-hint story-private">${t("bm.private")}</p></div>`;
+  const dialog = $("#choose-dialog");
+  dialog.innerHTML = html;
+  dialog.querySelector("[data-story-text]")?.addEventListener("input", (event) => {
+    if (ss) ss.text = event.target.value;
+  });
+  if (!dialog.open) dialog.showModal();
+}
+function storyRecorder() {
+  if (!ss.rec) ss.rec = new StoryRecorder({ mime: Voice.recordingMime(navigator.userAgent, (type) => globalThis.MediaRecorder?.isTypeSupported?.(type)), setSession: setAudioSession, onChange: () => refreshStoryRecorder() });
+  return ss.rec;
+}
+async function storySheetAction(name, target) {
+  if (!ss) return;
+  const keepText = () => {
+    const box = document.querySelector("#choose-dialog [data-story-text]");
+    if (box) ss.text = box.value;
+  };
+  keepText();
+  if (name === "ss-cancel") {
+    if ((ss.rec?.blob || ss.rec?.busy) && !(await askConfirm(t("bm.discardTake"), { ok: t("bm.discardOk") }))) return renderStorySheet();
+    return closeStorySheet();
+  }
+  if (name === "ss-save") return saveStorySheet();
+  if (name === "ss-scope") {
+    if (ss.rec?.busy) return;
+    ss.scope = target.dataset.scope;
+    ss.place = "open";
+    ss.promptAt = ss.promptAt >= 0 ? 0 : -1;
+    return renderStorySheet();
+  }
+  if (name === "ss-place") {
+    ss.place = target.dataset.place === "end" ? "end" : "open";
+    return renderStorySheet();
+  }
+  if (name === "ss-mode") {
+    ss.mode = target.dataset.mode;
+    renderStorySheet();
+    if (ss.mode !== "voice") document.querySelector("#choose-dialog [data-story-text]")?.focus();
+    return;
+  }
+  if (name === "ss-prompt" || name === "ss-prompt-next") {
+    ss.promptAt = name === "ss-prompt" ? Math.floor(Math.random() * 5) : ss.promptAt + 1;
+    logEvent("story_prompt", { scope: ss.scope });
+    return renderStorySheet();
+  }
+  if (name === "ss-prompt-off") {
+    ss.promptAt = -1;
+    return renderStorySheet();
+  }
+  if (name === "ss-pick") {
+    if (ss.rec?.busy || ss.rec?.blob) return toast(t("bm.finishTakeFirst"));
+    loadStoryIntoSheet(target.dataset.id);
+    return renderStorySheet();
+  }
+  if (name === "ss-new") {
+    if (ss.rec?.busy || ss.rec?.blob) return toast(t("bm.finishTakeFirst"));
+    Object.assign(ss, { storyId: "", text: "", audio: [], mode: "short" });
+    return renderStorySheet();
+  }
+  if (name === "ss-voice-remove") {
+    if (!(await askConfirm(t("bm.voiceRemoveAsk"), { ok: t("bm.voiceRemove") }))) return renderStorySheet();
+    ss.audio = ss.audio.filter((a) => a.id !== target.dataset.id);
+    return renderStorySheet();
+  }
+  if (name === "ss-delete") {
+    if (!(await askConfirm(t("bm.deleteAsk"), { ok: t("delete") }))) return renderStorySheet();
+    deleteStory(ss.bookId, ss.storyId);
+    logEvent("story_deleted", {});
+    closeStorySheet();
+    render();
+    return toast(t("bm.deleted"));
+  }
+  if (name === "ss-rec-start") return storyRecorder().start();
+  if (name === "ss-rec-pause") return ss.rec?.pause();
+  if (name === "ss-rec-resume") return ss.rec?.resume();
+  if (name === "ss-rec-stop") return ss.rec?.stop();
+  if (name === "ss-rec-again") {
+    ss.rec?.discard();
+    return storyRecorder().start();
+  }
+}
+function closeStorySheet() {
+  ss?.rec?.discard();
+  if (ss?.acquired) media.release("story-sheet");
+  ss = null;
+  if ($("#choose-dialog").open) $("#choose-dialog").close();
+}
+async function saveStorySheet() {
+  const sheet = ss;
+  if (!sheet) return;
+  if (sheet.rec?.busy) await sheet.rec.stop();
+  const book = state().books.find((b) => b.id === sheet.bookId);
+  if (!book) return closeStorySheet();
+  const audio = [...sheet.audio];
+  // The new take is written first: if that fails (no space), nothing else
+  // changes and the take stays here to be saved again.
+  if (sheet.rec?.blob) {
+    try {
+      const mediaId = MediaStore.newId();
+      await media.put(sheet.rec.blob, { kind: "audio", name: t("bm.voiceName"), duration: sheet.rec.seconds }, "", mediaId);
+      audio.push({ id: id(), source: `media:${mediaId}`, name: t("bm.voiceName"), mime: sheet.rec.blob.type || "", duration: sheet.rec.seconds, recordedAt: new Date().toISOString() });
+    } catch (error) {
+      logEvent("story_voice_failed", { error: errName(error) });
+      return toast(t(error?.name === "QuotaExceededError" ? "bm.saveFull" : "bm.saveFailed"));
+    }
+  }
+  const text = String(sheet.text || "").trim();
+  const existing = sheet.storyId ? bookStories(book).find((x) => x.id === sheet.storyId) : null;
+  if (!text && !audio.length) {
+    if (existing) {
+      deleteStory(sheet.bookId, existing.id);
+      toast(t("bm.deleted"));
+    }
+    closeStorySheet();
+    return render();
+  }
+  const at = sheet.scope === "moment" ? findBookMoment(state(), sheet.momentId) : null;
+  const experienceDate = sheet.scope === "moment" ? (at ? DateTag.captureDateOf(at.moment, at.date) : sheet.date) : sheet.scope === "day" ? sheet.date : book.memory?.from || sheet.firstDate || "";
+  const prompt = sheet.promptAt >= 0 ? Stories.promptAt(sheet.scope, storyLang(), sheet.promptAt) : existing?.prompt || "";
+  const base = existing || Stories.newStory({ id: id(), scope: sheet.scope, date: sheet.scope === "book" ? "" : sheet.date, momentId: sheet.scope === "moment" ? sheet.momentId : "", place: sheet.place, experienceDate });
+  const saved = saveStory(sheet.bookId, { ...base, scope: sheet.scope, date: sheet.scope === "book" ? "" : sheet.date, momentId: sheet.scope === "moment" ? sheet.momentId : "", place: sheet.place, text, audio, prompt, experienceDate: base.experienceDate || experienceDate });
+  if (sheet.rec) {
+    sheet.rec.blob = null;
+    sheet.rec.discard();
+  }
+  closeStorySheet();
+  logEvent("bm_story_saved", { scope: saved?.scope || "", words: text.length > 0, voices: audio.length, again: Boolean(!existing && Stories.storiesAt({ stories: bookStories(state().books.find((b) => b.id === sheet.bookId)) }, { scope: sheet.scope, date: sheet.date, momentId: sheet.momentId }).length > 1) });
+  render();
+  toast(t("bm.saved"));
+}
+// V2 · A memory book's dates are the dates of its pages (where the person
+// put them), not when it was made: after pages move, its range follows — and
+// so do its title and date line while they are still the automatic ones.
+function refreshBookRange(bookId) {
+  const book = state().books.find((b) => b.id === bookId);
+  if (!book?.memory) return;
+  const dates = memoryPagesOf(bookId).map((p) => p.date).sort();
+  if (!dates.length) return;
+  const from = dates[0],
+    to = dates[dates.length - 1];
+  const old = book.memory;
+  if (from === old.from && to === old.to) return;
+  const autoTitles = old.from && old.to ? ["zh", "en"].map((l) => Mem.defaultTitle(old.from, old.to, l)) : [];
+  const autoLines = old.from && old.to ? [locale(), "zh-CN", "en-US"].map((l) => Mem.dateRange(old.from, old.to, l)) : [];
+  store.update((s) => {
+    const b = s.books.find((x) => x.id === bookId);
+    if (!b?.memory) return;
+    b.memory.from = from;
+    b.memory.to = to;
+    if (autoTitles.includes(b.title)) b.title = Mem.defaultTitle(from, to, languageCode() === "en" ? "en" : "zh");
+    if (!b.description || autoLines.includes(b.description)) b.description = Mem.dateRange(from, to, locale());
+  });
+}
+// ---------- V2 · Behind the Moments (回忆背后的故事) ----------
+// Stories live on the book (`book.stories`, see js/stories.mjs). They become
+// real pages so the Reader, Auto Play, thumbnails, the page manager and the
+// PDF need nothing new; each page keeps its story's id (`storyId`,
+// `storyPart`), so reordering pages or moving a day never mixes up whose
+// words are where. A page is rebuilt from its story whenever the story
+// changes; its id, day and place in the book stay (so a saved custom order
+// and the Reader's place hold).
+const storyLang = () => (languageCode() === "en" ? "en" : "zh");
+function bookStories(book) {
+  return (book?.stories || []).map(Stories.cleanStory).filter(Boolean);
+}
+function storyPagesIn(next, bookId, storyId) {
+  const out = [];
+  for (const e of next.entries) if (!e.isDemo) for (const m of e.moments || []) if (m.storyId === storyId && (m.bookId || e.bookId) === bookId) out.push({ date: e.date, moment: m });
+  return out;
+}
+function findBookMoment(next, momentId) {
+  for (const e of next.entries) {
+    if (e.isDemo) continue;
+    const m = (e.moments || []).find((x) => x.id === momentId);
+    if (m) return { date: e.date, entry: e, moment: m };
+  }
+  return null;
+}
+function bookItems(bookId, from = state()) {
+  return visiblePages(from).filter((item) => ((item.moment ? item.moment.bookId || item.entry.bookId : item.entry.bookId) || "") === bookId);
+}
+const storyDayLabel = (date, lang) => (date ? DateTag.formatDateTag(date, { weekday: false }, lang) : "");
+function storyPartsOf(story, tall) {
+  return Stories.paginate(story.text, { tall, reserve: Math.ceil((story.audio?.length || 0) * 2.6) });
+}
+// One story page's words and recordings (its id, day and place in the book stay).
+function fillStoryPage(m, book, story, parts, part) {
+  const lang = storyLang();
+  const tall = m.pageRatio === PHONE_RATIO;
+  const look = STYLE_LOOK[styleOf(book?.memory?.style || m.layoutStyle || "editorial")];
+  const layers = Stories.storyPageLayers(story, part, parts, { tall, lang, dayLabel: story.scope === "day" ? storyDayLabel(story.date, lang) : "", ink: look.ink, muted: look.muted, font: "hei", makeId: id });
+  // The words start right under the heading: placed by their real measured
+  // height where the font is ready (the estimate counts Latin lines generously).
+  const words = layers.find((l) => l.storyRole === "words");
+  let bottom = Stories.wordsBottom(parts, part, tall);
+  if (words) {
+    const measured = measureWords(words.text, words.fontSize, words.w, words.fontId, words.weight);
+    if (Number.isFinite(measured) && measured > 0) {
+      const h = tall ? (measured * 1350) / 1920 : measured;
+      words.y = Math.round((Stories.STORY_BOX.top + h / 2) * 100) / 100;
+      bottom = Stories.STORY_BOX.top + h;
+    }
+  }
+  m.media = [];
+  if (part === parts.length - 1 && story.audio.length) {
+    let y = Math.max(bottom + 6, 18);
+    for (const a of story.audio) {
+      const clip = { id: a.id, kind: "audio", name: a.name || t("bm.voiceName"), mime: a.mime, duration: a.duration, source: a.source };
+      m.media.push(clip);
+      layers.push({ ...mediaLayer(clip, { x: 50, y: Math.min(88, y), w: 80, rotation: 0 }), storyId: story.id, storyPart: part });
+      y += tall ? 8 : 11;
+    }
+  }
+  m.layers = layers;
+  m.title = "";
+  m.body = "";
+  m.layoutTemplate = "scrapbook";
+  m.template = "minimal";
+  m.layoutEdited = false;
+  if (book?.bookStyle) applyBookStyleLook(m, book.bookStyle);
+}
+// A story page someone arranged by hand: only its words change.
+function updateStoryTexts(m, story, parts, part) {
+  const fresh = Stories.storyPageLayers(story, part, parts, { tall: m.pageRatio === PHONE_RATIO, lang: storyLang(), dayLabel: story.scope === "day" ? storyDayLabel(story.date, storyLang()) : "", makeId: id });
+  for (const f of fresh) {
+    const own = (m.layers || []).find((l) => l.storyRole === f.storyRole && l.storyId === story.id);
+    if (own) own.text = f.text;
+    else (m.layers ||= []).push(f);
+  }
+  for (const l of m.layers || []) if (l.storyRole && !fresh.some((f) => f.storyRole === l.storyRole)) l.text = "";
+}
+// Any layout call on a story page rebuilds it from its story (the photo
+// layouts, the date tag and Book Style never see it as an empty photo page).
+function refillStoryPage(target) {
+  const book = bookOfPage(target);
+  const story = bookStories(book).find((s) => s.id === target.storyId);
+  if (!story) return;
+  const parts = storyPartsOf(story, target.pageRatio === PHONE_RATIO);
+  fillStoryPage(target, book, story, parts, Math.min(Number(target.storyPart) || 0, parts.length - 1));
+}
+// Where a story's first page goes: right after its moment (and that moment's
+// earlier stories), at the start or end of its day, or as the book's first
+// (序言) / last (后记) pages. Returns { date, index } in that day's pages.
+function storyAnchor(next, book, story) {
+  const mine = (e, m) => (m.bookId || e.bookId) === book.id;
+  const storyOf = (m) => (m?.storyId ? (book.stories || []).find((s) => s.id === m.storyId) : null);
+  if (story.scope === "moment") {
+    const at = findBookMoment(next, story.momentId);
+    if (!at) return null;
+    const list = at.entry.moments || [];
+    let i = list.findIndex((m) => m.id === story.momentId) + 1;
+    while (i < list.length && storyOf(list[i])?.scope === "moment" && storyOf(list[i]).momentId === story.momentId) i++;
+    return { date: at.date, index: i };
+  }
+  const dates = next.entries.filter((e) => !e.isDemo && (e.moments || []).some((m) => mine(e, m) && !m.storyId)).map((e) => e.date).sort();
+  const open = story.place !== "end";
+  const date = story.scope === "day" ? story.date : open ? dates[0] : dates[dates.length - 1];
+  const entry = next.entries.find((e) => e.date === date && !e.isDemo);
+  if (!entry) return null;
+  const list = entry.moments || [];
+  const idx = list.map((m, i) => (mine(entry, m) ? i : -1)).filter((i) => i >= 0);
+  if (!idx.length) return { date, index: list.length };
+  if (open) {
+    let i = idx[0];
+    const before = (m) => {
+      const s = storyOf(m);
+      if (!s || s.place === "end" || !mine(entry, m)) return false;
+      return s.scope === "book" || (story.scope === "day" && s.scope === "day");
+    };
+    while (i < list.length && before(list[i])) i++;
+    return { date, index: i };
+  }
+  let i = idx[idx.length - 1] + 1;
+  if (story.scope === "day") while (i - 1 >= 0 && mine(entry, list[i - 1]) && storyOf(list[i - 1])?.scope === "book" && storyOf(list[i - 1]).place === "end") i--;
+  return { date, index: i };
+}
+// After a story changes: its line or pages follow (made, rebuilt or removed).
+function syncStoryPages(bookId, storyId) {
+  flushDraft();
+  const book = state().books.find((b) => b.id === bookId);
+  if (!book) return;
+  const story = bookStories(book).find((s) => s.id === storyId) || null;
+  const tall = bookRatioOf(book) === PHONE_RATIO;
+  const touched = new Set();
+  const made = [];
+  const gone = [];
+  store.update((next) => {
+    const b = next.books.find((x) => x.id === bookId);
+    if (!b) return;
+    // 1 · A short line for one moment sits under its photos (if that line is free).
+    let mirrored = false;
+    if (story?.scope === "moment" && Stories.isShortLine(story)) {
+      const at = findBookMoment(next, story.momentId);
+      if (at && (!String(at.moment.title || "").trim() || at.moment.storyLine === story.id)) {
+        for (const day of readCopies(at.date)(next)) {
+          const m = findMoment(day, story.momentId);
+          if (!m) continue;
+          m.title = story.text.trim();
+          m.storyLine = story.id;
+          if (!m.layoutEdited) layoutStoryPage(m, false, at.date);
+        }
+        touched.add(at.date);
+        mirrored = true;
+      }
+    }
+    if (!mirrored)
+      for (const e of next.entries)
+        for (const m of [...(e.moments || [])])
+          if (m.storyLine === storyId) {
+            for (const day of readCopies(e.date)(next)) {
+              const x = findMoment(day, m.id);
+              if (!x) continue;
+              x.title = "";
+              delete x.storyLine;
+              if (!x.layoutEdited) layoutStoryPage(x, false, e.date);
+            }
+            touched.add(e.date);
+          }
+    // 2 · Pages for everything else.
+    const parts = story && !mirrored && Stories.hasContent(story) ? storyPartsOf(story, tall) : [];
+    const existing = storyPagesIn(next, bookId, storyId);
+    for (const { date, moment } of existing) {
+      if ((Number(moment.storyPart) || 0) < parts.length) continue;
+      for (const day of readCopies(date)(next)) removeMoment(day, moment.id);
+      gone.push(`${date}|${moment.id}`);
+      touched.add(date);
+    }
+    let prev = null;
+    parts.forEach((_, part) => {
+      const have = existing.find((x) => (Number(x.moment.storyPart) || 0) === part);
+      if (have) {
+        for (const day of readCopies(have.date)(next)) {
+          const m = findMoment(day, have.moment.id);
+          if (!m) continue;
+          if (m.layoutEdited) updateStoryTexts(m, story, parts, part);
+          else {
+            if (tall) m.pageRatio = PHONE_RATIO;
+            else delete m.pageRatio;
+            fillStoryPage(m, b, story, parts, part);
+          }
+        }
+        touched.add(have.date);
+        prev = { date: have.date, id: have.moment.id };
+        return;
+      }
+      let place = null;
+      if (prev) {
+        const entry = next.entries.find((e) => e.date === prev.date && !e.isDemo);
+        place = entry ? { date: prev.date, index: (entry.moments || []).findIndex((m) => m.id === prev.id) + 1 } : null;
+      } else place = storyAnchor(next, b, story);
+      if (!place) return;
+      const entry = next.entries.find((e) => e.date === place.date && !e.isDemo);
+      const m = createMoment(entry, { time: "" });
+      Object.assign(m, { bookId, storyId, storyPart: part, storyScope: story.scope, captureDate: story.experienceDate || (story.scope === "day" ? story.date : place.date), layoutStyle: b.memory?.style || "editorial" });
+      if (tall) m.pageRatio = PHONE_RATIO;
+      fillStoryPage(m, b, story, parts, part);
+      entry.moments ||= [];
+      const before = place.index > 0 ? entry.moments[place.index - 1]?.id : null;
+      entry.moments.splice(place.index, 0, m);
+      entry.updatedAt = new Date().toISOString();
+      const draft = next.drafts?.[place.date];
+      if (draft) {
+        draft.moments ||= [];
+        const at = before ? draft.moments.findIndex((x) => x.id === before) + 1 : 0;
+        draft.moments.splice(before && at === 0 ? draft.moments.length : at, 0, structuredClone(m));
+      }
+      made.push(`${place.date}|${m.id}`);
+      touched.add(place.date);
+      prev = { date: place.date, id: m.id };
+    });
+  });
+  // A custom page order keeps its pages and takes the new ones in their place.
+  if (made.length || gone.length)
+    store.update((next) => {
+      const b = next.books.find((x) => x.id === bookId);
+      if (!b || b.pageOrder !== "custom" || !Array.isArray(b.customOrder)) return;
+      const order = b.customOrder.filter((k) => !gone.includes(k));
+      const byDate = orderPages(bookItems(bookId, next), { pageOrder: "date" }).map(pageKey);
+      for (const key of made) {
+        const i = byDate.indexOf(key);
+        const pred = i > 0 ? byDate[i - 1] : null;
+        const at = pred ? order.indexOf(pred) : -1;
+        order.splice(at + 1, 0, key);
+      }
+      b.customOrder = order;
+    });
+  reloadEditorFor([...touched]);
+}
+// Save (add or change) one story, then its pages.
+function saveStory(bookId, story) {
+  const clean = Stories.cleanStory({ ...story, editedAt: new Date().toISOString() });
+  if (!clean) return null;
+  store.update((s) => {
+    const b = s.books.find((x) => x.id === bookId);
+    if (!b) return;
+    b.stories ||= [];
+    const at = b.stories.findIndex((x) => x.id === clean.id);
+    if (at >= 0) b.stories[at] = clean;
+    else b.stories.push(clean);
+  });
+  syncStoryPages(bookId, clean.id);
+  return clean;
+}
+// A story removed: its words leave the book; its recordings stay in the
+// media store (a voice is never deleted by tidying a book).
+function deleteStory(bookId, storyId) {
+  store.update((s) => {
+    const b = s.books.find((x) => x.id === bookId);
+    if (b?.stories) b.stories = b.stories.filter((x) => x.id !== storyId);
+  });
+  syncStoryPages(bookId, storyId);
+}
+// Pages laid out again for a new page shape: every story is paginated again.
+function resyncStories(bookId) {
+  const book = state().books.find((b) => b.id === bookId);
+  for (const s of bookStories(book)) syncStoryPages(bookId, s.id);
 }
 // Change one page (in the day and in the day's draft, if any).
 function updateMemoryPage(date, momentId, change) {
@@ -17516,6 +18682,7 @@ async function applyBookStyle() {
   });
   buildingBook = null;
   reloadEditorFor(dates);
+  if (d.ratio) resyncStories(book.id);
   logEvent("book_style_applied", { pages: touch.size, edited: b.includeEdited });
   bsSheet = null;
   if ($("#choose-dialog")?.open) $("#choose-dialog").close();
@@ -17661,6 +18828,8 @@ function relayoutMemoryBook(bookId, style, ratio) {
         }
   });
   reloadEditorFor(memoryPagesOf(bookId).map((p) => p.date));
+  // V2: a new page shape holds a different amount of words.
+  if (ratio) resyncStories(bookId);
 }
 function finishMemoryBook() {
   const bookId = memoryStudio?.bookId;
@@ -17722,7 +18891,7 @@ function memoryPageSheet(date, momentId) {
   const moment = pages[index]?.moment;
   if (!moment) return;
   const prompts = [t("ms.prompt1"), t("ms.prompt2")];
-  $("#choose-dialog").innerHTML = `<div class="choose-sheet mem-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${esc(t("ms.pageN", { date: memoryDayLabel(date), n: index + 1 }))}</h2><label class="mem-line"><span>${t("ms.addLine")}</span><textarea data-mem-line rows="3" maxlength="400" placeholder="${esc(prompts[index % 2])}">${esc(moment.title || "")}</textarea></label><p class="s2-hint">${t("ms.optional")}</p><button class="primary full-width" data-action="memory-line-save" data-date="${date}" data-moment="${esc(momentId)}">${t("ms.lineSave")}</button><div class="mem-sheet-acts"><button class="secondary" data-action="memory-page-edit" data-date="${date}" data-moment="${esc(momentId)}">${t("ms.editPage")}</button><button class="secondary" data-action="memory-page-read" data-date="${date}" data-moment="${esc(momentId)}">${t("ms.readPage")}</button></div><button class="text-button" data-action="choose-close">${t("cancel")}</button></div>`;
+  $("#choose-dialog").innerHTML = `<div class="choose-sheet mem-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${esc(t("ms.pageN", { date: memoryDayLabel(date), n: index + 1 }))}</h2><label class="mem-line"><span>${t("ms.addLine")}</span><textarea data-mem-line rows="3" maxlength="400" placeholder="${esc(prompts[index % 2])}">${esc(moment.title || "")}</textarea></label><p class="s2-hint">${t("ms.optional")}</p><button class="primary full-width" data-action="memory-line-save" data-date="${date}" data-moment="${esc(momentId)}">${t("ms.lineSave")}</button><button class="secondary full-width story-more" data-action="story-open" data-scope="moment" data-date="${date}" data-moment="${esc(momentId)}">${t("bm.more")}</button><div class="mem-sheet-acts"><button class="secondary" data-action="memory-page-edit" data-date="${date}" data-moment="${esc(momentId)}">${t("ms.editPage")}</button><button class="secondary" data-action="memory-page-read" data-date="${date}" data-moment="${esc(momentId)}">${t("ms.readPage")}</button></div><button class="text-button" data-action="choose-close">${t("cancel")}</button></div>`;
   if (!$("#choose-dialog").open) $("#choose-dialog").showModal();
 }
 // V10.98 · The cover can be any photo (or a video's first frame) of the
@@ -17779,7 +18948,9 @@ function memoryPage() {
     const videos = pages.reduce((n, p) => n + (p.moment.layers || []).filter((l) => l.kind === "video").length, 0);
     const style = book.memory?.style || "editorial";
     const sk = m.skipped || {};
-    const notes = [m.undated ? stampCount("ms.undated", m.undated) : "", sk.dup ? stampCount("ms.skipDup", sk.dup) : "", sk.big ? t("ms.skipBig", { count: sk.big, mb: MEMORY_VIDEO_MB }) : "", sk.failed ? stampCount("ms.skipFailed", sk.failed) : "", sk.missing ? stampCount("ms.skipMissing", sk.missing) : ""].filter(Boolean);
+    // V2: pages whose date is not sure (no capture date in the file, or a video's export date).
+    const unsure = pages.filter((p) => p.moment.dateUncertain).length;
+    const notes = [ sk.dup ? stampCount("ms.skipDup", sk.dup) : "", sk.big ? t("ms.skipBig", { count: sk.big, mb: MEMORY_VIDEO_MB }) : "", sk.failed ? stampCount("ms.skipFailed", sk.failed) : "", sk.missing ? stampCount("ms.skipMissing", sk.missing) : ""].filter(Boolean);
     const styles = STYLES.map((s) => `<button data-action="memory-style" data-style="${s}" aria-pressed="${s === style}">${t("story.style." + s)}</button>`).join("");
     const ratio = book.memory?.ratio === PHONE_RATIO ? PHONE_RATIO : "4:5";
     const ratios = [PHONE_RATIO, "4:5"].map((r) => `<button data-action="memory-ratio" data-ratio="${r}" aria-pressed="${r === ratio}">${t(r === PHONE_RATIO ? "ms.ratioPhone" : "ms.ratioPaper")}</button>`).join("");
@@ -17790,7 +18961,7 @@ function memoryPage() {
       )
       .join("");
     const draft = book.memory?.state !== "saved";
-    return `<section class="memory-studio mem-review"><header class="mem-bar">${back}<h1>${t(draft ? "ms.reviewTitle" : "ms.title")}</h1><button class="text-button" data-action="memory-read">${t("ms.read")}</button></header><div class="mem-cover"><div class="mem-cover-art">${coverHTML(book, ctx())}<button class="text-button mem-cover-change" data-action="memory-cover">${t("ms.coverChange")}</button></div><div class="mem-cover-text"><label><span class="small-label">${t("ms.bookTitle")}</span><input data-memory-title maxlength="40" value="${esc(book.title)}" aria-label="${esc(t("ms.bookTitle"))}"></label><p class="mem-range">${esc(book.description || "")}</p><p class="mem-stats">${esc([stampCount("ms.nDays", days.length), stampCount("ms.nPhotos", photos), videos ? stampCount("ms.nVideos", videos) : "", stampCount("ms.nPages", pages.length)].filter(Boolean).join(" · "))}</p></div></div>${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}<div class="book-tools mem-tools"><button class="secondary" data-action="pm-open" data-book="${esc(book.id)}">☰ ${t("bs.manage")}</button><button class="secondary" data-action="book-style-open" data-book="${esc(book.id)}">✦ ${t("bs.open")}</button></div><div class="mem-styles mem-ratios" role="group" aria-label="${esc(t("ms.ratio"))}"><span class="small-label">${t("ms.ratio")}</span>${ratios}</div><div class="mem-styles" role="group" aria-label="${esc(t("ms.style"))}"><span class="small-label">${t("ms.style")}</span>${styles}</div><div class="mem-ask"><b>${t("ms.prompt1")}</b><small>${t("ms.askNote")}</small></div>${dayHTML}<div class="mem-foot">${draft ? `<button class="text-button danger-text" data-action="memory-discard">${t("ms.discard")}</button>` : ""}<button class="primary" data-action="memory-save">${t(draft ? "ms.save" : "ms.done")}</button></div></section>`;
+    return `<section class="memory-studio mem-review"><header class="mem-bar">${back}<h1>${t(draft ? "ms.reviewTitle" : "ms.title")}</h1><button class="text-button" data-action="memory-read">${t("ms.read")}</button></header><div class="mem-cover"><div class="mem-cover-art">${coverHTML(book, ctx())}<button class="text-button mem-cover-change" data-action="memory-cover">${t("ms.coverChange")}</button></div><div class="mem-cover-text"><label><span class="small-label">${t("ms.bookTitle")}</span><input data-memory-title maxlength="40" value="${esc(book.title)}" aria-label="${esc(t("ms.bookTitle"))}"></label>${book.memory?.from ? `<div class="mem-title-ideas" role="group" aria-label="${esc(t("ms.titleIdeas"))}">${Mem.titleIdeas(book.memory.from, book.memory.to, languageCode() === "en" ? "en" : "zh").filter((x) => x !== book.title).slice(0, 4).map((x) => `<button data-action="memory-title-idea" data-title="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}<label class="mem-sub"><span class="small-label">${t("ms.subtitle")}</span><input data-memory-subtitle maxlength="60" value="${esc(book.description || "")}" placeholder="${esc(book.memory?.from ? Mem.dateRange(book.memory.from, book.memory.to, locale()) : "")}" aria-label="${esc(t("ms.subtitle"))}"></label><p class="mem-stats">${esc([stampCount("ms.nDays", days.length), stampCount("ms.nPhotos", photos), videos ? stampCount("ms.nVideos", videos) : "", stampCount("ms.nPages", pages.length)].filter(Boolean).join(" · "))}</p></div></div>${unsure ? `<div class="mem-unsure" role="status"><p><b>${esc(stampCount("dates.unsurePages", unsure))}</b><small>${t("dates.unsureWhy")}</small></p><button class="secondary" data-action="memory-dates" data-book="${esc(book.id)}">${t("dates.check")}</button></div>` : ""}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}<div class="book-tools mem-tools"><button class="secondary" data-action="pm-open" data-book="${esc(book.id)}">☰ ${t("bs.manage")}</button><button class="secondary" data-action="book-style-open" data-book="${esc(book.id)}">✦ ${t("bs.open")}</button></div><div class="mem-styles mem-ratios" role="group" aria-label="${esc(t("ms.ratio"))}"><span class="small-label">${t("ms.ratio")}</span>${ratios}</div><div class="mem-styles" role="group" aria-label="${esc(t("ms.style"))}"><span class="small-label">${t("ms.style")}</span>${styles}</div><div class="mem-ask"><b>${t("ms.prompt1")}</b><small>${t("ms.askNote")}</small></div>${dayHTML}<div class="mem-foot">${draft ? `<button class="text-button danger-text" data-action="memory-discard">${t("ms.discard")}</button>` : ""}<button class="primary" data-action="memory-save">${t(draft ? "ms.save" : "ms.done")}</button></div></section>`;
   }
   // The start: what it does, one button; unfinished memory books to go back to.
   const drafts = memoryBooks().filter((b) => b.memory.state !== "saved");

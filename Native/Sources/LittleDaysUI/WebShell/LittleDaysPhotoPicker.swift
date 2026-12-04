@@ -1,3 +1,6 @@
+import AVFoundation
+import ImageIO
+import Photos
 import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
@@ -25,6 +28,17 @@ import WebKit
 /// downloaded first) the page is told `window.capidayPhotosProgress({id, done,
 /// total})`; an item that cannot be read is left out and counted (`missing`)
 /// instead of failing the whole pick.
+///
+/// V2 · Dates (TestFlight: a ski video filmed on 25 Nov landed on 3 Dec, the
+/// import day). Memory Studio now asks for the ORIGINAL files (`.current`):
+/// the `.compatible` copy of a video is a new file whose creation time is the
+/// moment it was made. For every video the original capture date is read
+/// here with AVFoundation (`com.apple.quicktime.creationdate`, with the
+/// place's own time zone) and sent as `captured`. When the app already has
+/// photo-library access (never asked for here), the asset's creation date is
+/// sent as `library` — a third-party export can rewrite it, so the page only
+/// uses it as a 待确认 date. A HEIC / RAW original is turned into a JPEG
+/// here, keeping its EXIF (so its capture time can still be read).
 @MainActor
 public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPickerViewControllerDelegate {
     public static let shared = LittleDaysPhotoPicker()
@@ -55,10 +69,12 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
         pendingAll = all
         // No photoLibrary in the configuration: no permission question, and
         // only the picked photos ever reach the app.
-        var configuration = PHPickerConfiguration()
+        // Memory Studio: the shared library (so each result names its asset —
+        // still no permission question) and the original files.
+        var configuration = all ? PHPickerConfiguration(photoLibrary: .shared()) : PHPickerConfiguration()
         configuration.filter = all ? .any(of: [.images, .videos]) : .images
         configuration.selectionLimit = max(0, limit)
-        configuration.preferredAssetRepresentationMode = .compatible
+        configuration.preferredAssetRepresentationMode = all ? .current : .compatible
         configuration.selection = .ordered
         let picker = PHPickerViewController(configuration: configuration)
         picker.delegate = self
@@ -73,12 +89,13 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
             return reply(id: id, ok: true, error: "", files: [])
         }
         let providers = results.map(\.itemProvider)
+        let assets = results.map(\.assetIdentifier)
         let all = pendingAll
         let total = providers.count
         if all {
             // Memory Studio: keep what could be read, count the rest.
             Task.detached(priority: .userInitiated) {
-                let files = await Self.copy(providers) { done in
+                let files = await Self.copy(providers, assets: assets) { done in
                     Task { @MainActor in self.progress(id: id, done: done, total: total) }
                 }
                 await MainActor.run {
@@ -109,17 +126,69 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
     }
 
     /// Copies every picked photo into the temporary folder, keeping the order.
-    nonisolated private static func copy(_ providers: [NSItemProvider], onEach: (@Sendable (Int) -> Void)? = nil) async -> [[String: Any]?] {
+    nonisolated private static func copy(_ providers: [NSItemProvider], assets: [String?] = [], onEach: (@Sendable (Int) -> Void)? = nil) async -> [[String: Any]?] {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var out: [[String: Any]?] = []
         for (index, provider) in providers.enumerated() {
-            out.append(await copyOne(provider, index: index))
+            var file = await copyOne(provider, index: index)
+            if file != nil, index < assets.count, let asset = assets[index], let date = libraryDate(asset) {
+                file?["library"] = ISO8601DateFormatter().string(from: date)
+            }
+            out.append(file)
             onEach?(index + 1)
         }
         return out
     }
 
+    /// The photo library's date for a picked item — only when the app already
+    /// has access (nothing is asked here).
+    nonisolated private static func libraryDate(_ identifier: String) -> Date? {
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        guard status == .authorized || status == .limited else { return nil }
+        return PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject?.creationDate
+    }
+
+    /// A video's own capture date as the camera wrote it ("2026-11-25T10:31:07-0700").
+    nonisolated private static func movieCaptureDate(_ url: URL) async -> String? {
+        let asset = AVURLAsset(url: url)
+        guard let items = try? await asset.load(.metadata) else { return nil }
+        for item in items where item.identifier == .quickTimeMetadataCreationDate || item.commonKey == .commonKeyCreationDate {
+            if let text = try? await item.load(.stringValue), !text.isEmpty { return text }
+        }
+        return nil
+    }
+
+    /// A HEIC / RAW / other original as a JPEG the page can read, with its
+    /// metadata (EXIF capture time) carried over. nil = keep the file as it is.
+    nonisolated private static func jpegCopy(of url: URL) -> URL? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) > 0 else { return nil }
+        let target = url.deletingPathExtension().appendingPathExtension("jpg")
+        guard let destination = CGImageDestinationCreateWithURL(target as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.9]
+        CGImageDestinationAddImageFromSource(destination, source, 0, options as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return target
+    }
+
     nonisolated private static func copyOne(_ provider: NSItemProvider, index: Int) async -> [String: Any]? {
+        guard var file = await copyRaw(provider, index: index) else { return nil }
+        guard let stored = file["stored"] as? String else { return nil }
+        file["stored"] = nil
+        let url = folder.appendingPathComponent(stored)
+        if (file["movie"] as? Bool) == true {
+            if let captured = await movieCaptureDate(url) { file["captured"] = captured }
+        } else if !["jpg", "jpeg", "png", "gif", "webp"].contains(url.pathExtension.lowercased()), let jpeg = jpegCopy(of: url) {
+            try? FileManager.default.removeItem(at: url)
+            let name = jpeg.lastPathComponent
+            file["url"] = "\(LittleDaysWebResources.scheme)://\(LittleDaysWebResources.host)\(route)\(name)"
+            file["name"] = ((file["name"] as? String).map { ($0 as NSString).deletingPathExtension } ?? "photo-\(index + 1)") + ".jpg"
+            file["type"] = "image/jpeg"
+        }
+        file["movie"] = nil
+        return file
+    }
+
+    nonisolated private static func copyRaw(_ provider: NSItemProvider, index: Int) async -> [String: Any]? {
         // V10.97: a video (Memory Studio) is copied as the movie file itself
         // (QuickTime / MPEG-4); its capture time is read from its header by the page.
         let movies: [UTType] = [.quickTimeMovie, .mpeg4Movie, .movie]
@@ -146,6 +215,8 @@ public final class LittleDaysPhotoPicker: NSObject, WKScriptMessageHandler, PHPi
                     "url": "\(LittleDaysWebResources.scheme)://\(LittleDaysWebResources.host)\(route)\(stored)",
                     "name": "\(base).\(ext)",
                     "type": mime,
+                    "stored": stored,
+                    "movie": isMovie,
                 ])
             }
         }

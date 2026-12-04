@@ -307,4 +307,41 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(older.dayCoverHidden)
         XCTAssertNil(older.coverPhotos)
     }
+
+    // V2 · Personal Memory Studio: stories, video dates, posters and share
+    // choices survive a round trip; older books and pages decode as before.
+    func testV2MemoryStudioFieldsRoundTrip() throws {
+        let bookJSON = ##"{"id":"b","title":"滑雪","category":"travel","color":"#7D8E66","cover":"","memory":{"from":"2026-11-24","to":"2026-11-26","ratio":"9:16","invited":"later"},"stories":[{"id":"s1","scope":"book","place":"open","text":"写在前面","audio":[{"id":"a1","source":"media:rec1","name":"voice","mime":"audio/mp4","duration":12.5,"recordedAt":"2026-12-03T10:00:00.000Z"}],"createdAt":"2026-12-03T10:00:00.000Z","editedAt":"2026-12-03T10:05:00.000Z"},{"id":"s2","scope":"moment","date":"2026-11-25","momentId":"m1","place":"open","text":"第一次站上雪板","audio":[],"createdAt":"2026-12-10T00:00:00.000Z"}],"share":{"out":"film","ratio":"9:16","fmt":"png","length":"30","hideDate":false,"stories":false,"voice":true,"sound":true,"sign":false}}"##
+        let book = try JSONDecoder().decode(JournalBook.self, from: Data(bookJSON.utf8))
+        XCTAssertEqual(book.stories?.count, 2)
+        XCTAssertEqual(book.stories?.first?.audio?.first?.source, "media:rec1")
+        XCTAssertEqual(book.stories?.last?.momentId, "m1")
+        XCTAssertEqual(book.memory?.invited, "later")
+        XCTAssertEqual(book.share?.out, "film")
+        XCTAssertEqual(book.share?.voice, true)
+        XCTAssertEqual(try JSONDecoder().decode(JournalBook.self, from: JSONEncoder().encode(book)), book)
+
+        let momentJSON = #"{"id":"m1","bookId":"b","pageRatio":"9:16","captureDate":"2026-11-25","dateSource":"video-created","dateUncertain":true,"importedAt":"2026-12-03T09:00:00.000Z","storyLine":"第一次站上雪板","media":[{"id":"c","kind":"video","name":"ski.mov","mime":"video/quicktime","source":"media:v1","poster":"media:p1","duration":8,"capturedAt":"2026-11-25T17:31:07.000Z","dateSource":"video-original","zone":"-07:00","posterChecked":true}],"layers":[{"id":"w","kind":"text","text":"那天的雪","x":50,"y":30,"scale":1,"rotation":0,"storyId":"s1","storyPart":0,"storyRole":"words","lineHeight":1.55}]}"#
+        let moment = try JSONDecoder().decode(JournalMoment.self, from: Data(momentJSON.utf8))
+        XCTAssertEqual(moment.dateUncertain, true)
+        XCTAssertEqual(moment.dateSource, "video-created")
+        XCTAssertEqual(moment.media?.first?.zone, "-07:00")
+        XCTAssertEqual(moment.media?.first?.posterChecked, true)
+        XCTAssertEqual(moment.layers?.first?.storyRole, "words")
+        XCTAssertEqual(moment.layers?.first?.lineHeight, 1.55)
+        XCTAssertEqual(try JSONDecoder().decode(JournalMoment.self, from: JSONEncoder().encode(moment)), moment)
+
+        // A story page.
+        let storyPage = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"sp","bookId":"b","storyId":"s1","storyPart":1,"storyScope":"book"}"#.utf8))
+        XCTAssertEqual(storyPage.storyPart, 1)
+        XCTAssertEqual(storyPage.storyScope, "book")
+
+        // Older books and pages: no new fields, nothing lost.
+        let older = try JSONDecoder().decode(JournalBook.self, from: Data(##"{"id":"o","title":"Daily","category":"daily","color":"#7D8E66","cover":""}"##.utf8))
+        XCTAssertNil(older.stories)
+        XCTAssertNil(older.share)
+        let olderPage = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"p"}"#.utf8))
+        XCTAssertNil(olderPage.storyId)
+        XCTAssertNil(olderPage.dateUncertain)
+    }
 }

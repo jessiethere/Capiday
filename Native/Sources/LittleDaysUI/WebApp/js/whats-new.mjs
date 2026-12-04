@@ -4,6 +4,34 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.102",
+    date: "2026-12-03",
+    zh: {
+      title: "Capiday V2 · 个人生活回忆工坊：回忆背后的故事、分享与创作",
+      items: [
+        "视频日期更准：优先使用视频原始的拍摄日期（按拍摄地当天），不再把导出或修改的时间当成拍摄日期；读不到时标为「待确认」放在相邻照片旁边，回忆书里可以一键检查并改日期（单页或多页一起改），书的日期范围会跟着更新。",
+        "视频缩略图不再是黑的：自动挑一帧有画面的作为封面，显示播放图标和时长；原视频不会被修改，PDF 和图片也用这一帧。",
+        "回忆书的封面、内页和封底使用同一个比例（9:16 或 4:5），阅读、自动播放、缩略图和 PDF 都一样。生成后会给几个书名建议，也可以加一句副标题。",
+        "回忆背后的故事（可选）：回忆书做好后只问一次「想留下一些照片之外的回忆吗？」。可以为某一刻、某一天或整本书写几句、写一段故事，或者直接录下自己的声音（可暂停、试听、重录）。短的一句放在照片下面，长的故事自动排成单独的页面，一页放不下就接着下一页，不会缩小字或被截断。以后想到新的感想会另存一篇，不会覆盖原来的。",
+        "需要灵感时可以点「给我一点灵感」，一次只出现一个问题，不会自动写进你的文字。",
+        "分享与创作：同一本回忆可以做成回忆卡片（原比例 / 9:16 / 4:5 / 3:4 / 1:1 高清图片，整页放进画面不裁切）、回忆电影（9:16 小影片，15 / 30 / 60 秒或完整，自动翻页，可保留视频原声、加入自己的声音旁白或静音）和珍藏 PDF。先预览，再保存到相册或用系统分享发到任何 App。",
+        "默认私密：分享时故事、录音和 Capiday 署名都默认不包含，需要时再打开；导出永远不会修改原来的回忆书。互动链接仍在准备中，现在不会上传任何内容。",
+      ],
+    },
+    en: {
+      title: "Capiday V2 · your Personal Memory Studio: stories behind the moments, Share & Create",
+      items: [
+        "Truer video dates: the video's original capture date comes first (the day where it was filmed); an export or edit time is never taken as the capture date. When there is none, the video is marked “needs checking” and placed beside its neighbours, and you can check and change dates in the memory book (one page or several at once); the book's dates follow.",
+        "No more black video thumbnails: a frame with something in it becomes the cover, with a play icon and the length. The original video is never changed; PDFs and pictures use the same frame.",
+        "A memory book's cover, pages and back cover share one shape (9:16 or 4:5) in reading, Auto Play, thumbnails and PDF. After a book is made you get a few title ideas and can add a subtitle.",
+        "Behind the Moments (optional): after a memory book is made you're asked once, “Would you like to keep a little more of the story?”. Write a few words or a longer story — or simply say it out loud (pause, listen, re-record) — for one moment, one day or the whole book. A short line sits under the photos; a longer story gets its own pages and runs on to the next page instead of shrinking or being cut. A later thought is saved as a new story; the first one is never overwritten.",
+        "Need a nudge? “Give me a little inspiration” shows one question at a time and never writes into your words.",
+        "Share & Create: turn the same memory into Memory Cards (HD pictures in Original / 9:16 / 4:5 / 3:4 / 1:1, the whole page always kept), a Memory Film (a 9:16 film of 15 / 30 / 60 seconds or the full book, pages turning on their own, with the videos' own sound, your voice as narration, or muted) and a Keepsake PDF. Preview first, then save to Photos or share to any app.",
+        "Private by default: stories, voice recordings and a Capiday signature are left out unless you turn them on, and nothing you export ever changes the book. The interactive link is still being prepared — nothing is uploaded.",
+      ],
+    },
+  },
+  {
     version: "10.101",
     date: "2026-12-03",
     zh: {

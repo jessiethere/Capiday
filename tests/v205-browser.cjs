@@ -110,8 +110,8 @@ const shotOf = (ms) => JSON.stringify(ms.map((m) => [m.id, m.captureDate, m.laye
       // D1 · a date tag on every page: the capture day, in the app's language.
       check(`D1 ${L}: every page keeps its capture date and has a date tag`, start.every((m) => m.captureDate === m.date && m.layers.some((l) => l.bind === "date" && l.dateTag && l.fontId === "hei")), JSON.stringify(start.map((m) => [m.date, m.captureDate])));
       let text = tags();
-      const fri = zh ? "11月20日 周五" : "Fri, Nov 20";
-      const sat = zh ? "11月21日 周六" : "Sat, Nov 21";
+      const fri = zh ? "11月20日 · 周五" : "Nov 20 · Friday";
+      const sat = zh ? "11月21日 · 周六" : "Nov 21 · Saturday";
       check(`D1 ${L}: the tag reads "${fri}" / "${sat}"`, text.includes(fri) && text.includes(sat), text.slice(0, 160));
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/v205-review-${zh ? "zh" : "en"}.png` });
 
@@ -216,6 +216,7 @@ const shotOf = (ms) => JSON.stringify(ms.map((m) => [m.id, m.captureDate, m.laye
       check(`D4 ${L}: 保留 · the book is numeric, the page keeps its own date`, st2.format === "numeric" && own.dateTag?.custom === "2026-12-25");
 
       // M1 · Manage Pages: drag to reorder, saved, reopen keeps it; one order everywhere.
+      // (V2: the PDF and the other Share & Create outputs read it through shareablePages.)
       await toReview(book.id);
       await page.locator('.mem-tools [data-action="pm-open"]').tap();
       await page.waitForSelector("#page-manager[open] .pm-card");
@@ -245,7 +246,7 @@ const shotOf = (ms) => JSON.stringify(ms.map((m) => [m.id, m.captureDate, m.laye
       check(`M1 ${L}: Reader / Auto Play / PDF read that same order`, JSON.stringify(order.list) === JSON.stringify(keysAfter), JSON.stringify(order.list));
       await fire(page, { action: "memory-read-book", book: book.id }).catch(() => {});
       const app = await page.evaluate(async () => (await fetch("./app.js")).text());
-      check(`M1 ${L}: the Reader and the PDF take their pages from that list`, /function flipPages\(bookId\) \{[^}]*bookSharePages\(state\(\), bookId\)/.test(app) && /const all = bookSharePages\(state\(\), bookId\)/.test(app));
+      check(`M1 ${L}: the Reader and the PDF take their pages from that list`, /function flipPages\(bookId\) \{[^}]*bookSharePages\(state\(\), bookId\)/.test(app) && /function shareablePages\(bookId, o\) \{\s*return bookSharePages\(state\(\), bookId\)/.test(app) && /const all = shareablePages\(bookId, o\)/.test(app));
 
       // M2 · copy, move to another day, sort by capture.
       await toReview(book.id);
