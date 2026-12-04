@@ -229,6 +229,13 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(stamped["2026-11-05"]?.at, "2026-11-05T10:00:00.000Z")
         XCTAssertNil(stamped["2026-11-17"]?.at)
         XCTAssertEqual(try JSONDecoder().decode([String: RecordedDay].self, from: JSONEncoder().encode(stamped)), stamped)
+        // V10.105: 最近删除 (optional; older journals have none). The copies round-trip whole.
+        let trash = try JSONDecoder().decode([TrashItem].self, from: Data(#"[{"id":"t1","kind":"book","deletedAt":"2026-12-03T10:00:00.000Z","bookId":"b1","book":{"id":"b1","title":"看看","category":"Daily Life","pageOrder":"custom"},"shelfIndex":2,"pages":[{"date":"2026-11-20","momentId":"m1","at":0,"entry":{"id":"m1","title":"车票","layers":[]},"draft":null}],"shells":[]},{"id":"t2","kind":"page","deletedAt":"2026-12-03T11:00:00.000Z","bookId":"b2","pages":[{"date":"2026-11-21","momentId":"","at":-1,"entry":{"id":"e1","date":"2026-11-21","title":"","body":"x"},"draft":null}]}]"#.utf8))
+        XCTAssertEqual(trash.count, 2)
+        XCTAssertEqual(trash[0].kind, "book")
+        XCTAssertEqual(trash[0].shelfIndex, 2)
+        XCTAssertNil(trash[1].book)
+        XCTAssertEqual(try JSONDecoder().decode([TrashItem].self, from: JSONEncoder().encode(trash)), trash)
         // V10.80: a page answering 每日一问, and a thought added later for one photo (both optional).
         let asked = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"m9","title":"今天的咖啡 really good","prompt":{"id":"quiet","text":"今天有没有一段安静的时间？"}}"#.utf8))
         XCTAssertEqual(asked.prompt?.id, "quiet")

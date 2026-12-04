@@ -136,7 +136,7 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
     assert.deepEqual(after, [...custom, "2026-10-02|e"], "a new page goes last; the others keep their places");
     passed.push("a new page joins the end of the custom order; nothing else moves");
 
-    // 4 · 选择 → 删除 (asks first; media kept).
+    // 4 · 选择 → 删除 (asks first; V10.105: goes to 最近删除, so the media are kept).
     await menu(page, "books");
     await page.locator('[data-action="pull-book"][data-book="daily"]').first().tap();
     await page.locator('.pulled-book [data-action="shelf-menu"]').tap();
@@ -148,7 +148,7 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
     assert.match(await page.locator('#page-manager [data-action="pm-delete"]').innerText(), /删除（1）/);
     await page.locator('#page-manager [data-action="pm-delete"]').tap();
     await page.waitForSelector("#confirm-dialog[open]");
-    assert.match(await page.locator("#confirm-message").innerText(), /不会被删除/);
+    assert.match(await page.locator("#confirm-message").innerText(), /最近删除.*30 天内可以恢复/);
     await page.locator("#confirm-ok").tap();
     await page.waitForFunction(() => !document.querySelector('#page-manager .pm-card[data-key="2026-10-01|a"]'));
     const s1 = await stored();

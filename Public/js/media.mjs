@@ -542,6 +542,35 @@ export function visitMediaReferences(state, visit, { memo = true } = {}) {
   if (memo && state.wall?.hidden && typeof state.wall.hidden === "object")
     for (const value of Object.values(state.wall.hidden)) if (value && typeof value === "object") reference(value, "ref");
   for (const check of state.checks || []) reference(check, "photo");
+  // V10.105 · 最近删除: what is in the trash still uses its files (kept,
+  // backed up, renamed on restore) until it is removed for good.
+  for (const item of Array.isArray(state.trash) ? state.trash : []) {
+    if (item?.book) {
+      reference(item.book, "coverImage");
+      if (memo && item.book.coverSample) {
+        reference(item.book.coverSample, "own");
+        list(item.book.coverSample.photos);
+      }
+    }
+    for (const rec of item?.pages || [])
+      for (const copy of [rec?.entry, rec?.draft]) {
+        if (!copy || typeof copy !== "object") continue;
+        if (rec.momentId) page(copy);
+        else {
+          reference(copy, "photo");
+          page(copy);
+          for (const [key, value] of Object.entries(copy.fieldValues || {})) if (/^media:[a-f0-9-]{36}$/i.test(value)) reference(copy.fieldValues, key);
+          if (memo) for (const photo of Object.values(copy.coverPhotos || {})) reference(photo, "reference");
+        }
+      }
+    // The days kept with them (normally empty; anything they name is kept too).
+    for (const shell of item?.shells || []) {
+      const day = shell?.day;
+      if (!day || typeof day !== "object") continue;
+      reference(day, "photo");
+      page(day);
+    }
+  }
   for (const entry of [
     ...(state.entries || []),
     ...Object.values(state.drafts || {}),

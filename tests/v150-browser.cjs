@@ -38,9 +38,9 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
       await page.locator(".pulled-more").tap();
       await page.waitForSelector("#choose-dialog[open] .shelf-menu");
       assert.equal(await page.locator(".reader, .book-detail-showcase").count(), 0, "··· does not open the book");
-      // This book has pages? Then no delete button, a note instead.
-      const pages = await page.evaluate((id) => { const s = JSON.parse(localStorage.getItem("little-days.v1")); return s.entries.filter((e) => !e.isDemo && (e.bookId === id || (e.moments || []).some((m) => m.bookId === id))).length; }, first.id);
-      if (pages) assert.equal(await page.locator('.shelf-menu [data-action="shelf-delete"]').count(), 0);
+      // V10.105: 删除手帐本 is always offered (last, quiet), never a red block.
+      assert.equal(await page.locator('.shelf-menu [data-action="book-delete"]').count(), 1);
+      assert.equal(await page.locator(".shelf-menu .shelf-menu-danger").count(), 0);
       // Edit details: the same editor, filled in; old tags load as chips.
       await page.locator('.shelf-menu [data-action="edit-book"]').tap();
       await require("./signed-in.cjs").openBookSections(page);
@@ -68,7 +68,7 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
       await page.waitForSelector(".hero, .bookshelf");
       saved = (await books()).find((b) => b.id === first.id);
       assert.equal(saved.title, lang === "en" ? "Little things" : "小事收集", "kept after reopening");
-      // A new empty book can be deleted (asked first); a book with pages cannot.
+      // A new empty book is deleted after one light question (V10.105: into 最近删除).
       await page.locator('#navigation [data-page="books"]').tap();
       await page.locator('[data-action="new-book"]').first().tap();
       await page.locator('#dialog-form [name="title"]').fill("Empty one");
@@ -78,13 +78,13 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
       await page.locator('#navigation [data-page="books"]').tap();
       await page.locator(`[data-action="pull-book"][data-book="${empty.id}"]`).first().tap();
       await page.locator(".pulled-more").tap();
-      await page.locator('.shelf-menu [data-action="shelf-delete"]').tap();
+      await page.locator('.shelf-menu [data-action="book-delete"]').tap();
       await page.waitForSelector("#confirm-dialog[open]");
       await page.locator("#confirm-ok").tap();
       await page.waitForFunction((id) => !JSON.parse(localStorage.getItem("little-days.v1")).books.some((b) => b.id === id), empty.id);
       assert.deepEqual(errors, []);
       await context.close();
-      passed.push(`${w}×${h} ${lang}: ··· menu (not opening the book, 44 px, no overlap); same editor filled in; old tags as chips; add / remove / comma / 8 max; shelf updates; kept after reload; an empty book deleted after asking; a book with pages has no delete`);
+      passed.push(`${w}×${h} ${lang}: ··· menu (not opening the book, 44 px, no overlap); same editor filled in; old tags as chips; add / remove / comma / 8 max; shelf updates; kept after reload; an empty book deleted after asking; 删除手帐本 always offered, no red block`);
     }
     console.log(`V10.51 shelf passed (${passed.length} groups):\n - ${passed.join("\n - ")}\nNo page errors.`);
   } finally {

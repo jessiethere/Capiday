@@ -193,6 +193,24 @@ public struct MemoryBookInfo: Codable, Equatable {
 /// V10.78 · Memory Wall v1.0. Keys name where a card comes from
 /// ("photo:<page id>:<layer id>", "page:<page id>" or "page:day:<date>").
 /// V10.84: one stamped date in `DayState.recordedDays`.
+/// V10.105 · one item in 最近删除 (Public/js/trash.mjs). `kind` is "book" or
+/// "page". The book and the page copies are kept exactly as they were (as
+/// JSON), so a restore brings back every field, including ones this Swift
+/// model does not name.
+public struct TrashItem: Codable, Equatable {
+    public var id: String
+    public var kind: String
+    public var deletedAt: String
+    public var bookId: String?
+    /// kind "book": the book as it was, and its place on the shelf.
+    public var book: JSONValue?
+    public var shelfIndex: Int?
+    /// [{ date, momentId, at, entry, draft }]: momentId "" = the day's own page.
+    public var pages: [JSONValue]?
+    /// [{ role, day }]: days that held nothing but these pages.
+    public var shells: [JSONValue]?
+}
+
 public struct RecordedDay: Codable, Equatable {
     public var at: String?
     public init(at: String? = nil) { self.at = at }
@@ -658,6 +676,10 @@ public struct DayState: Codable {
     /// pages are deleted or moved: an empty stamp). Optional; absent = derived
     /// from the pages there are now. Written by the web app's Store only.
     public var recordedDays: [String: RecordedDay]?
+    /// V10.105 最近删除 / Recently Deleted: books and pages deleted in the last
+    /// 30 days, kept whole so they can be put back. Optional; absent = nothing
+    /// deleted (older journals). Written by the web app's Store only.
+    public var trash: [TrashItem]?
 
     public init(seed: Seed, today: String = DayKey.string()) {
         habits = seed.habits

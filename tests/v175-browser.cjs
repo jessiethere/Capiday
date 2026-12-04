@@ -4,7 +4,8 @@
 //          journal on the shelf ("daily" was hard-coded for new days);
 //  CAP-024 (P1) a book page said 「1 天 · 1 页」 over an empty list when the
 //          day was still a draft (the list read saved days only);
-//  CAP-025 (P2) ··· offered 删除 on a book showing 0 pages, then refused;
+//  CAP-025 (P2) ··· offered 删除 on a book showing 0 pages, then refused
+//          (V10.105: such a book is deletable; its days stay with their pages);
 //  CAP-026 (P2) saving an edit from the ··· sheet left that sheet open with
 //          the old name; editing from the reader's cover left the reader;
 //  CAP-027 (P2) with a tag filter on, ‹ 往前 / 往后 › moved past a hidden book.
@@ -79,7 +80,7 @@ async function seed(page, fill) {
       await shelf(page);
       await pull(page, "daily");
       await page.locator('.pulled-book [data-action="shelf-menu"][data-book="daily"]').click();
-      await page.locator('#choose-dialog [data-action="shelf-delete"]').click();
+      await page.locator('#choose-dialog [data-action="book-delete"]').click();
       await page.locator("#confirm-dialog[open] #confirm-ok").click();
       await page.waitForTimeout(500);
       check("CAP-023 · 空的「我的手帐」已删除", !(await read(page)).books.some((b) => b.id === "daily"));
@@ -139,15 +140,17 @@ async function seed(page, fill) {
       await pull(page, "bD");
       await page.locator('.pulled-book [data-action="shelf-menu"][data-book="bD"]').click();
       await page.waitForSelector("#choose-dialog[open] .shelf-menu");
-      const sheet = await page.evaluate(() => ({ del: !!document.querySelector('#choose-dialog [data-action="shelf-delete"]'), text: document.querySelector("#choose-dialog .shelf-menu-danger")?.textContent || "" }));
-      check("CAP-025 · 0 页但还连着 1 天的书：不再给出「删除」按钮", !sheet.del, JSON.stringify(sheet));
-      check("CAP-025 · 直接说明原因（连着 1 天的记录）", /连着 1 天/.test(sheet.text), sheet.text);
+      // V10.105: the real cause was the delete rule counting a day that only
+      // names the book (its pages are in 甲本 / 乙本). Now: 0 pages = deletable.
+      const sheet = await page.evaluate(() => ({ del: !!document.querySelector('#choose-dialog [data-action="book-delete"][data-book="bD"]'), text: document.querySelector("#choose-dialog .shelf-menu-danger")?.textContent || "" }));
+      check("CAP-025 · 0 页的书（那天的页面都在别的书里）：给出「删除手帐本」", sheet.del, JSON.stringify(sheet));
+      check("CAP-025 · 菜单里没有红色的阻止说明", !sheet.text, sheet.text);
       await page.evaluate(() => document.querySelector("#choose-dialog").close());
       // An empty, unlinked book still offers 删除.
       await pull(page, "bE");
       await page.locator('.pulled-book [data-action="shelf-menu"][data-book="bE"]').click();
       await page.waitForSelector("#choose-dialog[open] .shelf-menu");
-      check("CAP-025 · 真正空的书仍然可以删除", await page.locator('#choose-dialog [data-action="shelf-delete"][data-book="bE"]').count() === 1);
+      check("CAP-025 · 真正空的书仍然可以删除", await page.locator('#choose-dialog [data-action="book-delete"][data-book="bE"]').count() === 1);
       await page.evaluate(() => document.querySelector("#choose-dialog").close());
       check("CAP-025 · 记录一点没变", JSON.stringify((await read(page)).entries) === before);
 

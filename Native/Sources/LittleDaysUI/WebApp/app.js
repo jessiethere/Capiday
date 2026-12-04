@@ -166,6 +166,7 @@ import * as Stories from "./js/stories.mjs";
 import { StoryRecorder, clock as recClock } from "./js/story-recorder.mjs";
 import { contentDays as stampContentDays } from "./js/recorded-days.mjs";
 import * as Live from "./js/live-photo.mjs";
+import * as Trash from "./js/trash.mjs";
 
 // The iOS Swift shell opens index.html?shell=ios (and also injects this marker).
 // Development only: ?dev-local-ai=<model> / =off on a page served from this
@@ -402,10 +403,20 @@ function clearDay(date) {
     entry: structuredClone(s.entries.find((e) => e.date === date) || null),
     draft: structuredClone(s.drafts[date] || null),
   };
+  let items = [];
   store.update((next) => {
+    // V10.105: its pages are kept in 最近删除 too (30 days; 撤销 below still
+    // brings the whole day back at once, and then they are not listed).
+    const keys = new Set();
+    for (const day of [...next.entries.filter((e) => e.date === date), next.drafts[date]].filter(Boolean)) {
+      if (hasDayPageContent(day)) keys.add(`${date}|`);
+      for (const m of day.moments || []) keys.add(`${date}|${m.id}`);
+    }
+    items = Trash.trashPages(next, [...keys], { makeId: id });
     next.entries = next.entries.filter((e) => e.date !== date);
     delete next.drafts[date];
   });
+  lastTrashed = items.map((item) => item.id);
   try {
     localStorage.setItem(CLEARED_DAY_KEY, JSON.stringify(kept));
   } catch {
@@ -4322,7 +4333,7 @@ function booksPage() {
   const more = rest.length ? `<button class="shelf-tags-more" data-action="shelf-tags-more" aria-expanded="${shelfTagsOpen}">${t(shelfTagsOpen ? "books.tagsLess" : "books.tagsMore", { count: rest.length })}</button>` : "";
   const panel = rest.length && shelfTagsOpen ? `<div class="shelf-tags-panel"><input type="search" data-tag-search maxlength="20" placeholder="${t("books.tagsSearch")}" aria-label="${t("books.tagsSearch")}"><div class="shelf-tags-all">${rest.map(chip).join("")}</div></div>` : "";
   const tagRow = tags.length ? `<div class="shelf-tags" role="group" aria-label="${t("books.tags")}"><button data-action="shelf-tag" data-tag="" aria-pressed="${!shelfTag}">${t("books.allTags")}</button>${top.map(chip).join("")}${more}</div>${panel}` : "";
-  return `<header class="page-top"><div><h1 class="page-title">${t("books.title")}</h1><p class="page-subtitle">${t("books.subtitle")}</p></div><span class="page-top-actions">${labsOn() ? `<button class="me-chip" data-action="books-view" data-view="profile" aria-label="${t("me.tab")}">${t("me.tab")} ›</button>` : ""}<button class="memory-pill" data-action="memory-new">＋ ${t("ms.pill")}</button><button class="icon-button" data-action="new-book" aria-label="${t("books.new")}">${icon("plus")}</button></span></header>${labsOn() ? switcher : ""}${tagRow}${ours ? "" : keeperShelfHTML(all)}${ours && !list.length ? `<div class="empty our-empty">${t("books.oursEmpty")}</div>` : shelfHTML(list, !ours)}${ours || !labsOn() ? "" : habitBookHTML()}${""/* V10.41 (D1): suggestion cards no longer sit on the shelf */}<p class="home-quote">A home for every little story.</p>`;
+  return `<header class="page-top"><div><h1 class="page-title">${t("books.title")}</h1><p class="page-subtitle">${t("books.subtitle")}</p></div><span class="page-top-actions">${labsOn() ? `<button class="me-chip" data-action="books-view" data-view="profile" aria-label="${t("me.tab")}">${t("me.tab")} ›</button>` : ""}<button class="memory-pill" data-action="memory-new">＋ ${t("ms.pill")}</button><button class="icon-button" data-action="new-book" aria-label="${t("books.new")}">${icon("plus")}</button></span></header>${labsOn() ? switcher : ""}${tagRow}${ours ? "" : keeperShelfHTML(all)}${ours && !list.length ? `<div class="empty our-empty">${t("books.oursEmpty")}</div>` : shelfHTML(list, !ours)}${ours || !labsOn() ? "" : habitBookHTML()}${""/* V10.41 (D1): suggestion cards no longer sit on the shelf */}${!ours && trashShown().length ? `<button class="text-button shelf-trash" data-action="trash-open">↺ ${t("trash.title")} · ${trashShown().length}</button>` : ""}<p class="home-quote">A home for every little story.</p>`;
 }
 
 // Books written together with friends (the collaborative demo): at least one
@@ -4780,6 +4791,7 @@ async function deletePickedPages() {
   // Every page and no cover: the day itself is cleared (V10.47 rule, asked first).
   if (ids.length === editor.moments.length && !hasDayPageContent(editor)) return removeLastPage();
   if (!(await askConfirm(t("pg.deleteConfirm", { count: ids.length }), { ok: t("delete") }))) return;
+  keepInTrash(editor.moments.filter((m) => ids.includes(m.id)));
   changeEditor((entry) => ids.forEach((m) => removeMoment(entry, m)), false);
   pagesPick = null;
   if (!findMoment(editor, activeMomentId)) {
@@ -4933,6 +4945,7 @@ async function removePage(momentId) {
   if (!moment) return;
   if (isLastPage(momentId)) return removeLastPage();
   if (hasMomentContent(moment) && !(await askConfirm(t("moment.deleteConfirm")))) return;
+  keepInTrash([moment]);
   changeEditor((entry) => removeMoment(entry, momentId), false);
   if (activeMomentId === momentId || !findMoment(editor, activeMomentId)) {
     const next = pageAfterRemoval();
@@ -6145,10 +6158,11 @@ function writableBooks() {
   return state().books || [];
 }
 let bookPick = null; // { onPick(id), onClose() } while the sheet is open
-function openBookPicker({ title, hint = "", current = "", photos = [], create = false, kind = "", onPick, onClose = null }) {
+function openBookPicker({ title, hint = "", current = "", photos = [], create = false, kind = "", exclude = "", onPick, onClose = null, onNew = null }) {
   const dialog = $("#choose-dialog");
   const mark = lastPickedBook();
   const rows = writableBooks()
+    .filter((book) => book.id !== exclude)
     .map((book) => {
       const on = book.id === current;
       return `<button class="bp-book${on ? " selected" : ""}" data-action="book-pick" data-book="${esc(book.id)}" aria-pressed="${on}"${book.id === mark ? ' data-mark="1"' : ""}><span class="bp-cover" aria-hidden="true">${coverHTML(book, ctx())}</span><span class="bp-name"><b>${esc(book.title)}</b>${book.id === mark ? `<small>${t("pick.last")}</small>` : ""}</span>${on ? `<i class="bp-check" aria-label="${t("pick.current")}">✓</i>` : ""}</button>`;
@@ -6162,7 +6176,7 @@ function openBookPicker({ title, hint = "", current = "", photos = [], create = 
     : "";
   bookPick = null; // the earlier sheet (if any) is being replaced, not closed by the person
   dialog.innerHTML = `<div class="choose-sheet book-pick" data-kind="${esc(kind)}" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${esc(title)}</b><button class="kp-x" data-action="book-pick-close" aria-label="${t("close")}">×</button></div>${hint ? `<p class="bp-hint">${esc(hint)}</p>` : ""}${strip}<div class="bp-list" role="group" aria-label="${esc(title)}">${rows}</div>${create ? `<button class="bp-new" data-action="book-pick-new">＋ ${t("pick.newBook")}</button>` : ""}<button class="choose-cancel" data-action="book-pick-close">${t("cancel")}</button></div>`;
-  bookPick = { onPick, onClose };
+  bookPick = { onPick, onClose, onNew };
   if (!dialog.open) dialog.showModal();
 }
 function bookPicked(id) {
@@ -9791,7 +9805,7 @@ function pmRender() {
   // V10.101: 复制 · 移到其他日期 · 删除 for the chosen pages (the day cover is not copied or moved).
   const movable = [...pm.selected].filter((k) => !k.endsWith("|")).length;
   const redate = pm.redate ? `<div class="pm-redate" role="group"><label class="field">${t("pm.redateLabel", { count: movable })}<input type="date" data-pm-date value="${esc(pm.redateTo || [...pm.selected][0]?.split("|")[0] || dateKey())}"></label><div class="pm-redate-row"><button class="secondary" data-action="pm-redate-cancel">${t("cancel")}</button><button class="primary" data-action="pm-redate-go">${t("pm.redateGo")}</button></div><label class="pm-fix"><input type="checkbox" data-pm-fix ${pm.redateFix ? "checked" : ""}><span>${t("dates.fixLabel")}</span></label><p class="save-help">${t(pm.redateFix ? "dates.fixNote" : "pm.redateNote")}</p></div>` : "";
-  const foot = pm.selecting ? `${redate}<div class="pm-foot"><button class="secondary" data-action="pm-select">${t("pm.selectDone")}</button><button class="secondary" data-action="pm-dup" ${movable ? "" : "disabled"}>${t("pm.dup")}</button><button class="secondary" data-action="pm-redate" ${movable ? "" : "disabled"}>${t("pm.redate")}</button><button class="primary danger-fill" data-action="pm-delete" ${pm.selected.size ? "" : "disabled"}>${t("pm.delete", { count: pm.selected.size })}</button></div>` : "";
+  const foot = pm.selecting ? `${redate}<div class="pm-foot"><button class="secondary" data-action="pm-select">${t("pm.selectDone")}</button><button class="secondary" data-action="pm-dup" ${movable ? "" : "disabled"}>${t("pm.dup")}</button><button class="secondary" data-action="pm-redate" ${movable ? "" : "disabled"}>${t("pm.redate")}</button><button class="secondary" data-action="pm-tobook" ${pm.selected.size ? "" : "disabled"}>${t("pm.toBook")}</button><button class="primary danger-fill" data-action="pm-delete" ${pm.selected.size ? "" : "disabled"}>${t("pm.delete", { count: pm.selected.size })}</button></div>` : "";
   const add = pm.scope === "book" && !pm.selecting ? `<button class="text-button pm-add" data-action="pm-add">＋ ${t("pm.add")}</button>` : "";
   dialog.innerHTML = `<header class="pm-top"><button class="text-button" data-action="pm-cancel">${t("cancel")}</button><b>${esc(title)}</b><button class="primary" data-action="pm-done">${t("pm.done")}</button></header><div class="pm-sub">${orderBar}${add}<button class="text-button pm-select" data-action="pm-select">${pm.selecting ? t("pm.selectDone") : t("pm.select")}</button></div>${pm.notice ? `<p class="pm-notice" role="status">${esc(pm.notice)}</p>` : `<p class="pm-hint">${t(pm.selecting ? "pm.selectHint" : "pm.hint")}</p>`}<div class="pm-body">${grid}</div>${foot}`;
   dialog.querySelector("[data-pm-date]")?.addEventListener("change", (event) => (pm.redateTo = event.target.value));
@@ -10002,28 +10016,10 @@ async function pmSave() {
 async function pmDelete() {
   const keys = [...pm.selected];
   if (!keys.length) return;
-  if (!(await askConfirm(t("pm.deleteConfirm", { count: keys.length }), { ok: t("delete") }))) return;
-  const byDate = new Map();
-  for (const key of keys) {
-    const [date, momentId] = key.split("|");
-    if (!byDate.has(date)) byDate.set(date, []);
-    byDate.get(date).push(momentId);
-  }
-  for (const [date, ids] of byDate) {
-    const left = visiblePages(state(), { date }).filter((item) => !keys.includes(pageKey(item))).length;
-    if (!left) {
-      clearDay(date);
-      continue;
-    }
-    store.update((next) => {
-      for (const day of readCopies(date)(next))
-        for (const momentId of ids) {
-          if (momentId) removeMoment(day, momentId);
-          else Object.assign(day, { title: "", body: "", photo: "", layers: [], media: [], fieldValues: {} });
-        }
-    });
-    if (editor?.date === date) for (const momentId of ids) if (momentId) removeMoment(editor, momentId);
-  }
+  if (!(await askConfirm(tn("pm.deleteConfirm", { count: keys.length }), { ok: t("delete") }))) return;
+  // V10.105: into 最近删除 (kept 30 days); a day left with nothing goes with
+  // its last page and comes back with it.
+  trashPageKeys(keys);
   if (pm.bookId) refreshBookRange(pm.bookId);
   logEvent("pages_deleted", { count: keys.length });
   pm.selected = new Set();
@@ -10031,7 +10027,50 @@ async function pmDelete() {
   pm.keys = pm.keys.filter((key) => !keys.includes(key));
   pmRender();
   render();
-  toast(t("pm.deleted", { count: keys.length }));
+  toast(tn("pm.deleted", { count: keys.length }), { action: "trash-undo", label: t("studio.undo") });
+}
+// V10.105 · 移到其他手帐: the chosen pages into another journal (same day,
+// same pages and files; in a book kept in its own order they come last).
+function pmMoveToBook() {
+  const keys = [...pm.selected];
+  if (!keys.length) return;
+  const from = pm.bookId || "";
+  openBookPicker({
+    title: tn("pm.toBookTitle", { count: keys.length }),
+    exclude: pm.scope === "book" ? from : "",
+    kind: "pm-move",
+    create: true,
+    onPick: (to) => pmMovePages(keys, to),
+    onNew: () => {
+      afterBookCreated = (to) => pmMovePages(keys, to);
+      openBookDialog();
+    },
+  });
+}
+function pmMovePages(keys, to) {
+  const book = state().books.find((b) => b.id === to);
+  if (!book) return;
+  flushDraft();
+  let moved = 0;
+  try {
+    store.update((s) => {
+      moved = Trash.movePages(s, keys, to);
+    });
+  } catch {
+    return toast(t("error.generic"));
+  }
+  reloadEditorFor([...new Set(keys.map((k) => k.split("|")[0]))]);
+  refreshBookRange(to);
+  if (pm) {
+    if (pm.bookId) refreshBookRange(pm.bookId);
+    if (pm.scope === "book") pm.keys = pm.keys.filter((key) => !keys.includes(key));
+    pm.selected = new Set();
+    pm.selecting = false;
+    pmRender();
+  }
+  render();
+  logEvent("pages_moved_book", { count: moved });
+  toast(tn("pm.toBookDone", { count: moved, name: book.title }));
 }
 function pmAction(name, target) {
   if (!pm) return false;
@@ -10062,6 +10101,9 @@ function pmAction(name, target) {
     else pm.selected.add(key);
   } else if (name === "pm-delete") {
     pmDelete();
+    return true;
+  } else if (name === "pm-tobook") {
+    pmMoveToBook();
     return true;
   } else if (name === "pm-dup") {
     pmDuplicate();
@@ -10336,14 +10378,10 @@ async function deleteReadPage(date, momentId) {
     return;
   }
   if (!(await askConfirm(t(momentId ? "moment.deleteConfirm" : "write.clearDayConfirm")))) return;
-  store.update((next) => {
-    for (const day of readCopies(date)(next)) {
-      if (momentId) removeMoment(day, momentId);
-      else Object.assign(day, { title: "", body: "", photo: "", layers: [], media: [], fieldValues: {} });
-    }
-  });
+  // V10.105: into 最近删除 (撤销 right away, or there for 30 days).
+  trashPageKeys([`${date}|${momentId || ""}`]);
   render();
-  toast(t(momentId ? "moment.deleted" : "write.dayCleared"));
+  toast(t(momentId ? "moment.deleted" : "write.dayCleared"), { action: "trash-undo", label: t("studio.undo") });
 }
 function openWhatsNew() {
   const en = languageCode() === "en";
@@ -10393,7 +10431,7 @@ function settingsPageHTML() {
   const privacyRow = (id) => toggle(`data-action="privacy-toggle" data-privacy="${id}"`, privacyOn(id), t("privacy." + id), t("s2." + id + "Short"));
   // V10.10: backup first and easy to find; one short line each; the full
   // notes (what a backup holds, size limits) stay in 隐私说明.
-  const data = `<section class="s2-sec privacy-card">${title("s2.data")}<div class="s2-row stack s2-backup"><span><b>${t("s2.backup")}</b><small>${t("s2.backupShort")}</small></span>${backupWhenHTML()}<div class="s2-btns"><button class="primary-outline" data-action="backup">${t("settings.backup")}</button><button data-action="restore-backup">${t("settings.restore")}</button></div><p id="media-usage" class="s2-usage" role="status"></p><p id="rs-snap" class="s2-usage rs-snap"></p></div>${icloudRowHTML()}${restoreUndoRowHTML()}${more('data-action="media-check"', t("check.title"), t("check.short"))}${lockRowsHTML()}${privacyRow("hideToday")}${privacyRow("shareList")}${toggle('data-action="keeper-toggle" data-key="aiConsent"', false, `${t("s2.ai")}<i class="s2-tag">${t("s2.aiNot")}</i>`, t("s2.aiShort"), true)}${more('data-action="settings-sheet" data-sheet="privacy"', t("s2.privacyNotes"))}</section>`;
+  const data = `<section class="s2-sec privacy-card">${title("s2.data")}<div class="s2-row stack s2-backup"><span><b>${t("s2.backup")}</b><small>${t("s2.backupShort")}</small></span>${backupWhenHTML()}<div class="s2-btns"><button class="primary-outline" data-action="backup">${t("settings.backup")}</button><button data-action="restore-backup">${t("settings.restore")}</button></div><p id="media-usage" class="s2-usage" role="status"></p><p id="rs-snap" class="s2-usage rs-snap"></p></div>${icloudRowHTML()}${restoreUndoRowHTML()}${more('data-action="trash-open"', t("trash.title"), trashShown().length ? tn("trash.count", { count: trashShown().length }) : "")}${more('data-action="media-check"', t("check.title"), t("check.short"))}${lockRowsHTML()}${privacyRow("hideToday")}${privacyRow("shareList")}${toggle('data-action="keeper-toggle" data-key="aiConsent"', false, `${t("s2.ai")}<i class="s2-tag">${t("s2.aiNot")}</i>`, t("s2.aiShort"), true)}${more('data-action="settings-sheet" data-sheet="privacy"', t("s2.privacyNotes"))}</section>`;
   // -- About & more.
   const samples = state().entries.filter((e) => e.isDemo).length;
   const about = `<section class="s2-sec s2-about">${title("s2.about")}<div class="s2-brand">${brandLogo(120)}<p>${t("brand.aboutLine")}</p></div>${more('data-action="whats-new"', t("news.title"), `V${esc(LATEST)}`, hasUnseen())}${more('data-action="tour-replay"', t("s2.tour"), t("s2.tourAgain"))}${more('data-action="settings-sheet" data-sheet="licenses"', t("settings.licenses"))}${samples ? more('data-action="settings-sheet" data-sheet="samples"', t("samples.title"), t("s2.sampleDays", { count: samples })) : ""}${more('data-action="settings-sheet" data-sheet="testlog"', t("testlog.title"))}${more('data-action="settings-sheet" data-sheet="labs"', t("labs.title"), t(labsOn() ? "s2.on" : "s2.off"))}${labsOn() && account ? more('data-action="sign-out"', t("s2.welcome"), t("s2.dataKept")) : ""}</section>`;
@@ -10510,47 +10548,348 @@ document.addEventListener(
 /* ---------- Sign in (this device) and the welcome tour ---------- */
 
 // V10.51 · ··· on the shelf card: the same editor as the book page (no
-// second editing system). A book is deleted only when it is empty, so no
-// page is ever left without a book.
-// V10.77: the one rule for "can this book be deleted" (the ··· sheet and the
-// delete itself use it, so the sheet never offers 删除 and then refuses): any
-// saved or draft day still pointing at the book — also a day whose own page
-// is empty while its pages are in other books. Nothing is moved to make a
-// book deletable.
-function bookLinkedDays(bookId) {
-  const linked = (d) => d.bookId === bookId || (d.moments || []).some((m) => m.bookId === bookId);
-  return new Set([...state().entries.filter(linked).map((e) => e.date), ...Object.values(state().drafts || {}).filter(linked).map((d) => d.date)]).size;
-}
+// second editing system).
+// V10.105 · Deleting a book never needs the pages emptied first. The menu is
+// short (edit, pages, style, shelf place, 最近删除) with 删除手帐本 last;
+// what happens to the pages is asked only when 删除 is tapped:
+//   移到最近删除 (recommended) — the book and its pages, kept 30 days;
+//   转到另一本，再删除 — every page into another journal at once;
+//   永久删除 — asked twice; only files nothing else uses are removed.
+// (Before, a book was deletable only when empty, and a day whose own empty
+// page still named the book — its pages moved to other books — blocked the
+// delete of a book the shelf showed as 0 pages. trash.mjs takes such a day
+// along: it then names the book of its first page.)
 function openShelfMenu(bookId) {
   const book = state().books.find((b) => b.id === bookId);
   if (!book) return;
   const pages = bookCounts(state(), bookId).pages;
-  const linked = bookLinkedDays(bookId);
+  const inTrash = trashShown().length;
+  const row = (attrs, label, hint) => `<button class="contribute-option" ${attrs}><b>${label}</b><small>${hint}</small></button>`;
+  const b = `data-book="${esc(bookId)}"`;
   const dialog = $("#choose-dialog");
-  const del = pages
-    ? `<div class="shelf-menu-danger"><p>${esc(t("shelf.deleteHasPages", { count: pages }))}</p></div>`
-    : linked
-      ? `<div class="shelf-menu-danger"><p>${esc(t("shelf.deleteLinked", { count: linked }))}</p></div>`
-      : `<button class="contribute-option danger-option" data-action="shelf-delete" data-book="${esc(bookId)}"><b>${t("shelf.deleteBook")}</b><small>${t("shelf.deleteEmptyHint")}</small></button>`;
-  dialog.innerHTML = `<div class="choose-sheet page-menu-sheet shelf-menu"><div class="choose-grabber" aria-hidden="true"></div><h2>${esc(book.title)}</h2><button class="contribute-option" data-action="edit-book" data-book="${esc(bookId)}"><b>✎ ${t("shelf.editBook")}</b><small>${t("shelf.editBookHint")}</small></button>${pages ? `<button class="contribute-option" data-action="pm-open" data-book="${esc(bookId)}"><b>☰ ${t("pm.manageShelf")}</b><small>${t("pm.manageShelfHint")}</small></button><button class="contribute-option" data-action="book-style-open" data-book="${esc(bookId)}"><b>✦ ${t("bs.open")}</b><small>${t("bs.hint")}</small></button>` : ""}<p class="shelf-menu-note">${t("shelf.moveHint")}</p>${del}<button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
+  dialog.innerHTML = `<div class="choose-sheet page-menu-sheet shelf-menu"><div class="choose-grabber" aria-hidden="true"></div><h2 class="shelf-menu-title">${esc(book.title)}</h2>${row(`data-action="edit-book" ${b}`, `✎ ${t("shelf.editBook")}`, t("shelf.editBookHint"))}${pages ? row(`data-action="pm-open" ${b}`, `☰ ${t("pm.manageShelf")}`, t("pm.manageShelfHint")) + row(`data-action="book-style-open" ${b}`, `✦ ${t("bs.open")}`, t("bs.hint")) : ""}${row(`data-action="shelf-arrange" ${b}`, `⇆ ${t("shelf.arrange")}`, t("shelf.arrangeHint"))}${inTrash ? row('data-action="trash-open"', `↺ ${t("trash.title")}`, tn("trash.count", { count: inTrash })) : ""}<button class="shelf-menu-delete" data-action="book-delete" ${b}>${t("shelf.deleteBook")}</button><button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
   if (!dialog.open) dialog.showModal();
 }
-async function deleteEmptyBook(bookId) {
+// "12 页 · 30 张照片 · 2 段视频"
+function contentLine(c) {
+  const n = (key, count) => tn(key, { count });
+  const parts = [n("del.nPages", c.pages)];
+  if (c.photos) parts.push(n("del.nPhotos", c.photos));
+  if (c.videos) parts.push(n("del.nVideos", c.videos));
+  if (c.audio) parts.push(n("del.nAudio", c.audio));
+  if (c.drafts) parts.push(n("del.nDrafts", c.drafts));
+  return parts.join(" · ");
+}
+// V10.105: "1 page", not "1 pages" (a `key1` string, where there is one, for a count of 1).
+function tn(key, values) {
+  if (values.count === 1) {
+    const one = t(`${key}1`, values);
+    if (one !== `${key}1`) return one;
+  }
+  return t(key, values);
+}
+async function openBookDelete(bookId) {
   const book = state().books.find((b) => b.id === bookId);
-  if (!book || bookCounts(state(), bookId).pages || bookLinkedDays(bookId)) return;
-  if ($("#choose-dialog").open) $("#choose-dialog").close();
-  if (!(await askConfirm(t("shelf.deleteAsk", { name: book.title }), { ok: t("delete") }))) return;
-  // Only an empty book: nothing in the journal points at it any more.
-  if (bookLinkedDays(bookId)) return toast(t("shelf.deleteLinked", { count: bookLinkedDays(bookId) }));
-  store.update((s) => {
-    s.books = s.books.filter((b) => b.id !== bookId);
-  });
+  if (!book) return;
+  const c = Trash.bookContent(state(), bookId);
+  const dialog = $("#choose-dialog");
+  // An empty book: one light question.
+  if (!c.pages && !c.drafts) {
+    if (dialog.open) dialog.close();
+    if (!(await askConfirm(t("del.emptyAsk", { name: book.title }), { ok: t("delete") }))) return;
+    return trashBookNow(bookId);
+  }
+  const b = `data-book="${esc(bookId)}"`;
+  dialog.innerHTML = `<div class="choose-sheet page-menu-sheet delete-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2 class="shelf-menu-title">${t("del.title", { name: esc(book.title) })}</h2><p class="del-what">${esc(contentLine(c))}</p><button class="contribute-option del-recommended" data-action="book-trash" ${b}><b>${t("del.toTrash")} <em>${t("del.recommended")}</em></b><small>${t("del.toTrashHint")}</small></button><button class="contribute-option" data-action="book-move" ${b}><b>${t("del.move")}</b><small>${t("del.moveHint")}</small></button><button class="del-forever" data-action="book-forever" ${b}><b>${t("del.forever")}</b><small>${t("del.foreverHint")}</small></button><button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
+  if (!dialog.open) dialog.showModal();
+}
+// The book is gone from the shelf: nothing on screen points at it any more.
+function afterBookGone(bookId, item) {
+  const dates = [...new Set([...(item?.pages || []).map((p) => p.date), ...(item?.shells || []).map((s) => s.day.date)])];
+  reloadEditorFor(dates);
   if (pulledBook === bookId) pulledBook = null;
-  logEvent("book_deleted", { pages: 0 });
+  if (selectedBook === bookId) selectedBook = null;
+  if (page === "reader" && readerBook === bookId) page = "books";
+}
+let lastTrashed = [];
+async function trashBookNow(bookId) {
+  const book = state().books.find((b) => b.id === bookId);
+  if (!book) return null;
+  if ($("#choose-dialog").open) $("#choose-dialog").close();
+  flushDraft();
+  let item = null;
+  try {
+    store.update((s) => {
+      item = Trash.trashBook(s, bookId, { makeId: id });
+    });
+  } catch {
+    toast(t("error.generic"));
+    return null;
+  }
+  if (!item) return null;
+  afterBookGone(bookId, item);
   render();
-  // V10.77: say 「已删除」 only once the change is stored.
+  // Said only once the change is stored.
+  if (!(await store.stored())) {
+    toast(t("error.generic"));
+    return item;
+  }
+  lastTrashed = [item.id];
+  logEvent("book_trashed", { pages: item.pages.length });
+  toast(t("trash.bookMoved", { name: book.title }), { action: "trash-undo", label: t("studio.undo") });
+  return item;
+}
+// 转到另一本，再删除: every page into another journal (or a new one), then
+// the empty book into 最近删除 — one change: if anything fails, nothing moved.
+function openBookMove(bookId) {
+  const book = state().books.find((b) => b.id === bookId);
+  if (!book) return;
+  const pages = Trash.bookContent(state(), bookId).pages;
+  openBookPicker({
+    title: t("del.moveTitle"),
+    hint: tn("del.movePick", { count: pages, name: book.title }),
+    exclude: bookId,
+    create: true,
+    kind: "move",
+    onPick: (to) => confirmBookMove(bookId, to),
+    onNew: () => {
+      afterBookCreated = (to) => confirmBookMove(bookId, to);
+      openBookDialog();
+    },
+  });
+}
+async function confirmBookMove(fromId, toId) {
+  const from = state().books.find((b) => b.id === fromId);
+  const to = state().books.find((b) => b.id === toId);
+  if (!from || !to || fromId === toId) return;
+  const count = Trash.bookContent(state(), fromId).pages;
+  if (!(await askConfirm(tn("del.moveAsk", { count, from: from.title, to: to.title }), { ok: t("del.moveGo") }))) return;
+  flushDraft();
+  let moved = 0,
+    item = null;
+  try {
+    store.update((s) => {
+      moved = Trash.moveBookPages(s, fromId, toId);
+      // Every page is in the other book before the old one is put away.
+      if (visiblePages(s, { bookId: fromId, samples: "include" }).length) throw new Error("move-incomplete");
+      item = Trash.trashBook(s, fromId, { makeId: id });
+    });
+  } catch {
+    toast(t("del.moveFailed"));
+    return;
+  }
+  afterBookGone(fromId, item);
+  refreshBookRange(toId);
+  pulledBook = toId;
+  render();
   if (!(await store.stored())) return toast(t("error.generic"));
-  toast(t("shelf.deleted", { name: book.title }));
+  logEvent("book_moved_deleted", { pages: moved });
+  toast(tn("del.moved", { count: moved, to: to.title }));
+}
+async function bookForever(bookId) {
+  const book = state().books.find((b) => b.id === bookId);
+  if (!book) return;
+  const c = Trash.bookContent(state(), bookId);
+  if ($("#choose-dialog").open) $("#choose-dialog").close();
+  if (!(await askConfirm(t("del.foreverAsk", { name: book.title, what: contentLine(c) }), { ok: t("del.continue") }))) return;
+  if (!(await askConfirm(t("del.foreverAgain", { name: book.title }), { ok: t("del.forever") }))) return;
+  flushDraft();
+  let item = null;
+  try {
+    store.update((s) => {
+      item = Trash.trashBook(s, bookId, { makeId: id });
+    });
+  } catch {
+    return toast(t("error.generic"));
+  }
+  if (!item) return;
+  afterBookGone(bookId, item);
+  render();
+  if ((await removeForever([item.id])) !== false) toast(t("del.foreverDone", { name: book.title }));
+}
+// Out of the trash for good: then the photo, video and sound files that
+// nothing else in the journal (or the trash) uses are removed from this
+// device's media store. Never the photo library's originals.
+async function removeForever(ids) {
+  let removed = [];
+  try {
+    store.update((s) => {
+      removed = Trash.removeItems(s, ids);
+    });
+  } catch {
+    toast(t("error.generic"));
+    return false;
+  }
+  if (!(await store.stored())) {
+    toast(t("error.generic"));
+    return false;
+  }
+  const refs = [...mediaReferences({ entries: [], books: [], checks: [], drafts: {}, trash: removed })];
+  const files = await removeUnusedMedia(refs).catch(() => 0);
+  logEvent("trash_removed", { items: removed.length, files });
+  return removed.length;
+}
+
+// ---------- V10.105 · 最近删除 / Recently Deleted ----------
+// Settings › 数据与隐私, the book ··· menu, and a quiet link under the shelf.
+// Books and pages, newest first; 恢复 / 永久删除 each, or several chosen.
+// Items that are back in the journal already (撤销, a Studio delete not
+// saved) are not shown. Kept 30 days: expired ones are removed when the app
+// starts (it cannot run in the background) and when this list opens.
+let trashSelect = null; // Set of chosen ids while choosing
+function trashShown() {
+  return Trash.trashOf(state()).filter((item) => !Trash.itemIsBack(state(), item));
+}
+async function purgeExpiredTrash() {
+  const old = Trash.expiredItems(state()).map((item) => item.id);
+  if (old.length) await removeForever(old);
+}
+function openTrash() {
+  trashSelect = null;
+  purgeExpiredTrash()
+    .catch(() => {})
+    .then(() => $(".trash-sheet") && renderTrash());
+  renderTrash();
+  const dialog = $("#choose-dialog");
+  if (!dialog.open) dialog.showModal();
+}
+function trashBookOf(item) {
+  if (item.kind === "book") return item.book;
+  return state().books.find((b) => b.id === item.bookId) || Trash.trashOf(state()).find((x) => x.kind === "book" && x.bookId === item.bookId)?.book || null;
+}
+function trashTitle(item) {
+  const sum = Trash.itemSummary(item);
+  return item.kind === "book" ? item.book?.title || "" : sum.title || t("trash.pageOn", { date: shortDate(item.pages?.[0]?.date || "") });
+}
+function renderTrash() {
+  const dialog = $("#choose-dialog");
+  const items = trashShown();
+  const now = Date.now();
+  const selecting = Boolean(trashSelect);
+  if (trashSelect) for (const chosen of [...trashSelect]) if (!items.some((i) => i.id === chosen)) trashSelect.delete(chosen);
+  const rows = items
+    .map((item) => {
+      const sum = Trash.itemSummary(item);
+      const book = trashBookOf(item);
+      const rec = item.pages?.[0];
+      const thumb = item.kind === "book" ? `<span class="tr-cover" aria-hidden="true">${coverHTML(item.book, ctx())}</span>` : sum.thumb ? `<span class="tr-thumb" aria-hidden="true"><img src="${esc(safePhoto(sum.thumb))}" alt="" loading="lazy"></span>` : `<span class="tr-thumb words" aria-hidden="true">Aa</span>`;
+      const what = item.kind === "book" ? `${t("trash.kindBook")} · ${tn("del.nPages", { count: sum.pages })}` : `${t("trash.kindPage")}${book ? ` · ${esc(book.title)}` : ""}${rec?.date ? ` · ${esc(shortDate(rec.date))}` : ""}`;
+      const deleted = new Date(item.deletedAt);
+      const when = `${t("trash.deletedOn", { date: esc(shortDate(dateKey(deleted))) })} · ${tn("trash.left", { count: Trash.daysLeft(item, now) })}`;
+      const on = Boolean(trashSelect?.has(item.id));
+      const pick = selecting ? `<button class="tr-pick" data-action="trash-pick" data-id="${esc(item.id)}" role="checkbox" aria-checked="${on}" aria-label="${esc(trashTitle(item))}"><i aria-hidden="true">${on ? "✓" : ""}</i></button>` : "";
+      const actions = selecting ? "" : `<span class="tr-actions"><button class="secondary" data-action="trash-restore" data-id="${esc(item.id)}">${t("trash.restore")}</button><button class="text-button tr-forever" data-action="trash-forever" data-id="${esc(item.id)}">${t("trash.forever")}</button></span>`;
+      return `<li class="tr-item ${on ? "selected" : ""}">${pick}${thumb}<span class="tr-copy"><b>${esc(trashTitle(item))}</b><small>${what}</small><small>${when}</small></span>${actions}</li>`;
+    })
+    .join("");
+  const n = trashSelect?.size || 0;
+  const foot = !items.length ? "" : selecting ? `<div class="tr-foot"><button class="secondary" data-action="trash-restore-chosen" ${n ? "" : "disabled"}>${t("trash.restoreN", { count: n })}</button><button class="primary danger-fill" data-action="trash-forever-chosen" ${n ? "" : "disabled"}>${t("trash.foreverN", { count: n })}</button></div>` : `<button class="text-button tr-empty-all" data-action="trash-empty">${t("trash.emptyAll")}</button>`;
+  dialog.innerHTML = `<div class="choose-sheet trash-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span>${items.length ? `<button class="text-button tr-select" data-action="trash-select">${selecting ? t("pm.selectDone") : t("pm.select")}</button>` : ""}</span><b>${t("trash.title")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div><p class="tr-note">${t("trash.note")}</p>${items.length ? `<ul class="tr-list">${rows}</ul>` : `<p class="tr-none">${t("trash.none")}</p>`}${foot}</div>`;
+}
+// Puts items back. A page whose journal is gone asks where it goes.
+async function restoreTrash(ids, { book = "" } = {}) {
+  flushDraft();
+  const items = Trash.trashOf(state()).filter((x) => ids.includes(x.id));
+  const done = [];
+  const needs = [];
+  try {
+    store.update((s) => {
+      for (const itemId of ids) {
+        const r = Trash.restoreItem(s, itemId, { bookId: book, makeId: id });
+        if (r.needsBook) needs.push({ itemId, ...r });
+        else if (r.ok) done.push(r);
+      }
+    });
+  } catch {
+    return toast(t("error.generic"));
+  }
+  reloadEditorFor([...new Set(items.flatMap((item) => (item.pages || []).map((p) => p.date)))]);
+  for (const r of done) if (r.bookId) refreshBookRange(r.bookId);
+  const restoredBook = done.find((r) => r.kind === "book");
+  if (restoredBook && page === "books") pulledBook = restoredBook.bookId;
+  render();
+  if (!(await store.stored())) return toast(t("error.generic"));
+  logEvent("trash_restored", { items: done.length });
+  if ($(".trash-sheet")) renderTrash();
+  if (needs.length === 1 && ids.length === 1) return askWhereTo(needs[0]);
+  if (needs.length) toast(tn("trash.needBook", { count: needs.length }));
+  else if (done.length) toast(done.length === 1 && restoredBook ? t("trash.bookBack", { name: state().books.find((b) => b.id === restoredBook.bookId)?.title || "" }) : tn("trash.restored", { count: done.length }));
+}
+// A page whose journal is in 最近删除 too (bring it back with the page?) or gone.
+async function askWhereTo(need) {
+  const item = Trash.trashOf(state()).find((x) => x.id === need.itemId);
+  if (!item) return;
+  if (need.bookInTrash) {
+    const bookItem = Trash.trashOf(state()).find((x) => x.kind === "book" && x.bookId === item.bookId);
+    if (bookItem && (await askConfirm(t("trash.bookAlsoGone", { name: bookItem.book?.title || "" }), { ok: t("trash.restoreBookToo"), cancel: t("trash.pickOther") }))) return restoreTrash([bookItem.id, item.id]);
+  }
+  openBookPicker({ title: t("trash.whereTitle"), hint: t("trash.whereHint"), kind: "restore", onPick: (bookId) => restoreTrash([item.id], { book: bookId }).then(() => openTrash()), onClose: () => openTrash() });
+}
+async function trashAction(name, target) {
+  const itemId = target.dataset.id;
+  if (name === "trash-open") return openTrash();
+  if (name === "trash-undo") {
+    $("#toast").classList.remove("visible", "has-action");
+    return restoreTrash(lastTrashed.splice(0));
+  }
+  if (name === "trash-select") trashSelect = trashSelect ? null : new Set();
+  else if (name === "trash-pick") {
+    if (trashSelect.has(itemId)) trashSelect.delete(itemId);
+    else trashSelect.add(itemId);
+  } else if (name === "trash-restore") return restoreTrash([itemId]);
+  else if (name === "trash-restore-chosen") {
+    const ids = [...(trashSelect || [])];
+    trashSelect = null;
+    return restoreTrash(ids);
+  } else if (name === "trash-forever" || name === "trash-forever-chosen" || name === "trash-empty") {
+    const ids = name === "trash-forever" ? [itemId] : name === "trash-empty" ? Trash.trashOf(state()).map((x) => x.id) : [...(trashSelect || [])];
+    if (!ids.length) return;
+    const one = name === "trash-forever" ? Trash.trashOf(state()).find((x) => x.id === itemId) : null;
+    const ask = one ? t("trash.foreverOne", { name: trashTitle(one) }) : name === "trash-empty" ? t("trash.emptyAsk", { count: trashShown().length }) : t("trash.foreverSome", { count: ids.length });
+    if (!(await askConfirm(ask, { ok: t("del.continue") }))) return;
+    if (!(await askConfirm(t("trash.foreverAgain"), { ok: t("del.forever") }))) return;
+    trashSelect = null;
+    const count = await removeForever(ids);
+    if (count !== false) toast(tn("trash.removed", { count }));
+  }
+  if ($(".trash-sheet")) renderTrash();
+}
+// Pages (keys "date|momentId", "date|" = the day's own page) into 最近删除.
+// Returns the items (one per page).
+function trashPageKeys(keys) {
+  flushDraft();
+  let items = [];
+  store.update((s) => {
+    items = Trash.trashPages(s, keys, { makeId: id });
+  });
+  reloadEditorFor([...new Set(keys.map((k) => k.split("|")[0]))]);
+  lastTrashed = items.map((item) => item.id);
+  return items;
+}
+// The Studio took pages out of the day it is editing: kept in 最近删除 too.
+function keepInTrash(moments = [], dayPage = null) {
+  if (!editor) return;
+  try {
+    store.update((s) => {
+      for (const m of moments) Trash.keepPage(s, { date: editor.date, moment: m, bookId: editor.bookId, at: (editor.moments || []).findIndex((x) => x.id === m.id), makeId: id });
+      if (dayPage && hasDayPageContent(dayPage)) Trash.keepPage(s, { date: editor.date, dayPage, bookId: editor.bookId, makeId: id });
+    });
+  } catch {}
+}
+// 调整书架位置: the book stays pulled out, its ‹ 往前 / 往后 › in view.
+function arrangeOnShelf(bookId) {
+  if ($("#choose-dialog").open) $("#choose-dialog").close();
+  booksView = "shelf";
+  selectedBook = null;
+  pulledBook = bookId;
+  page = "books";
+  render();
+  const move = $(".pulled-book .shelf-move");
+  if (move) {
+    move.scrollIntoView({ block: "center", behavior: "smooth" });
+    move.classList.add("flash");
+    setTimeout(() => move.classList.remove("flash"), 1600);
+  }
 }
 // Tag chips: return / a comma / leaving the field turns the words into chips.
 let tagsBusy = false;
@@ -11975,7 +12314,12 @@ async function action(target) {
     });
   }
   if (actionName === "shelf-menu") return openShelfMenu(target.dataset.book);
-  if (actionName === "shelf-delete") return deleteEmptyBook(target.dataset.book);
+  if (actionName === "book-delete") return openBookDelete(target.dataset.book);
+  if (actionName === "book-trash") return trashBookNow(target.dataset.book);
+  if (actionName === "book-move") return openBookMove(target.dataset.book);
+  if (actionName === "book-forever") return bookForever(target.dataset.book);
+  if (actionName === "shelf-arrange") return arrangeOnShelf(target.dataset.book);
+  if (actionName.startsWith("trash-")) return trashAction(actionName, target);
   if (actionName === "tag-remove") {
     const field = target.closest(".tag-field");
     const hidden = field?.querySelector('input[name="tags"]');
@@ -12250,7 +12594,14 @@ async function action(target) {
     return openBookPicker({ title: t("pick.moveTitle"), hint: t("pick.moveHint"), current: pageBookOf(activePage()), kind: "studio", onPick: (bookId) => movePageTo(bookId, pageId) });
   }
   if (actionName === "book-pick-close") return closeBookPicker();
-  if (actionName === "book-pick-new") return newBookForPhotos();
+  if (actionName === "book-pick-new") {
+    // V10.105: a sheet with its own "new journal" (moving a book's pages).
+    const onNew = bookPick?.onNew;
+    if (!onNew) return newBookForPhotos();
+    bookPick = null;
+    $("#choose-dialog").close();
+    return onNew();
+  }
   if (actionName === "photo-book-again") {
     $("#toast").classList.remove("visible", "has-action");
     return choosePhotoBook();
@@ -15879,6 +16230,7 @@ async function v31Action(target) {
       }
       // "I don't want a day page": clear it (the day's stories stay).
       if (!(await askConfirm(t("write.clearDayConfirm")))) return true;
+      keepInTrash([], editor);
       changeEditor((entry) => {
         entry.title = "";
         entry.body = "";
@@ -15905,6 +16257,7 @@ async function v31Action(target) {
         !(await askConfirm(t("moment.deleteConfirm")))
       )
         return true;
+      keepInTrash([moment]);
       changeEditor((entry) => removeMoment(entry, moment.id), false);
       const next = pageAfterRemoval();
       toast(t("moment.deleted"));
@@ -17645,6 +17998,9 @@ async function start() {
     await migrateLegacyPhotos(store, media);
     // V10.97: files of a memory-book import the app was closed in the middle of.
     await cleanupMemoryImport().catch(() => {});
+    // V10.105: 最近删除 keeps things 30 days; older ones go now (the app does
+    // not run in the background, so this happens when it starts).
+    await purgeExpiredTrash().catch(() => {});
     // V2: covers for videos that have none (or a black one), in the background.
     setTimeout(() => fixVideoPosters().catch(() => {}), 2500);
   } catch (error) {

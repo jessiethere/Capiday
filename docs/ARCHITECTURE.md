@@ -558,3 +558,15 @@ Vapor 继续 `bash start.sh`，Swift 6.0+；Native 用 macOS + Xcode 16+ 打开 
 - `app.js`：`captainCardData()` 按「刚收好一页 / 刚看完以前的一天 / 今天已记 / 还没记」选一张卡片；`keeperActsHTML()` 画卡片（取代原来的四行 `kp-do` 和折叠的 `kp-chip`）。`captainSaved` 在 `finishStory()` 和编辑器「完成」时设置，`captainRead` 在 `closeReader()` 设置，都只在内存里。
 - 卡片按钮 `cp-go` / `cp-page` / `cp-today` / `cp-read-on` 先关面板，再走已有的 `today-photos`、`today-write`、`read-page`、`openReader`；`read-edit` 直接用已有动作。
 - 聊天行可以带 `go`（可执行按钮）和 `fallback`（本机模型没有回应）。详见 `docs/CAPTAIN_UX_PLAN.md`「实施记录」。
+
+## 2026-12-03 V10.105 软删除：`state.trash`（`Public/js/trash.mjs`）
+
+- **数据**：`state.trash = [item]`，可选（旧手帐没有，不迁移）。`item = { id, kind: "book" | "page", deletedAt, bookId, book?, shelfIndex?, pages: [{ date, momentId, at, entry, draft }], shells: [{ role, day }] }`。`momentId` 为空 = 那天自己的页（日封面）；`entry` / `draft` 是页面删除时的完整副本（已保存的和草稿各一份）；`shells` 是只装着这些页的那几天（恢复时原样重建）。Swift：`DayState.trash: [TrashItem]?`，副本用 `JSONValue` 原样往返。
+- **为什么是「搬出去」而不是加 `deletedAt` 标记**：放进回收站的页从 `entries` / `drafts` 里拿出来、书从 `books` 里拿出来，所以书架、日历、首页、搜索、照片墙、阅读器、所有计数都不用改，天然看不到；不会有哪个视图漏掉过滤。
+- **原子性**：每次删除 / 转移 / 恢复都在一次 `store.update` 里完成（克隆 → 修改 → 校验 → 写入）；中途抛错（如转移后原书还有页、存储冲突）就整次不生效。「转到另一本再删除」在同一次更新里先 `moveBookPages`，再检查原书 `visiblePages` 为 0，才 `trashBook`。
+- **媒体**：`visitMediaReferences` 也走 `state.trash`（书的封面、页副本、日封面字段、shell 日），所以回收站里的文件不会被清理、会进备份、恢复备份时一起改名。永久删除：先从 `state.trash` 移除并确认写入，再用被移除项的引用调用 `removeUnusedMedia`（只删整个手帐里已无引用的文件）。
+- **恢复**：`restoreItem` 不复制已在手帐里的页（按 id，日封面按内容签名比对），不把删除前已转走的页拿回；页面的书不在时返回 `needsBook` / `bookInTrash` 由界面询问。
+- **到期**：`expiredItems(state, now, 30)`，`start()` 里清理（`purgeExpiredTrash`），走永久删除同一路径。
+- **备份 / iCloud**：备份是整个 state（含 `trash`）；恢复一份较早的备份就是回到那个时间点（这是备份本来的意思）。存储键、媒体库、Bundle ID 都没有改。
+- **P0 根因（CAP-037）**：旧的 `bookLinkedDays` 和计数 `bookCounts` 规则不一致；现在删除只看 `visiblePages`，只写着书名的空日子改为指向它的页所在的书。
+- 测试：`tests/v211.test.mjs`（纯函数）、`tests/v211-browser.cjs`（118 项，zh / en）。

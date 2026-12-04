@@ -2010,12 +2010,12 @@
     "en": "Saved {time}"
   },
   "moment.deleteConfirm": {
-    "zh": "删除这一页？照片和录音文件仍保留在本机，可撤销。",
-    "en": "Delete this page? Its media files stay on this device and you can undo."
+    "zh": "删除这一页？它会放进「最近删除」，30 天内可以恢复。",
+    "en": "Delete this page? It goes to Recently Deleted and can be restored for 30 days."
   },
   "moment.deleted": {
-    "zh": "这一页已删除，可以撤销。",
-    "en": "Page deleted. You can undo."
+    "zh": "这一页已移到「最近删除」",
+    "en": "Page moved to Recently Deleted"
   },
   "moment.canvasHint": {
     "zh": "点一下，添加照片、文字、视频或声音",
@@ -5721,8 +5721,8 @@
     "en": "Rename"
   },
   "read.deleteHint": {
-    "zh": "可以撤销前先确认；照片和录音文件仍保留在本机",
-    "en": "You'll be asked first; media files stay on this device"
+    "zh": "会先确认；删除后放进「最近删除」，30 天内可以恢复",
+    "en": "You'll be asked first; it goes to Recently Deleted for 30 days"
   },
   "weekdays.short": {
     "zh": "一,二,三,四,五,六,日",
@@ -9424,8 +9424,8 @@
     "en": "Use ‹ › below to move it on the shelf"
   },
   "shelf.deleteBook": {
-    "zh": "删除这本书",
-    "en": "Delete this book"
+    "zh": "删除手帐本",
+    "en": "Delete journal"
   },
   "shelf.deleteEmptyHint": {
     "zh": "这本书还没有页面，可以删除",
@@ -9880,12 +9880,12 @@
     "en": "Delete ({count})"
   },
   "pm.deleteConfirm": {
-    "zh": "删除这 {count} 页？照片、视频和声音文件不会被删除；如果某一天删空了，可以在提示里撤销。",
-    "en": "Delete these {count} pages? Photo, video and sound files are kept; a day left empty can be undone from the note."
+    "zh": "删除这 {count} 页？它们会放进「最近删除」，30 天内可以恢复。",
+    "en": "Delete these {count} pages? They go to Recently Deleted and can be restored for 30 days."
   },
   "pm.deleted": {
-    "zh": "已删除 {count} 页",
-    "en": "{count} pages deleted"
+    "zh": "已删除 {count} 页，可以在「最近删除」里恢复",
+    "en": "{count} pages deleted — restore them from Recently Deleted"
   },
   "pm.saved": {
     "zh": "页面顺序已保存",
@@ -10068,8 +10068,8 @@
     "en": "Delete ({count})"
   },
   "pg.deleteConfirm": {
-    "zh": "删除选中的 {count} 页？照片和声音文件不会被删除。",
-    "en": "Delete the {count} selected pages? Photo and sound files are kept."
+    "zh": "删除选中的 {count} 页？它们会放进「最近删除」，30 天内可以恢复。",
+    "en": "Delete the {count} selected pages? They go to Recently Deleted and can be restored for 30 days."
   },
   "pg.merged": {
     "zh": "已把 {count} 页合并成一页，位置没动，可以用「排版」整理",
@@ -11789,5 +11789,79 @@
   "ms.downloading": { "zh": "正在从 iCloud 下载原图 {pct}%", "en": "Downloading the original from iCloud {pct}%" },
   "ms.nLive": { "zh": "{count} 张 Live Photo", "en": "{count} Live Photos" },
   "poster.pageCover": { "zh": "视频封面", "en": "Video cover" },
-  "poster.nOf": { "zh": "第 {n} 个视频，共 {total} 个", "en": "Video {n} of {total}" }
+  "poster.nOf": { "zh": "第 {n} 个视频，共 {total} 个", "en": "Video {n} of {total}" },
+  "shelf.arrange": { "zh": "调整书架位置", "en": "Move on the shelf" },
+  "shelf.arrangeHint": { "zh": "用「往前 / 往后」，或长按书脊拖动", "en": "Use ‹ ›, or hold a spine and drag it" },
+  "trash.title": { "zh": "最近删除", "en": "Recently Deleted" },
+  "trash.count": { "zh": "{count} 项", "en": "{count} items" },
+  "trash.note": { "zh": "删除的手帐本和页面会在这里保留 30 天，可以随时恢复；到期后自动永久删除。", "en": "Deleted journals and pages stay here for 30 days and can be restored; after that they're removed for good." },
+  "trash.none": { "zh": "这里是空的。", "en": "Nothing here." },
+  "trash.kindBook": { "zh": "手帐本", "en": "Journal" },
+  "trash.kindPage": { "zh": "页面", "en": "Page" },
+  "trash.pageOn": { "zh": "{date} 的一页", "en": "A page from {date}" },
+  "trash.deletedOn": { "zh": "{date} 删除", "en": "Deleted {date}" },
+  "trash.left": { "zh": "还可恢复 {count} 天", "en": "{count} days left" },
+  "trash.restore": { "zh": "恢复", "en": "Restore" },
+  "trash.forever": { "zh": "永久删除", "en": "Delete" },
+  "trash.restoreN": { "zh": "恢复 {count} 项", "en": "Restore {count}" },
+  "trash.foreverN": { "zh": "永久删除 {count} 项", "en": "Delete {count}" },
+  "trash.emptyAll": { "zh": "清空最近删除", "en": "Empty Recently Deleted" },
+  "trash.bookMoved": { "zh": "《{name}》已移入最近删除", "en": "“{name}” moved to Recently Deleted" },
+  "trash.restored": { "zh": "已恢复 {count} 项", "en": "{count} restored" },
+  "trash.bookBack": { "zh": "《{name}》已放回书架", "en": "“{name}” is back on the shelf" },
+  "trash.needBook": { "zh": "有 {count} 页原来的手帐本已经不在了，请一页一页选择放回哪本。", "en": "{count} pages' journal is gone — restore them one at a time to choose where they go." },
+  "trash.bookAlsoGone": { "zh": "这一页原来在《{name}》，这本手帐也在最近删除里。", "en": "This page was in “{name}”, which is in Recently Deleted too." },
+  "trash.restoreBookToo": { "zh": "连手帐本一起恢复", "en": "Restore the journal too" },
+  "trash.pickOther": { "zh": "放到别的手帐本", "en": "Choose another journal" },
+  "trash.whereTitle": { "zh": "放回哪本手帐？", "en": "Restore into which journal?" },
+  "trash.whereHint": { "zh": "选一本手帐，这一页会按原来的日期放进去。", "en": "Choose a journal; the page goes back on its own date there." },
+  "trash.foreverOne": { "zh": "永久删除「{name}」？删除后不能恢复。", "en": "Delete “{name}” for good? This can't be undone." },
+  "trash.foreverSome": { "zh": "永久删除选中的 {count} 项？删除后不能恢复。", "en": "Delete the {count} chosen items for good? This can't be undone." },
+  "trash.emptyAsk": { "zh": "清空最近删除里的 {count} 项？删除后不能恢复。", "en": "Empty all {count} items in Recently Deleted? This can't be undone." },
+  "trash.foreverAgain": { "zh": "再确认一次：永久删除后不能找回。别的手帐还在用的照片和视频、iPhone 相册里的原图都不会受影响。", "en": "One more time: this can't be undone. Photos and videos other pages still use, and the originals in your photo library, are not affected." },
+  "trash.removed": { "zh": "已永久删除 {count} 项", "en": "{count} deleted for good" },
+  "del.title": { "zh": "删除《{name}》", "en": "Delete “{name}”" },
+  "del.nPages": { "zh": "{count} 页", "en": "{count} pages" },
+  "trash.count1": { "zh": "{count} 项", "en": "1 item" },
+  "trash.left1": { "zh": "还可恢复 {count} 天", "en": "1 day left" },
+  "trash.restored1": { "zh": "已恢复 {count} 项", "en": "1 restored" },
+  "trash.removed1": { "zh": "已永久删除 {count} 项", "en": "1 deleted for good" },
+  "trash.needBook1": { "zh": "有 {count} 页原来的手帐本已经不在了，请一页一页选择放回哪本。", "en": "1 page's journal is gone — restore it on its own to choose where it goes." },
+  "del.moveAsk1": { "zh": "把《{from}》的 {count} 页转到《{to}》，再把《{from}》移到最近删除？", "en": "Move the 1 page of “{from}” to “{to}”, then put “{from}” in Recently Deleted?" },
+  "del.movePick1": { "zh": "《{name}》的 {count} 页会放到所选手帐本的后面，原来的封面和页面不变。", "en": "The 1 page of “{name}” goes after that journal's own pages; its cover and pages stay as they are." },
+  "del.moved1": { "zh": "{count} 页已转到《{to}》，原来的手帐本在最近删除里", "en": "1 page is now in “{to}”; the old journal is in Recently Deleted" },
+  "pm.toBookTitle1": { "zh": "把 {count} 页移到哪本手帐？", "en": "Move 1 page to which journal?" },
+  "pm.toBookDone1": { "zh": "{count} 页已移到《{name}》", "en": "1 page moved to “{name}”" },
+  "pm.deleteConfirm1": { "zh": "删除这 {count} 页？它们会放进「最近删除」，30 天内可以恢复。", "en": "Delete this page? It goes to Recently Deleted and can be restored for 30 days." },
+  "pm.deleted1": { "zh": "已删除 {count} 页，可以在「最近删除」里恢复", "en": "1 page deleted — restore it from Recently Deleted" },
+  "del.nPages1": { "zh": "{count} 页", "en": "{count} page" },
+  "del.nPhotos1": { "zh": "{count} 张照片", "en": "{count} photo" },
+  "del.nVideos1": { "zh": "{count} 段视频", "en": "{count} video" },
+  "del.nAudio1": { "zh": "{count} 段声音", "en": "{count} sound" },
+  "del.nDrafts1": { "zh": "{count} 页草稿", "en": "{count} draft page" },
+  "del.nPhotos": { "zh": "{count} 张照片", "en": "{count} photos" },
+  "del.nVideos": { "zh": "{count} 段视频", "en": "{count} videos" },
+  "del.nAudio": { "zh": "{count} 段声音", "en": "{count} sounds" },
+  "del.nDrafts": { "zh": "{count} 页草稿", "en": "{count} draft pages" },
+  "del.emptyAsk": { "zh": "删除《{name}》？这本手帐是空的，会放进「最近删除」，30 天内可以恢复。", "en": "Delete “{name}”? It's empty; it goes to Recently Deleted and can be restored for 30 days." },
+  "del.toTrash": { "zh": "移到最近删除", "en": "Move to Recently Deleted" },
+  "del.recommended": { "zh": "推荐", "en": "Recommended" },
+  "del.toTrashHint": { "zh": "整本书和它的页面一起保留 30 天，可以随时恢复", "en": "The journal and its pages are kept 30 days and can be restored" },
+  "del.move": { "zh": "把内容转到另一本，再删除", "en": "Move the pages to another journal, then delete" },
+  "del.moveHint": { "zh": "所有页面一次转过去，照片、日期和顺序都不变", "en": "Every page moves at once; photos, dates and order stay the same" },
+  "del.forever": { "zh": "永久删除", "en": "Delete for good" },
+  "del.foreverHint": { "zh": "不能从「最近删除」恢复", "en": "Can't be restored from Recently Deleted" },
+  "del.moveTitle": { "zh": "转到哪本手帐？", "en": "Move the pages to which journal?" },
+  "del.movePick": { "zh": "《{name}》的 {count} 页会放到所选手帐本的后面，原来的封面和页面不变。", "en": "The {count} pages of “{name}” go after that journal's own pages; its cover and pages stay as they are." },
+  "del.moveAsk": { "zh": "把《{from}》的 {count} 页转到《{to}》，再把《{from}》移到最近删除？", "en": "Move the {count} pages of “{from}” to “{to}”, then put “{from}” in Recently Deleted?" },
+  "del.moveGo": { "zh": "转过去并删除", "en": "Move and delete" },
+  "del.moveFailed": { "zh": "没有转成功，两本手帐都没有改动。", "en": "The pages couldn't be moved; neither journal was changed." },
+  "del.moved": { "zh": "{count} 页已转到《{to}》，原来的手帐本在最近删除里", "en": "{count} pages are now in “{to}”; the old journal is in Recently Deleted" },
+  "del.foreverAsk": { "zh": "永久删除《{name}》？{what}会一起删除，不能从「最近删除」恢复。", "en": "Delete “{name}” for good? {what} go with it and can't be restored from Recently Deleted." },
+  "del.continue": { "zh": "继续", "en": "Continue" },
+  "del.foreverAgain": { "zh": "再确认一次：永久删除《{name}》。别的手帐还在用的照片和视频、iPhone 相册里的原图都不会受影响。", "en": "One more time: delete “{name}” for good. Photos and videos other journals still use, and the originals in your photo library, are not affected." },
+  "del.foreverDone": { "zh": "《{name}》已永久删除", "en": "“{name}” deleted for good" },
+  "pm.toBook": { "zh": "移到其他手帐", "en": "Move to journal" },
+  "pm.toBookTitle": { "zh": "把 {count} 页移到哪本手帐？", "en": "Move {count} pages to which journal?" },
+  "pm.toBookDone": { "zh": "{count} 页已移到《{name}》", "en": "{count} pages moved to “{name}”" }
 }

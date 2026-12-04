@@ -30394,3 +30394,256 @@ button.live-badge::after {
   font-weight: 500;
   color: var(--muted);
 }
+
+/* V10.105 · deleting a book, moving its pages, 最近删除 / Recently Deleted.
+   The book's ··· menu: a long name wraps (two lines at most), delete sits
+   last and quiet; red only on the choices that cannot be undone. */
+.choose-sheet .shelf-menu-title {
+  margin: 2px 4px 6px;
+  font-size: 17px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.shelf-menu-delete {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 14px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--cinnabarInk, #a9483a);
+  font: 500 15px/1.3 var(--ui-sans, system-ui);
+}
+.shelf-menu-delete:active {
+  background: var(--line);
+}
+.del-what {
+  text-align: center;
+  margin: 0 4px 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.del-recommended em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: var(--sageDeep);
+  background: var(--bambooWash);
+  vertical-align: 1px;
+}
+.del-recommended {
+  border-color: var(--sage);
+}
+.del-forever {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+.del-forever b {
+  font-size: 14px;
+  color: var(--cinnabarInk, #a9483a);
+}
+.del-forever small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.shelf-trash {
+  display: block;
+  margin: 18px auto 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.shelf-move.flash {
+  animation: shelf-move-flash 1.6s ease;
+  border-radius: 12px;
+}
+@keyframes shelf-move-flash {
+  0%,
+  60% {
+    background: var(--butter);
+  }
+  100% {
+    background: transparent;
+  }
+}
+.trash-sheet {
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+}
+.trash-sheet .kp-title {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.trash-sheet .kp-title > span {
+  justify-self: start;
+}
+.trash-sheet .kp-title .kp-x {
+  justify-self: end;
+}
+.tr-note {
+  margin: 4px 4px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.tr-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  flex: 1;
+  min-height: 0;
+}
+.tr-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.tr-item.selected {
+  background: var(--bambooWash);
+  border-radius: 12px;
+}
+.tr-pick {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -6px -10px -6px -6px;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+}
+.tr-pick i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 13px;
+  color: #fff;
+}
+.tr-item.selected .tr-pick i {
+  background: var(--sageDeep);
+  border-color: var(--sageDeep);
+}
+.tr-cover,
+.tr-thumb {
+  flex: none;
+  width: 48px;
+  height: 64px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--kraft);
+}
+.tr-cover {
+  background: none;
+  overflow: visible;
+}
+.tr-cover .book-cover {
+  width: 48px;
+  height: 64px;
+  margin: 0;
+  font-size: 7px;
+  box-shadow: none;
+}
+.trash-sheet .choose-grabber {
+  align-self: center;
+}
+.tr-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.tr-thumb.words {
+  display: grid;
+  place-items: center;
+  font: 500 16px/1 Georgia, serif;
+  color: var(--muted);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.tr-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.tr-copy b {
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tr-copy small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.tr-actions {
+  flex: none;
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+}
+.tr-actions .secondary {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.tr-actions .tr-forever {
+  min-height: 32px;
+  font-size: 12px;
+  color: var(--cinnabarInk, #a9483a);
+}
+.tr-foot {
+  display: flex;
+  gap: 10px;
+  padding-top: 12px;
+}
+.tr-foot button {
+  flex: 1;
+  min-height: 46px;
+}
+.tr-foot .danger-fill {
+  background: var(--c-b5534a, #b5534a);
+  border-color: var(--c-b5534a, #b5534a);
+}
+.tr-empty-all {
+  display: block;
+  margin: 12px auto 0;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--cinnabarInk, #a9483a);
+}
+.tr-none {
+  margin: 24px 4px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}

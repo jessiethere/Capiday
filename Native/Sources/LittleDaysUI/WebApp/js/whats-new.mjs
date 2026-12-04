@@ -4,6 +4,34 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.105",
+    date: "2026-12-04",
+    zh: {
+      title: "删除手帐更安心：最近删除、整本转移",
+      items: [
+        "书架上显示「0 天 · 0 页」却删不掉的手帐（提示「这本书还连着 1 天的记录」）现在可以删除了：那一天和它的页面留在原来的手帐里，不会丢。",
+        "书架「···」菜单整理成五项：编辑书本资料、管理页面与顺序、整本书风格、调整书架位置、删除手帐本；删除总在最后，不再出现红色的阻止说明。很长的书名会换行显示。",
+        "删除有内容的手帐时可以选：移到「最近删除」（推荐，30 天内可以恢复）、把内容转到另一本再删除、或者永久删除（会确认两次）。",
+        "「转到另一本」会一次把所有页面接到目标手帐的后面，照片、日期、排版和顺序都不变，也不会改目标手帐的封面；中途出错就什么都不改。",
+        "「管理页面与顺序」里多选页面后，可以一起移到另一本手帐（也可以新建一本）。",
+        "新的「最近删除」：在设置 → 数据与隐私里，书架上也有入口。删掉的手帐和页面都在这里保留 30 天，可以一项一项或多选恢复，也可以永久删除或清空。恢复的手帐回到书架原来的位置，页面、顺序、封面和草稿都在。",
+        "永久删除只会删掉没有别的页面在用的照片、视频和声音，iPhone 相册里的原图不受影响。",
+      ],
+    },
+    en: {
+      title: "Safer deleting: Recently Deleted and moving a whole journal",
+      items: [
+        "A journal that showed “0 days · 0 pages” but couldn't be deleted (“still linked to 1 day”) can now be deleted; that day and its pages stay in the journals they're in.",
+        "The shelf's ··· menu now has five items: Edit book details, Pages and order, Book style, Move on the shelf and Delete journal — delete is always last, with no red warning block. Long titles wrap.",
+        "Deleting a journal with pages lets you choose: move it to Recently Deleted (recommended, restorable for 30 days), move its pages to another journal first, or delete it for good (asked twice).",
+        "Moving to another journal adds every page after that journal's own, keeping photos, dates, layout and order, and leaves its cover alone; if anything goes wrong nothing changes.",
+        "In Pages and order, choose several pages and use Move to journal to move them to another journal together (or to a new one).",
+        "New Recently Deleted, in Settings → Data & Privacy and on the shelf: deleted journals and pages stay for 30 days. Restore one or several, delete for good, or empty it. A restored journal comes back to its place on the shelf with its pages, order, cover and drafts.",
+        "Deleting for good removes only photos, videos and sounds no other page uses; the originals in your photo library are never touched.",
+      ],
+    },
+  },
+  {
     version: "10.104",
     date: "2026-12-04",
     zh: {

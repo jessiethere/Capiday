@@ -155,7 +155,7 @@ const AT = Date.parse("2026-11-15T04:37:00.000Z");
     await SS.goTab(page, "books");
     if (!(await page.locator(`.pulled-book [data-action="shelf-menu"][data-book="${C}"]`).count())) await page.locator(`.bookshelf .spine[data-book="${C}"]`).click();
     await page.locator(`.pulled-book [data-action="shelf-menu"][data-book="${C}"]`).click();
-    await page.locator(`#choose-dialog [data-action="shelf-delete"][data-book="${C}"]`).click();
+    await page.locator(`#choose-dialog [data-action="book-delete"][data-book="${C}"]`).click();
     await page.locator("#confirm-dialog[open] #confirm-ok").click();
     await page.waitForTimeout(500);
     card = await homeCard(page);
