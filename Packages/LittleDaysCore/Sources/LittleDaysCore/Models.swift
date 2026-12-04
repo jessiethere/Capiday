@@ -370,6 +370,9 @@ public struct StickerLayer: Codable, Identifiable, Equatable {
     // sourceRef the untouched original, edit the settings to re-edit from it.
     public var sourceRef: String?
     public var edit: PhotoEdit?
+    /// V10.104 (kind == "photo"): a Live Photo's paired motion (its still is
+    /// mediaRef). Nil for every other photo and for older pages.
+    public var live: LivePhotoMotion?
     // V3.8: landscape / portrait / square / circle / arch / heart / film.
     public var shape: String?
     // V5.2: a hand drawing (kind == "photo", a transparent PNG trimmed to the
@@ -423,6 +426,19 @@ public struct StickerLayer: Codable, Identifiable, Equatable {
         self.scale = 1
         self.rotation = -12
     }
+}
+
+/// V10.104 · Live Photo: the short motion (with its sound) kept beside the
+/// still. `video` is a media reference ("media:<id>"); `on == false` means the
+/// person turned the motion off for this photo (the file is kept).
+public struct LivePhotoMotion: Codable, Equatable {
+    public var video: String
+    public var duration: Double?
+    /// The motion's width / height.
+    public var aspect: Double?
+    /// The camera's capture date of the motion ("2026-11-24T09:15:00+0800").
+    public var captured: String?
+    public var on: Bool?
 }
 
 /// Photo editor settings (filters, crop ratio, adjustments, title on the picture).

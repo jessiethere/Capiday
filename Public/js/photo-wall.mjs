@@ -35,11 +35,12 @@ export function wallPhotos(state, { bookId = null } = {}) {
       if (bookId && book !== bookId) continue;
       const refs = [];
       if (day && entry.photo) refs.push({ ref: entry.photo, layerId: "" });
-      for (const layer of page.layers || []) if (layer?.kind === "photo" && !layer.drawing && layer.mediaRef) refs.push({ ref: layer.mediaRef, layerId: layer.id || "" });
+      // V10.104: a Live Photo's motion comes along (shown with LIVE, played in the viewer).
+      for (const layer of page.layers || []) if (layer?.kind === "photo" && !layer.drawing && layer.mediaRef) refs.push({ ref: layer.mediaRef, layerId: layer.id || "", live: layer.live?.on !== false && typeof layer.live?.video === "string" ? layer.live.video : "" });
       if (page.backdrop) refs.push({ ref: page.backdrop, layerId: "backdrop" });
-      for (const { ref, layerId } of refs) {
+      for (const { ref, layerId, live } of refs) {
         if (typeof ref !== "string" || !OWN_PHOTO.test(ref) || seen.has(ref)) continue;
-        seen.set(ref, { id: ref.startsWith("media:") ? ref.slice(6) : `inline-${seen.size}`, ref, date: entry.date, bookId: book, momentId, layerId });
+        seen.set(ref, { id: ref.startsWith("media:") ? ref.slice(6) : `inline-${seen.size}`, ref, date: entry.date, bookId: book, momentId, layerId, ...(live ? { live } : {}) });
       }
     }
   }

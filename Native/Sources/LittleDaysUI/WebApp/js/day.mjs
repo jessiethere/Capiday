@@ -448,6 +448,9 @@ export function fillEmptySlots(page, references) {
       const next = queue.shift();
       layer.mediaRef = next.reference;
       layer.text = next.name || "photo";
+      // V10.104: a Live Photo's motion (js/live-photo.mjs).
+      if (next.live?.video) layer.live = { ...next.live };
+      else delete layer.live;
       if (next.sourceRef) {
         layer.sourceRef = next.sourceRef;
         layer.edit = next.edit;

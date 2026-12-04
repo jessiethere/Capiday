@@ -344,4 +344,16 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(olderPage.storyId)
         XCTAssertNil(olderPage.dateUncertain)
     }
+
+    func testV10104LivePhotoLayerRoundTrip() throws {
+        let json = #"{"id":"m","layers":[{"id":"p","kind":"photo","text":"IMG_0008.jpg","mediaRef":"media:still","x":50,"y":40,"scale":1,"rotation":0,"capturedAt":"2026-11-24T01:15:00.000Z","captureTimeSource":"exif-original","live":{"video":"media:motion","duration":2.5,"aspect":0.75,"captured":"2026-11-24T09:15:00+0800"}},{"id":"q","kind":"photo","text":"b.jpg","mediaRef":"media:b","x":50,"y":70,"scale":1,"rotation":0,"live":{"video":"media:m2","on":false}},{"id":"r","kind":"photo","text":"old.jpg","mediaRef":"media:old","x":20,"y":20,"scale":1,"rotation":0}]}"#
+        let moment = try JSONDecoder().decode(JournalMoment.self, from: Data(json.utf8))
+        XCTAssertEqual(moment.layers?[0].live?.video, "media:motion")
+        XCTAssertEqual(moment.layers?[0].live?.duration, 2.5)
+        XCTAssertEqual(moment.layers?[0].live?.captured, "2026-11-24T09:15:00+0800")
+        XCTAssertEqual(moment.layers?[1].live?.on, false)
+        // An older photo layer: no Live Photo, nothing lost.
+        XCTAssertNil(moment.layers?[2].live)
+        XCTAssertEqual(try JSONDecoder().decode(JournalMoment.self, from: JSONEncoder().encode(moment)), moment)
+    }
 }

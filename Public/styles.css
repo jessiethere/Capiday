@@ -30241,3 +30241,156 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   border-radius: 18px;
   background: var(--brand-paper);
 }
+
+/* ---------- V10.104 · Live Photo ---------- */
+/* The still is the photo; a quiet LIVE mark says there is a moment of motion. */
+.live-badge {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  left: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 7px 0 5px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 252, 246, 0.82);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 0 0 0.5px rgba(60, 48, 34, 0.18);
+  color: #3f382f;
+  font: 600 9.5px/1 var(--ui-sans, -apple-system, sans-serif);
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+.live-badge svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+.live-badge svg .fill {
+  fill: currentColor;
+  stroke: none;
+}
+.live-badge b {
+  font-weight: 600;
+}
+button.live-badge {
+  pointer-events: auto;
+  cursor: pointer;
+  min-width: 0;
+  min-height: 0;
+}
+/* A bigger target on touch screens, the same small mark. */
+button.live-badge::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+.has-live.live-on .live-badge {
+  background: rgba(255, 252, 246, 0.96);
+  color: var(--sageDeep, #4a5431);
+}
+/* Long press: no system "Save Image" sheet, no text selection. */
+.has-live,
+.has-live img {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* The motion plays inside the photo's own frame, crop and shape. */
+.live-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.live-stage.moving {
+  opacity: 1;
+}
+.live-frame {
+  position: absolute;
+  overflow: hidden;
+}
+.live-frame video.live-motion {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  object-fit: cover;
+  pointer-events: none;
+}
+/* Small pictures (page thumbnails, the shelf) keep the mark small and still. */
+.reader-thumb-paper .live-badge,
+.pw-paper .live-badge,
+.qe-mini .live-badge {
+  transform: scale(0.75);
+  transform-origin: top left;
+}
+.pw-tile .live-badge {
+  top: 7px;
+  left: 7px;
+}
+.pm-kinds .pm-live {
+  font: 600 9px/1 var(--ui-sans, sans-serif);
+  letter-spacing: 0.06em;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgba(74, 84, 49, 0.1);
+}
+/* Photo wall viewer: the motion over the shown picture. */
+.wv-live {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.wv-live .photo-crop {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.wv-live .wv-img,
+.wv-live .live-badge {
+  pointer-events: auto;
+}
+.wv-live .live-badge {
+  top: auto;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+}
+/* Reader Auto Play: Live Photo and its sound. */
+.reader-auto-live {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: 4px;
+  padding-left: 6px;
+  border-left: 1px solid rgba(120, 95, 60, 0.18);
+}
+.reader-auto-live button[aria-pressed="false"] {
+  color: var(--muted);
+}
+.reader-auto-live button:disabled {
+  opacity: 0.45;
+}
+.mem-progress-sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sv-tool.live-off .sv-icon {
+  opacity: 0.45;
+}
+.poster-sheet h2 small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}

@@ -165,6 +165,7 @@ import * as DateTag from "./js/date-tag.mjs";
 import * as Stories from "./js/stories.mjs";
 import { StoryRecorder, clock as recClock } from "./js/story-recorder.mjs";
 import { contentDays as stampContentDays } from "./js/recorded-days.mjs";
+import * as Live from "./js/live-photo.mjs";
 
 // The iOS Swift shell opens index.html?shell=ios (and also injects this marker).
 // Development only: ?dev-local-ai=<model> / =off on a page served from this
@@ -1439,7 +1440,7 @@ function photoWallHTML() {
     const ratio = wallRatios.get(card.ref);
     const thumb = wallThumbs.get(card.ref);
     const label = t("wall.photoOf", { date: shortDate(card.date) });
-    return `<button class="pw-tile ${thumb ? "ready" : ""} ${picked ? "picked" : ""}" data-action="${wallManage ? "wall-pick" : "wall-photo"}" data-ref="${esc(card.ref)}" data-key="${esc(card.key)}" aria-pressed="${picked}" style="aspect-ratio:${ratio ? (1 / ratio).toFixed(4) : "1"}" aria-label="${esc(label)}"><img ${thumb ? `src="${esc(thumb)}"` : ""} alt="" decoding="async">${pick(card)}</button>`;
+    return `<button class="pw-tile ${thumb ? "ready" : ""} ${picked ? "picked" : ""}" data-action="${wallManage ? "wall-pick" : "wall-photo"}" data-ref="${esc(card.ref)}" data-key="${esc(card.key)}" aria-pressed="${picked}" style="aspect-ratio:${ratio ? (1 / ratio).toFixed(4) : "1"}" aria-label="${esc(label)}"><img ${thumb ? `src="${esc(thumb)}"` : ""} alt="" decoding="async">${card.live ? Live.liveBadgeHTML() : ""}${pick(card)}</button>`;
   };
   const ratioOf = (c) => (c.type === "page" ? 1.25 : wallRatios.get(c.ref) || 1);
   const block = (list) => `<div class="pw-cols" style="--cols:${cols}">${Wall.wallColumns(list, cols, ratioOf).map((col) => `<div class="pw-col">${col.map(tile).join("")}</div>`).join("")}</div>`;
@@ -1549,6 +1550,7 @@ function wallViewer() {
     dialog.className = "wall-viewer";
     document.body.append(dialog);
     dialog.addEventListener("close", () => {
+      Live.stopLive();
       dialog.innerHTML = "";
       // V10.80: a take not kept is dropped; this photo's sounds are let go.
       dropTake();
@@ -1586,7 +1588,7 @@ function openWallViewer(ref) {
   const when = new Date(`${item.date}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "long", day: "numeric", weekday: "short" });
   const strip = day.length > 1 ? `<div class="wv-day"><small>${t("wall.sameDay", { count: day.length })}</small><div class="wv-strip">${day.map((other) => `<button data-action="wall-photo" data-ref="${esc(other.ref)}" class="${other.ref === item.ref ? "selected" : ""}" aria-label="${esc(t("wall.photoOf", { date: shortDate(other.date) }))}" aria-current="${other.ref === item.ref}"><img src="${esc(wallThumbs.get(other.ref) || media.resolve(other.ref))}" alt=""></button>`).join("")}</div></div>` : "";
   dialog.dataset.ref = item.ref;
-  dialog.innerHTML = `<div class="wv-top"><button class="wv-x" data-action="wall-close" aria-label="${t("close")}">×</button><div class="wv-when"><b>${esc(when)}</b>${book ? `<small>${esc(book.title)}</small>` : ""}</div><span class="wv-n">${index + 1} / ${wallItems.length}</span></div><div class="wv-stage"><button class="wv-step prev" data-action="wall-step" data-dir="-1" aria-label="${t("wall.prev")}" ${index === 0 ? "disabled" : ""}>‹</button><img class="wv-img" src="${esc(media.resolve(item.ref))}" alt="${esc(t("wall.photoOf", { date: shortDate(item.date) }))}"><button class="wv-step next" data-action="wall-step" data-dir="1" aria-label="${t("wall.next")}" ${index === wallItems.length - 1 ? "disabled" : ""}>›</button></div>${strip}<section class="wv-notes" id="wv-notes" aria-live="polite">${wallNotesHTML(item)}</section><button class="primary wv-open" data-action="wall-open-page">${t("wall.openPage")} →</button>`;
+  dialog.innerHTML = `<div class="wv-top"><button class="wv-x" data-action="wall-close" aria-label="${t("close")}">×</button><div class="wv-when"><b>${esc(when)}</b>${book ? `<small>${esc(book.title)}</small>` : ""}</div><span class="wv-n">${index + 1} / ${wallItems.length}</span></div><div class="wv-stage"><button class="wv-step prev" data-action="wall-step" data-dir="-1" aria-label="${t("wall.prev")}" ${index === 0 ? "disabled" : ""}>‹</button>${item.live ? `<span class="wv-live has-live" data-live="${esc(item.live)}"><span class="photo-crop">` : ""}<img class="wv-img" src="${esc(media.resolve(item.ref))}" alt="${esc(t("wall.photoOf", { date: shortDate(item.date) }))}">${item.live ? `</span>${Live.liveBadgeHTML(esc(t("live.play")), { button: true })}</span>` : ""}<button class="wv-step next" data-action="wall-step" data-dir="1" aria-label="${t("wall.next")}" ${index === wallItems.length - 1 ? "disabled" : ""}>›</button></div>${strip}<section class="wv-notes" id="wv-notes" aria-live="polite">${wallNotesHTML(item)}</section><button class="primary wv-open" data-action="wall-open-page">${t("wall.openPage")} →</button>`;
   if (!dialog.open) dialog.showModal();
   // The voice notes of this photo, ready to play right here.
   const clips = PhotoNotes.photoNotes(wallPageOf(item), item.layerId).clips;
@@ -3522,7 +3524,7 @@ function readerHTML() {
     const { date, entry, moment } = pages[flipIndex - 1];
     const pageData = moment || entry;
     const demo = entry.isDemo || moment?.isDemo;
-    paper = `<article class="flip-page reader-page ${turn}"><div class="flip-canvas">${sharedCanvasHTML(pageData, ctx(), { readOnly: true, dayPage: !moment }).replace(/ tabindex="0"/g, ' tabindex="-1"')}</div></article>`;
+    paper = `<article class="flip-page reader-page ${turn}"><div class="flip-canvas">${sharedCanvasHTML(pageData, ctx(), { readOnly: true, dayPage: !moment, liveTap: true }).replace(/ tabindex="0"/g, ' tabindex="-1"')}</div></article>`;
     const title = pageData.title && !["line", "smart", "text"].includes(pageData.layoutTemplate) && moment ? `<b class="reader-title-line">${esc(pageData.title)}</b>` : "";
     // V10.98: the page shows its own date; outside it only what the page
     // cannot say (a sample / draft tag, "read the full text"). The date and
@@ -3577,7 +3579,12 @@ function readerPlayHTML() {
 function readerAutoHTML() {
   const speed = readerSpeed();
   const choices = READER_SPEEDS.map((n) => `<button data-action="reader-speed" data-speed="${n}" aria-pressed="${n === speed}">${esc(t("reader.autoSec", { count: n }))}</button>`).join("");
-  return `<div class="reader-auto" role="group" aria-label="${esc(t("reader.autoSpeed"))}" ${readerAuto.session ? "" : "hidden"}><span>${t(readerAuto.ended ? "reader.autoEnd" : "reader.autoSpeed")}</span>${choices}</div>`;
+  // V10.104: Live Photos in Auto Play (on by default) and their sound.
+  const hasLive = readerPages().some((p) => ((p.moment || p.entry)?.layers || []).some(Live.liveShown));
+  const liveAuto = Live.livePref(Live.LIVE_AUTO_KEY),
+    liveSound = Live.livePref(Live.LIVE_SOUND_KEY);
+  const liveRow = hasLive ? `<span class="reader-auto-live"><button data-action="reader-live" role="switch" aria-checked="${liveAuto}" aria-pressed="${liveAuto}">${esc(t("reader.liveAuto"))}</button><button data-action="reader-live-sound" role="switch" aria-checked="${liveSound}" aria-pressed="${liveSound}" ${liveAuto ? "" : "disabled"}>${esc(t(liveSound ? "reader.liveSoundOn" : "reader.liveSoundOff"))}</button></span>` : "";
+  return `<div class="reader-auto" role="group" aria-label="${esc(t("reader.autoSpeed"))}" ${readerAuto.session ? "" : "hidden"}><span>${t(readerAuto.ended ? "reader.autoEnd" : "reader.autoSpeed")}</span>${choices}${liveRow}</div>`;
 }
 // The controls change in place: drawing the page again would stop a video someone just started.
 function refreshReaderAuto() {
@@ -3638,15 +3645,39 @@ function scheduleReaderAuto() {
     turnPage(1);
   };
   const players = flipIndex > 0 ? [...document.querySelectorAll(".reader-page .media-layer :is(video, audio)")] : [];
-  if (!players.length) {
+  // V10.104: then the page's Live Photos, each once (when Live Photo is on here).
+  const lives = flipIndex > 0 && Live.livePref(Live.LIVE_AUTO_KEY) ? [...document.querySelectorAll(".reader-page .photo-layer[data-live]")] : [];
+  const startedAt = performance.now();
+  if (!players.length && !lives.length) {
     readerAuto.timer = setTimeout(next, dwell);
+    return;
+  }
+  const playLives = async (i) => {
+    clearTimeout(readerAuto.timer);
+    if (!alive()) return;
+    if (i >= lives.length) {
+      // The page stays at least as long as a page without motion.
+      readerAuto.timer = setTimeout(next, Math.max(1200, dwell - (performance.now() - startedAt)));
+      return;
+    }
+    readerAuto.el = { pause: () => Live.stopLive() };
+    // A motion that never ends (a broken file) does not hold the book.
+    const guard = setTimeout(() => alive() && Live.stopLive(), 15000);
+    await playLiveLayer(lives[i]);
+    clearTimeout(guard);
+    if (!alive()) return;
+    readerAuto.el = null;
+    readerAuto.timer = setTimeout(() => playLives(i + 1), 350);
+  };
+  if (!players.length) {
+    readerAuto.timer = setTimeout(() => playLives(0), 500);
     return;
   }
   const playAt = async (i) => {
     clearTimeout(readerAuto.timer);
     if (!alive()) return;
     if (i >= players.length) {
-      readerAuto.timer = setTimeout(next, 1200);
+      readerAuto.timer = setTimeout(lives.length ? () => playLives(0) : next, lives.length ? 400 : 1200);
       return;
     }
     const el = players[i];
@@ -3684,7 +3715,7 @@ function scheduleReaderAuto() {
 document.addEventListener(
   "pointerdown",
   (event) => {
-    if (page !== "reader" || !readerAuto.on || event.target.closest?.('[data-action="reader-play"], [data-action="reader-speed"]')) return;
+    if (page !== "reader" || !readerAuto.on || event.target.closest?.('[data-action="reader-play"], [data-action="reader-speed"], [data-action="reader-live"], [data-action="reader-live-sound"]')) return;
     stopReaderAuto({ show: !event.target.closest?.("[data-reader-stage]") });
   },
   true,
@@ -3736,12 +3767,14 @@ function turnPage(dir) {
   const next = Math.max(0, Math.min(count, flipIndex + dir));
   if (next === flipIndex) return;
   document.querySelectorAll("#app audio, #app video").forEach((m) => m.pause());
+  Live.stopLive();
   flipIndex = next;
   flipTurn = dir;
   readerZoom = { scale: 1, x: 0, y: 0 };
   render();
 }
 function goToPosition(at) {
+  Live.stopLive();
   const dir = at > flipIndex ? 1 : at < flipIndex ? -1 : 0;
   flipIndex = at;
   flipTurn = dir;
@@ -3761,6 +3794,48 @@ function applyReaderZoom() {
 // (it follows the finger); a tap on the left / right fifth turns, the
 // middle shows / hides the controls; a double tap on a photo looks at it
 // closely. Two fingers: zoom the page; then one finger moves it.
+// ---------- V10.104 · Live Photo: playing it in place ----------
+// Long press (Reader, Journal Studio, a day's pages) plays the photo's motion
+// with its sound inside its own frame; letting go stops it. The LIVE badge
+// plays it once (tap again to stop). One at a time; turning the page stops it.
+let liveScopeSeq = 0;
+async function playLiveLayer(el, { sound = Live.livePref(Live.LIVE_SOUND_KEY) } = {}) {
+  const ref = el?.dataset?.live || "";
+  if (!/^media:/.test(ref)) return false;
+  // Each play holds its file under its own name, so stopping one never lets go of the next.
+  const scope = `live-${++liveScopeSeq}`;
+  let url = "";
+  try {
+    url = await media.url(ref.slice(6), scope);
+  } catch {}
+  if (!url) {
+    toast(t("live.missing"));
+    return false;
+  }
+  if (!el.isConnected) return false;
+  // Never two sounds at once: a clip or voice playing on the page pauses.
+  if (sound) document.querySelectorAll("#app audio, #app video:not(.live-motion)").forEach((m) => m.paused || m.pause());
+  if (sound && !recorder) setAudioSession("playback");
+  const f = (el.dataset.liveFrac || "").split(",").map(Number);
+  logEvent("live_play", { where: page });
+  return Live.playLive(el, {
+    url,
+    sound,
+    frac: f.length === 4 && f.every(Number.isFinite) ? { x: f[0], y: f[1], w: f[2], h: f[3] } : null,
+    rotate: Number(el.dataset.liveRotate) || 0,
+    filter: el.dataset.liveFilter || "",
+    release: () => media.release(scope),
+  });
+}
+const liveHold = Live.bindLongPress(document, {
+  find: (target) => {
+    const el = target?.closest?.(".photo-layer[data-live], .wv-live[data-live]");
+    if (!el || el.closest("[inert]") || !el.closest(".reader-page, #canvas-wrap, .chapter-canvas, .wv-stage")) return null;
+    if (page === "studio" && cropMode) return null;
+    return el;
+  },
+  start: (el) => playLiveLayer(el),
+});
 // Taps on players and buttons always go to them.
 const readerPointers = new Map();
 let readerGesture = null,
@@ -3825,6 +3900,11 @@ const endReaderPointer = (event) => {
   const g = readerGesture;
   readerGesture = null;
   if (!g || g.id !== event.pointerId || event.type === "pointercancel") return;
+  // V10.104: letting go of a Live Photo is not a tap (no page turn, no controls).
+  if (liveHold.heldRecently()) {
+    readerClickBlock = performance.now();
+    return;
+  }
   const dx = event.clientX - g.x,
     dt = Math.max(1, performance.now() - g.t);
   const paper = document.querySelector(".reader-page");
@@ -3980,7 +4060,7 @@ function openReaderMore() {
   const exportGroup = `<div class="reader-menu-group reader-export">${wallRow}${item ? row('data-action="page-export" data-kind="png"', t("pageExport.png")) + row('data-action="page-export" data-kind="share"', t("pageExport.share")) + row('data-action="page-export" data-kind="pdf"', t("pageExport.pdf")) : ""}${row(`data-action="book-share" data-book="${esc(readerBook)}"`, t("pageExport.book"))}</div>`;
   const coverRow = item && isDayCover(item.entry) ? row(`data-action="day-cover-toggle" data-date="${esc(item.date)}" data-hide="${item.entry.dayCoverHidden ? "" : "1"}"`, t(item.entry.dayCoverHidden ? "cover.show" : "cover.hide")) : "";
   const dialog = $("#choose-dialog");
-  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${item ? esc(Reader.positionLabel(flipIndex, pages.length, t)) : t("reader.more")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>${checklist}<div class="reader-menu-group">${row(`data-action="pm-open" data-book="${esc(readerBook)}"`, t("pm.manage"))}${row(`data-action="book-style-open" data-book="${esc(readerBook)}"`, t("bs.open"))}${item ? row(`data-action="open-day" data-date="${esc(item.date)}"`, t("flip.openDay")) : ""}</div>${demo ? "" : `<div class="reader-menu-group reader-story">${row('data-action="story-reader"', t("bm.title"), item?.moment?.storyId ? t("bm.editThis") : "")}${state().books.find((b) => b.id === readerBook)?.memory ? row(`data-action="memory-dates" data-book="${esc(readerBook)}"`, t("dates.check")) : ""}</div>`}<div class="reader-menu-group">${row('data-action="music-sheet" data-target="book"', t("music.bookTitle"), track ? esc(trackName(track, languageCode())) : "")}${flipIndex > 0 ? row('data-action="reader-go" data-at="0"', t("reader.toCover")) : ""}${coverRow}<button class="privacy-row s2-toggle reader-controls-row" data-action="reader-controls" role="switch" aria-checked="${readerControlsAlways()}"><span><b>${t("reader.controlsAlways")}</b><small>${t("reader.controlsNote")}</small></span><i class="switch ${readerControlsAlways() ? "on" : ""}" aria-hidden="true"></i></button><button class="privacy-row s2-toggle reader-folio-row" data-action="reader-folio" role="switch" aria-checked="${folioOn()}"><span><b>${t("reader.folio")}</b><small>${t("reader.folioNote")}</small></span><i class="switch ${folioOn() ? "on" : ""}" aria-hidden="true"></i></button></div>${exportGroup}${item && !demo ? `<div class="reader-menu-group reader-keeper">${keeperAskHTML(item.date, item.moment?.id || "")}</div>` : ""}</div>`;
+  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${item ? esc(Reader.positionLabel(flipIndex, pages.length, t)) : t("reader.more")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>${checklist}<div class="reader-menu-group">${row(`data-action="pm-open" data-book="${esc(readerBook)}"`, t("pm.manage"))}${row(`data-action="book-style-open" data-book="${esc(readerBook)}"`, t("bs.open"))}${item ? row(`data-action="open-day" data-date="${esc(item.date)}"`, t("flip.openDay")) : ""}${item && !demo && ((item.moment || item.entry)?.media || []).some((c) => c.kind === "video") ? row(`data-action="clip-cover" data-date="${esc(item.date)}" data-moment="${esc(item.moment?.id || "")}"`, t("poster.pageCover")) : ""}</div>${demo ? "" : `<div class="reader-menu-group reader-story">${row('data-action="story-reader"', t("bm.title"), item?.moment?.storyId ? t("bm.editThis") : "")}${state().books.find((b) => b.id === readerBook)?.memory ? row(`data-action="memory-dates" data-book="${esc(readerBook)}"`, t("dates.check")) : ""}</div>`}<div class="reader-menu-group">${row('data-action="music-sheet" data-target="book"', t("music.bookTitle"), track ? esc(trackName(track, languageCode())) : "")}${flipIndex > 0 ? row('data-action="reader-go" data-at="0"', t("reader.toCover")) : ""}${coverRow}<button class="privacy-row s2-toggle reader-controls-row" data-action="reader-controls" role="switch" aria-checked="${readerControlsAlways()}"><span><b>${t("reader.controlsAlways")}</b><small>${t("reader.controlsNote")}</small></span><i class="switch ${readerControlsAlways() ? "on" : ""}" aria-hidden="true"></i></button><button class="privacy-row s2-toggle reader-folio-row" data-action="reader-folio" role="switch" aria-checked="${folioOn()}"><span><b>${t("reader.folio")}</b><small>${t("reader.folioNote")}</small></span><i class="switch ${folioOn() ? "on" : ""}" aria-hidden="true"></i></button></div>${exportGroup}${item && !demo ? `<div class="reader-menu-group reader-keeper">${keeperAskHTML(item.date, item.moment?.id || "")}</div>` : ""}</div>`;
   if (!dialog.open) dialog.showModal();
 }
 // V10.78 · CAP-E004 · This one page, on its own: a PNG, the share sheet, or a
@@ -4516,6 +4596,7 @@ function canvasHTML() {
     selectedId: selectedLayer,
     cropMode,
     dayPage: isDayPage(),
+    liveTap: true,
     addChoices: `<button class="canvas-first-photo" data-action="first-photo"><i aria-hidden="true">＋</i><b>${t("canvas.firstPhoto")}</b></button><p class="canvas-first-hint">${t("canvas.firstHint")}</p>`,
   }) + selFrameHTML();
 }
@@ -5806,7 +5887,7 @@ function ctxDockHTML(tool) {
     kind === "photo" && layer.mediaRef
       ? // V10.20: shape (the frame) · crop (what shows inside) · adjust · replace.
         // V10.81: 配文 (the photo's own words, V10.19) first — Journal Studio had no way to them.
-        tool(`data-action="photo-caption" aria-haspopup="dialog"`, "caption", t("ctx.caption"), PhotoCaption.captionOf(activePage(), layer.id).trim() ? "has-caption" : "") + tool(`data-action="tool" data-tool="shape" aria-expanded="${on("shape")}"`, "shape", t("shape.title"), `dock-btn ${on("shape") ? "open" : ""}`) + tool('data-action="crop-open"', "crop", t("crop.tool")) + tool('data-action="photo-edit"', "adjust", t("ctx.adjust")) + tool('data-action="replace-photo"', "replace", t("photo.replaceShort")) + (activeMomentId && findMoment(editor, activeMomentId) && PageOps.isPhoto(layer) ? tool('data-action="photo-move"', "pages", t("pg.moveTo")) + (PageOps.photoSequence(activePage()).length > 1 ? tool('data-action="photo-order"', "photos", t("pg.order")) : "") : "")
+        tool(`data-action="photo-caption" aria-haspopup="dialog"`, "caption", t("ctx.caption"), PhotoCaption.captionOf(activePage(), layer.id).trim() ? "has-caption" : "") + tool(`data-action="tool" data-tool="shape" aria-expanded="${on("shape")}"`, "shape", t("shape.title"), `dock-btn ${on("shape") ? "open" : ""}`) + tool('data-action="crop-open"', "crop", t("crop.tool")) + tool('data-action="photo-edit"', "adjust", t("ctx.adjust")) + tool('data-action="replace-photo"', "replace", t("photo.replaceShort")) + (Live.liveOf(layer) ? tool(`data-action="live-toggle" role="switch" aria-checked="${Live.liveShown(layer)}"`, "live", t(Live.liveShown(layer) ? "live.motionOn" : "live.motionOff"), Live.liveShown(layer) ? "live-on" : "live-off") : "") + (activeMomentId && findMoment(editor, activeMomentId) && PageOps.isPhoto(layer) ? tool('data-action="photo-move"', "pages", t("pg.moveTo")) + (PageOps.photoSequence(activePage()).length > 1 ? tool('data-action="photo-order"', "photos", t("pg.order")) : "") : "")
       : kind === "text" && layer.bind === "date"
         ? // V10.101: the date tag — its words come from its settings; the look is the person's.
           tool('data-action="date-tag-open" data-scope="page"', "dateTag", t("dt.settings")) + style("font", "font", "ctx.font") + style("color", "color", "ctx.color") + style("align", "align", "ctx.align")
@@ -6715,7 +6796,8 @@ function undoStory() {
 // V10.58: what a photo layer keeps about its time (optional fields; the time
 // is kept with its source, so a file date is never taken for a capture time).
 function photoTimeFields(item, order) {
-  const out = { photoOrder: order };
+  // V10.104: a Live Photo's motion comes along with its time.
+  const out = { photoOrder: order, ...Live.liveFields(item) };
   if (item.timeSource) out.captureTimeSource = item.timeSource;
   if (Number.isFinite(item.time)) out.capturedAt = new Date(item.time).toISOString();
   return out;
@@ -6970,7 +7052,7 @@ function storyReplacePhoto(target, item) {
   // V10.34: the story's photo groups follow too, so regrouping or splitting keeps the new photo.
   const g = story.made.ids.indexOf(before.id);
   const slot = storyPhotosOf(before).findIndex((l) => l.id === old.id);
-  if (g >= 0 && slot >= 0 && story.groups[g]?.items[slot]?.reference === oldRef) story.groups[g].items[slot] = { ...story.groups[g].items[slot], reference: item.reference, name: item.name || story.groups[g].items[slot].name, ...(item.aspect ? { aspect: item.aspect } : {}) };
+  if (g >= 0 && slot >= 0 && story.groups[g]?.items[slot]?.reference === oldRef) story.groups[g].items[slot] = { ...story.groups[g].items[slot], reference: item.reference, name: item.name || story.groups[g].items[slot].name, ...(item.aspect ? { aspect: item.aspect } : {}), live: item.live || null };
   const hand = Boolean(before.layoutEdited);
   const keepKind = hand ? "" : storyArrangement(before);
   const fitInto = (layer, aspect) => {
@@ -6986,6 +7068,7 @@ function storyReplacePhoto(target, item) {
     layer.mediaRef = item.reference;
     layer.text = item.name || layer.text;
     layer.crop = { x: 50, y: 50, zoom: 1 };
+    Live.applyLive(layer, item);
     delete layer.sourceRef;
     delete layer.edit;
     // S3: a photo reused from elsewhere keeps its original for re-editing.
@@ -8562,7 +8645,7 @@ function quickPlaced(saved) {
     p.layoutVariant = 0;
     delete p.backdrop;
     for (const item of saved)
-      p.layers.push(photoLayer(item.reference, item.name, item.aspect ? { aspect: Math.round(item.aspect * 1000) / 1000 } : {}));
+      p.layers.push(photoLayer(item.reference, item.name, { ...(item.aspect ? { aspect: Math.round(item.aspect * 1000) / 1000 } : {}), ...Live.liveFields(item) }));
     applyLayout(p, "smart");
     const kit = kitForBook(catalog, state().books.find((b) => b.id === (p.bookId || editor.bookId)));
     if (kit) {
@@ -8793,6 +8876,7 @@ function addChoicesHTML(className = "") {
 // more). Everything else opens in the bottom sheet.
 let studioPreview = false;
 const SV_ICONS = {
+  live: '<circle cx="12" cy="12" r="2.6"/><circle cx="12" cy="12" r="5.6"/><circle cx="12" cy="12" r="8.6" stroke-dasharray="1.6 2.2"/>',
   dateTag: '<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16M8 14.5h4"/>',
   bookStyle: '<path d="M5 4.5h11a3 3 0 0 1 3 3V19a.5.5 0 0 1-.5.5H7.5A2.5 2.5 0 0 1 5 17V4.5Z"/><path d="M5 17a2.5 2.5 0 0 1 2.5-2.5H19"/><path d="M9 8.5h6M9 11h4"/>',
   backArrow: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
@@ -8951,6 +9035,12 @@ function focusKey(element) {
   return null;
 }
 function render() {
+  // V10.104: a Live Photo playing on a page that is drawn again stops with it.
+  if (Live.livePlaying())
+    queueMicrotask(() => {
+      const host = Live.livePlaying();
+      if (host && !host.isConnected) Live.stopLive();
+    });
   const focused = focusKey(document.activeElement);
   const caret = focused ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const textCaret = focused && document.activeElement.isContentEditable ? caretOffset(document.activeElement) : null;
@@ -9347,8 +9437,8 @@ async function makeFilm(sel) {
     return {
       duration,
       make: async () => {
-        if (item.kind === "cover") return { still: await renderBookTitleCanvas({ title: book.title, description: book.description || "", coverSrc: safePhoto(coverPhotoRef(book, catalog)), line, height: 1920 }), pageH: 1920, videos: [], voices: [] };
-        if (item.kind === "end") return { still: await renderFilmEndCanvas({ title: book.title, line, motto: t("cs.motto"), height: 1920 }), pageH: 1920, videos: [], voices: [] };
+        if (item.kind === "cover") return { still: await renderBookTitleCanvas({ title: book.title, description: book.description || "", coverSrc: safePhoto(coverPhotoRef(book, catalog)), line, height: 1920, brand: Boolean(sel.o.sign) }), pageH: 1920, videos: [], voices: [] };
+        if (item.kind === "end") return { still: await renderFilmEndCanvas({ title: book.title, line, motto: t("cs.motto"), height: 1920, brand: Boolean(sel.o.sign) }), pageH: 1920, videos: [], voices: [] };
         const p = item.page;
         const copy = Creative.sharePage(p.moment || p.entry, { hideDate: sel.o.hideDate, includeStories: sel.o.stories, includeVoice: sel.o.voice });
         const still = await renderJournalCanvas(copy, { ...exportOptionsFor(!p.moment, p.date, ""), skipVideo: true });
@@ -9358,6 +9448,12 @@ async function makeFilm(sel) {
           const c = clip(l);
           const src = c && (await urlOf(c.source));
           if (src) videos.push({ layer: l, src });
+        }
+        // V10.104: a Live Photo moves in the film too (its own motion and sound),
+        // when its still was not re-cut in the photo editor.
+        for (const l of copy.layers.filter((x) => Live.liveShown(x) && !(x.sourceRef && x.edit))) {
+          const src = await urlOf(l.live.video).catch(() => "");
+          if (src) videos.push({ layer: l, src, live: true });
         }
         const voices = [];
         if (sel.o.voice) for (const l of copy.layers.filter((x) => x.kind === "audio")) {
@@ -9484,7 +9580,7 @@ async function shareBook(bookId, { only = null, opts = null } = {}) {
   try {
     const when = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "short", day: "numeric" });
     const line = `${range.from === range.to ? when(range.from) : `${when(range.from)} – ${when(range.to)}`} · ${t("bookShare.pages", { count: pages.length })}`;
-    const images = [await jpeg(await renderBookTitleCanvas({ title: book.title, description: book.description || "", coverSrc: safePhoto(coverPhotoRef(book, catalog)), line, height: bookRatioOf(book) === PHONE_RATIO ? 1920 : 1350 }))];
+    const images = [await jpeg(await renderBookTitleCanvas({ title: book.title, description: book.description || "", coverSrc: safePhoto(coverPhotoRef(book, catalog)), line, height: bookRatioOf(book) === PHONE_RATIO ? 1920 : 1350, brand: Boolean(o.sign) }))];
     for (let i = 0; i < pages.length; i++) {
       if (cancelled) throw Object.assign(new Error("cancelled"), { code: "cancelled" });
       const { date, entry, moment } = pages[i];
@@ -9660,6 +9756,7 @@ function pmKinds(item) {
   const photos = layers.filter((l) => l.kind === "photo" && l.mediaRef && !l.drawing && !l.gen).length;
   const marks = [];
   if (photos) marks.push(`<i title="${esc(t("pm.kindPhoto"))}">▢ ${photos}</i>`);
+  if (layers.some((l) => !l.gen && Live.liveShown(l))) marks.push(`<i class="pm-live" title="Live Photo">LIVE</i>`);
   if (String(p.title || p.body || "").trim()) marks.push(`<i title="${esc(t("pm.kindText"))}">Aa</i>`);
   if ((p.media || []).some((c) => c.kind === "audio")) marks.push(`<i title="${esc(t("pm.kindSound"))}">♪</i>`);
   if ((p.media || []).some((c) => c.kind === "video")) marks.push(`<i title="${esc(t("pm.kindVideo"))}">▶</i>`);
@@ -9686,7 +9783,7 @@ function pmRender() {
     const fixed = key === cover;
     const index = sortable.indexOf(key);
     const moves = pm.selecting || fixed ? "" : `<span class="pm-moves"><button data-action="pm-move" data-key="${esc(key)}" data-dir="-1" aria-label="${esc(t("pm.up"))}" ${index <= 0 ? "disabled" : ""}>↑</button><button data-action="pm-move" data-key="${esc(key)}" data-dir="1" aria-label="${esc(t("pm.down"))}" ${index >= sortable.length - 1 ? "disabled" : ""}>↓</button></span>`;
-    const edit = pm.selecting ? "" : `<button class="pm-edit" data-action="pm-edit" data-key="${esc(key)}" aria-label="${esc(t("pm.edit"))}">✎</button>`;
+    const edit = pm.selecting ? "" : `<button class="pm-edit" data-action="pm-edit" data-key="${esc(key)}" aria-label="${esc(t("pm.edit"))}">✎</button>${(p.media || []).some((c) => c.kind === "video") ? `<button class="pm-edit pm-cover" data-action="clip-cover" data-date="${esc(item.date)}" data-moment="${esc(item.moment?.id || "")}" aria-label="${esc(t("poster.pageCover"))}" title="${esc(t("poster.pageCover"))}">▶︎</button>` : ""}`;
     return `<div class="pm-card ${on ? "selected" : ""} ${fixed ? "fixed" : ""}" data-key="${esc(key)}"><button class="pm-open" data-action="${pm.selecting ? "pm-pick" : "pm-open"}" data-key="${esc(key)}" aria-pressed="${pm.selecting ? on : "false"}"><span class="pm-thumb ${thumb ? "" : "words"}">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" draggable="false">` : `<span>${esc(String(p.title || p.body || "").slice(0, 40))}</span>`}${pm.selecting ? `<i class="pm-check" aria-hidden="true">${on ? "✓" : ""}</i>` : ""}</span><span class="pm-meta"><b>${fixed ? "" : String(n).padStart(2, "0")}</b><small>${esc(shortDate(item.date))}${item.moment?.time ? ` · ${esc(item.moment.time)}` : ""}</small>${item.moment?.dateUncertain ? `<i class="pm-unsure">${t("dates.unsure")}</i>` : ""}</span><span class="pm-title">${esc(label)}</span><span class="pm-kinds">${pmKinds(item)}</span></button>${moves}${edit}</div>`;
   };
   const orderBar = pm.scope === "book" ? `<div class="pm-order" role="group" aria-label="${esc(t("pm.orderLabel"))}">${["date", "date-desc", "custom"].map((o) => `<button data-action="pm-order" data-order="${o}" class="${pm.order === o ? "selected" : ""}" aria-pressed="${pm.order === o}">${t("pm.order." + o)}</button>`).join("")}<button data-action="pm-bycapture">${t("pm.byCapture")}</button></div>` : `<div class="pm-order"><button class="text-button" data-action="pm-bytime">${t("pm.byTime")}</button></div>`;
@@ -10099,6 +10196,71 @@ function openDayToc(date) {
   const dialog = $("#choose-dialog");
   dialog.innerHTML = `<div class="choose-sheet day-toc-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("day.toc")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div><div class="day-toc-list">${rows}</div><button class="secondary full-width" data-action="pm-open" data-date="${esc(date)}">${t("day.tidy")}</button></div>`;
   if (!dialog.open) dialog.showModal();
+}
+// ---------- V10.104 · A video's cover, from the book (not only Journal Studio) ----------
+// Page manager (▶︎ on a page with a video) and the Reader's ⋯: pick any frame
+// with the slider, or a picture of your own. Only the cover changes; the
+// video file is never touched. Several videos on a page: one after another.
+async function chooseClipCover(date, momentId = "") {
+  const entry = state().entries.find((e) => e.date === date);
+  const pg = momentId ? entry?.moments?.find((m) => m.id === momentId) : entry;
+  const clips = (pg?.media || []).filter((c) => c.kind === "video" && /^media:/.test(c.source || ""));
+  if (!clips.length) return;
+  for (const [n, clip] of clips.entries()) {
+    let src = "";
+    try {
+      src = await media.url(clip.source.slice(6), "poster");
+    } catch {}
+    if (!src) {
+      toast(t("media.missing"));
+      continue;
+    }
+    const result = await openPosterPicker({ t, src, duration: clip.duration, poster: media.resolve(clip.poster || ""), title: clips.length > 1 ? t("poster.nOf", { n: n + 1, total: clips.length }) : "" });
+    media.release("poster");
+    if (!result) return;
+    let reference = "";
+    if (result.upload) reference = await pickOnePicture();
+    else if (result.error) toast(t("poster.failed"));
+    else if (result.blob) reference = `media:${await media.put(result.blob, { kind: "photo", name: `${clip.name || "video"} cover` })}`;
+    if (!reference) continue;
+    const set = (pages) => {
+      for (const p of pages) for (const c of p.media || []) if (c.id === clip.id) Object.assign(c, { poster: reference, posterChosen: true, posterChecked: true });
+    };
+    store.update((next) => {
+      for (const day of readCopies(date)(next)) set([day, ...(day.moments || [])]);
+    });
+    if (editor?.date === date) set([editor, ...(editor.moments || [])]);
+    toast(t("poster.saved"));
+  }
+  if (pm) pmRender();
+  render();
+}
+// One picture from the photo library (or files), stored; "" when cancelled.
+function pickOnePicture() {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      resolve(value);
+    };
+    input.addEventListener("cancel", () => finish(""));
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) return finish("");
+      try {
+        const blob = await imageBlob(file);
+        finish(`media:${await media.put(blob, { kind: "photo", name: file.name, aspect: imageAspects.get(blob) })}`);
+      } catch {
+        toast(t("media.failed"));
+        finish("");
+      }
+    });
+    openPhotoInput(input, "library");
+  });
 }
 function readCopies(date) {
   // The saved day and its draft (if any) both change, so they stay in step.
@@ -11454,6 +11616,11 @@ async function action(target) {
   if (actionName === "memory-new") return openMemoryStudio();
   if (actionName === "memory-resume") return openMemoryStudio(target.dataset.book);
   if (actionName === "memory-pick") return pickMemoryMedia();
+  if (actionName === "memory-pick-cancel") {
+    // V10.104: stop taking photos out of the library (an iCloud download too).
+    if (memoryStudio?.step === "picking" && memoryStudio.pickId) window.webkit?.messageHandlers?.littleDaysPhotos?.postMessage({ type: "cancel", id: memoryStudio.pickId });
+    return;
+  }
   if (actionName === "memory-cancel" && memoryStudio?.step === "import") {
     memoryStudio.cancel = true;
     const btn = document.querySelector('[data-action="memory-cancel"]');
@@ -11644,7 +11811,10 @@ async function action(target) {
     return saveWall((s) => (on ? Wall.removePage(s, key) : Wall.addPage(s, key)), t(on ? "wall.unpinned" : "wall.pinned"));
   }
   if (actionName === "wall-photo") openWallViewer(target.dataset.ref);
-  if (actionName === "wall-step") stepWallViewer(Number(target.dataset.dir) || 1);
+  if (actionName === "wall-step") {
+    Live.stopLive();
+    stepWallViewer(Number(target.dataset.dir) || 1);
+  }
   if (actionName === "wallnote-text" || actionName === "wallnote-voice") {
     dropTake();
     wallNote = { ref: $("#wall-viewer")?.dataset.ref, mode: actionName === "wallnote-text" ? "text" : "voice" };
@@ -11659,7 +11829,10 @@ async function action(target) {
     return paintWallNotes();
   }
   if (actionName === "wallnote-save") return saveWallText();
-  if (actionName === "wall-close") $("#wall-viewer")?.close();
+  if (actionName === "wall-close") {
+    Live.stopLive();
+    $("#wall-viewer")?.close();
+  }
   if (actionName === "wall-open-page") openWallPage();
   if (actionName === "select-date") {
     selectedDate = target.dataset.date;
@@ -11695,6 +11868,32 @@ async function action(target) {
     document
       .getElementById(`moment-${target.dataset.moment}`)
       ?.scrollIntoView({ block: "start", behavior: "smooth" });
+  if (actionName === "clip-cover") {
+    $("#choose-dialog")?.open && $("#choose-dialog").close();
+    return chooseClipCover(target.dataset.date, target.dataset.moment || "");
+  }
+  if (actionName === "live-toggle") {
+    // V10.104: keep the motion (default) or show the photo only; the motion file stays.
+    const layer = selectedLayerOf();
+    if (!Live.liveOf(layer)) return;
+    const on = !Live.liveShown(layer);
+    Live.stopLive();
+    changeTarget((entry) => {
+      const l = entry.layers.find((x) => x.id === layer.id);
+      if (!l?.live) return;
+      if (on) delete l.live.on;
+      else l.live.on = false;
+    });
+    flushDraft();
+    toast(t(on ? "live.turnedOn" : "live.turnedOff"));
+    return;
+  }
+  if (actionName === "live-play") {
+    const el = target.closest(".photo-layer[data-live], .wv-live[data-live]");
+    if (el && Live.livePlaying() === el) Live.stopLive();
+    else if (el) playLiveLayer(el);
+    return;
+  }
   // In the reader one tap turns / shows the controls; a photo opens on a double tap there.
   if (actionName === "zoom-photo" && !(page === "reader" && target.closest("[data-reader-stage]"))) openLightbox(target.dataset.src);
   if (actionName === "player-toggle") togglePlayer(target);
@@ -11887,6 +12086,17 @@ async function action(target) {
   if (actionName === "reader-back") return closeReader();
   if (actionName === "reader-thumbs") return openReaderThumbs();
   if (actionName === "reader-play") return readerAuto.on ? stopReaderAuto() : startReaderAuto();
+  if (actionName === "reader-live" || actionName === "reader-live-sound") {
+    const key = actionName === "reader-live" ? Live.LIVE_AUTO_KEY : Live.LIVE_SOUND_KEY;
+    Live.setLivePref(key, !Live.livePref(key));
+    if (actionName === "reader-live-sound" && Live.livePlaying()) {
+      const v = Live.livePlaying().querySelector("video.live-motion");
+      if (v) v.muted = !Live.livePref(key);
+    }
+    refreshReaderAuto();
+    if (readerAuto.on && actionName === "reader-live") scheduleReaderAuto();
+    return;
+  }
   if (actionName === "reader-speed") {
     const n = Number(target.dataset.speed);
     if (!READER_SPEEDS.includes(n)) return;
@@ -14634,6 +14844,7 @@ function studioReplacePhoto(layerId, item) {
     layer.mediaRef = item.reference;
     layer.text = item.name || layer.text;
     layer.crop = { x: 50, y: 50, zoom: 1 };
+    Live.applyLive(layer, item);
     if (item.aspect && !layer.shape && !layer.drawing) {
       const box = fitPhoto(item.aspect, Number(layer.w) || 42, Number(layer.h) || 34, layer.frame || "border", pageRatioOf(entry));
       layer.aspect = Math.round(item.aspect * 1000) / 1000;
@@ -14697,8 +14908,50 @@ window.capidayPhotosPicked = (answer) => {
   pickWaits.delete(answer.id);
   done(answer);
 };
+// ---------- V10.104 · Live Photo ----------
+// The photo library gives a Live Photo as two files: the still and its motion.
+// The still goes through the usual photo import; the motion is kept beside it
+// (here, until the import stores it with the photo: layer.live, js/live-photo.mjs).
+const liveCompanions = new WeakMap();
+const liveByKey = new Map();
+const liveKeyOf = (file) => `${file.name}|${file.size}|${file.lastModified}`;
+let liveLostCount = 0;
+function rememberLive(still, motion, captured = "") {
+  const value = { file: motion, captured: typeof captured === "string" ? captured : "" };
+  liveCompanions.set(still, value);
+  liveByKey.set(liveKeyOf(still), value);
+  if (liveByKey.size > 400) liveByKey.delete(liveByKey.keys().next().value);
+}
+function liveCompanionOf(file) {
+  return liveCompanions.get(file) || liveByKey.get(liveKeyOf(file)) || null;
+}
+// Stores a Live Photo's motion (a short clip with its sound) in the media
+// store; returns the layer's `live` ({ video, duration, aspect, captured }).
+async function storeLiveMotion(companion, { note = null } = {}) {
+  const file = companion.file;
+  const info = await Mem.readVideoInfo(file).catch(() => null);
+  let duration = info?.duration || 0;
+  let aspect = info?.width && info?.height ? info.width / info.height : 0;
+  if (!duration || !aspect) {
+    try {
+      const meta = await mediaMetadata(file, "video");
+      duration ||= meta.duration || 0;
+      if (!aspect && meta.width && meta.height) aspect = meta.width / meta.height;
+    } catch {}
+  }
+  const id = note ? note(MediaStore.newId()) : MediaStore.newId();
+  await media.put(file, { kind: "video", name: file.name, duration, live: true }, "", id);
+  return { video: `media:${id}`, duration, aspect, captured: companion.captured || "" };
+}
+function sayLiveLost() {
+  if (!liveLostCount) return;
+  const count = liveLostCount;
+  liveLostCount = 0;
+  setTimeout(() => toast(t("live.lost", { count })), 900);
+}
 async function pickFromLibrary(input) {
   const id = `pick-${Date.now()}-${++pickSeq}`;
+  liveLostCount = 0;
   const answer = await new Promise((resolve) => {
     pickWaits.set(id, resolve);
     window.webkit.messageHandlers.littleDaysPhotos.postMessage({ type: "pick", id, limit: input.multiple ? 0 : 1 });
@@ -14718,7 +14971,20 @@ async function pickFromLibrary(input) {
       if (!response.ok) throw new Error("read");
       const blob = await response.blob();
       if (!blob.size) throw new Error("empty");
-      files.push(new File([blob], one.name || "photo.jpg", { type: one.type || blob.type || "image/jpeg" }));
+      const still = new File([blob], one.name || "photo.jpg", { type: one.type || blob.type || "image/jpeg" });
+      // V10.104 · a Live Photo's motion rides along with its still.
+      if (one.live?.url) {
+        try {
+          const motion = await fetch(one.live.url);
+          const motionBlob = motion.ok ? await motion.blob() : null;
+          if (motionBlob?.size) rememberLive(still, new File([motionBlob], one.live.name || "live.mov", { type: one.live.type || motionBlob.type || "video/quicktime" }), one.live.captured);
+          else liveLostCount++;
+        } catch {
+          liveLostCount++;
+        }
+      }
+      if (one.liveLost) liveLostCount++;
+      files.push(still);
     }
     giveFiles(input, files);
   } catch {
@@ -16435,6 +16701,9 @@ async function handleImageUpload(event, target) {
   }
   busyMedia = true;
   const multiple = ["photos", "collage", "quick", "jot"].includes(target?.kind);
+  // V10.104: where a Live Photo stays a Live Photo (photo layers); elsewhere
+  // (a cover, a background, an avatar…) only its still is used.
+  const keepsLive = multiple || ["replace", "story-replace"].includes(target?.kind);
   let failed = 0;
   try {
     let saved = [];
@@ -16448,7 +16717,16 @@ async function handleImageUpload(event, target) {
           mediaId = await media.put(blob, { kind: "photo", name: file.name, aspect });
         // V10.58: the time and where it came from (only a real capture time is
         // trusted), and the order the photos were picked in.
-        saved.push({ reference: `media:${mediaId}`, name: file.name, aspect, time: shot?.time ?? null, timeSource: shot?.source || "none", exif: reliableTime(shot?.source), order: saved.length });
+        const companion = keepsLive ? liveCompanionOf(file) : null;
+        let live = null;
+        if (companion) {
+          try {
+            live = await storeLiveMotion(companion);
+          } catch {
+            liveLostCount++;
+          }
+        }
+        saved.push({ reference: `media:${mediaId}`, name: file.name, aspect, time: shot?.time ?? null, timeSource: shot?.source || "none", exif: reliableTime(shot?.source), order: saved.length, ...(live ? { live } : {}) });
       } catch (error) {
         if (!multiple) throw error;
         failed++;
@@ -16456,12 +16734,17 @@ async function handleImageUpload(event, target) {
     }
     if (!saved.length) throw new Error(t("media.failed"));
     // New photos for the page open in the photo editor first (skip = as is).
-    if (["photos", "replace"].includes(target?.kind)) saved = (await editPhotos(saved, "add")) || saved;
+    if (["photos", "replace"].includes(target?.kind)) {
+      const lives = new Map(saved.filter((p) => p.live).map((p) => [p.reference, p.live]));
+      const edited = await editPhotos(saved, "add");
+      if (edited) saved = edited.map((p) => (lives.has(p.sourceRef || p.reference) ? { ...p, live: lives.get(p.sourceRef || p.reference) } : p));
+    }
+    sayLiveLost();
     const [{ reference }] = saved;
     if (target?.kind === "jot") {
       // V10.80 · 快速记录: the photos join the record (nothing is saved yet).
       if (jot) {
-        jot.photos.push(...saved.map((p) => ({ reference: p.reference, name: p.name, aspect: p.aspect, time: p.time, timeSource: p.timeSource })));
+        jot.photos.push(...saved.map((p) => ({ reference: p.reference, name: p.name, aspect: p.aspect, time: p.time, timeSource: p.timeSource, ...Live.liveFields(p) })));
         keepJotDraft();
         render();
       }
@@ -16520,7 +16803,7 @@ async function handleImageUpload(event, target) {
       render();
       revealStoryPick();
     } else if (target?.kind === "replace") {
-      studioReplacePhoto(target.layer, { reference, name: saved[0].name, aspect: saved[0].aspect, sourceRef: saved[0].sourceRef, edit: saved[0].edit });
+      studioReplacePhoto(target.layer, { reference, name: saved[0].name, aspect: saved[0].aspect, sourceRef: saved[0].sourceRef, edit: saved[0].edit, live: saved[0].live });
     } else if (multiple) {
       addPhotoLayers(saved);
       flushDraft();
@@ -16572,9 +16855,10 @@ function addPhotoLayers(saved) {
     }
     saved = remaining;
     const existing = page.layers.filter(framedPhoto).length;
-    const added = saved.map(({ reference, name, sourceRef, edit, aspect }, index) =>
+    const added = saved.map(({ reference, name, sourceRef, edit, aspect, live }, index) =>
       photoLayer(reference, name, {
         ...(sourceRef ? { sourceRef, edit } : {}),
+        ...Live.liveFields({ live }),
         ...(aspect ? { aspect: Math.round(aspect * 1000) / 1000 } : {}),
         x: Math.min(85, 30 + ((existing + index) % 6) * 8),
         y: Math.min(80, 22 + ((existing + index) % 6) * 6),
@@ -17740,25 +18024,47 @@ async function pickMemoryMedia() {
     });
     const bridge = window.webkit?.messageHandlers?.littleDaysPhotos;
     if (!answer.ok || !answer.files?.length) {
-      if (!answer.ok && answer.error !== "busy") toast(t("photos.pickFailed"));
+      if (answer.error === "cancelled") toast(t("ms.pickCancelled"));
+      else if (!answer.ok && answer.error !== "busy") toast(t("photos.pickFailed"));
       memoryStudio = { step: "start" };
       bridge?.postMessage({ type: "done", id: pickId });
       return render();
     }
+    // V10.104: some items could not be taken out (most often: still in iCloud,
+    // no connection) — try those again, or go on without them.
+    let files = [...answer.files];
+    let missing = Number(answer.missing) || 0;
+    while (missing > 0 && window.capidayFiles?.pickCancel) {
+      const again = await askConfirm(t("ms.missingAsk", { count: missing, total: files.length + missing }), { ok: t("ms.retry"), cancel: t("ms.skipThem") });
+      if (!again) break;
+      memoryStudio = { step: "picking", pickId, copied: 0, total: missing, retry: true };
+      render();
+      const more = await new Promise((resolve) => {
+        pickWaits.set(pickId, resolve);
+        bridge.postMessage({ type: "retry", id: pickId });
+      });
+      if (more?.error === "cancelled") break;
+      files.push(...(more?.files || []));
+      missing = Number(more?.missing) || 0;
+    }
+    files.sort((a, b) => (Number(a.index) || 0) - (Number(b.index) || 0));
+    const fetchFile = async (url, name, type, fallback) => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("read");
+      const blob = await response.blob();
+      if (!blob.size) throw new Error("empty");
+      return new File([blob], name || fallback, { type: type || blob.type || "" });
+    };
     // Each file is read only when its turn comes (a long video is never held twice).
-    const sources = answer.files.map((one) => ({
+    const sources = files.map((one) => ({
       // V2: the date the iPhone app read (the video's own capture date, or the photo library's).
-      meta: { captured: typeof one.captured === "string" ? one.captured : "", library: typeof one.library === "string" ? one.library : "" },
-      load: async () => {
-        const response = await fetch(one.url);
-        if (!response.ok) throw new Error("read");
-        const blob = await response.blob();
-        if (!blob.size) throw new Error("empty");
-        return new File([blob], one.name || "photo.jpg", { type: one.type || blob.type || "" });
-      },
+      meta: { captured: typeof one.captured === "string" ? one.captured : "", library: typeof one.library === "string" ? one.library : "", live: one.live ? { captured: typeof one.live.captured === "string" ? one.live.captured : "" } : null, liveLost: Boolean(one.liveLost) },
+      load: () => fetchFile(one.url, one.name, one.type, "photo.jpg"),
+      // V10.104: a Live Photo's motion, read right after its still.
+      loadLive: one.live?.url ? () => fetchFile(one.live.url, one.live.name, one.live.type || "video/quicktime", "live.mov") : null,
     }));
     try {
-      await importMemory(sources, { missing: Number(answer.missing) || 0 });
+      await importMemory(sources, { missing });
     } finally {
       bridge?.postMessage({ type: "done", id: pickId });
     }
@@ -17774,6 +18080,8 @@ window.capidayPhotosProgress = (info) => {
   if (memoryStudio?.step !== "picking" || info?.id !== memoryStudio.pickId) return;
   memoryStudio.copied = Number(info.done) || 0;
   memoryStudio.total = Number(info.total) || 0;
+  // V10.104: how far the current item is (an iCloud original downloading).
+  memoryStudio.part = Math.max(0, Math.min(1, Number(info.part) || 0));
   refreshMemoryProgress();
 };
 function refreshMemoryProgress() {
@@ -17786,9 +18094,13 @@ function memoryProgressHTML() {
   const picking = m.step === "picking";
   const done = picking ? m.copied || 0 : m.done || 0;
   const total = picking ? m.total || 0 : m.total || 0;
-  const pct = total ? Math.round((done / total) * 100) : 0;
-  const label = picking ? (total ? t("ms.copying", { done, total }) : t("ms.waiting")) : t("ms.importing", { done, total });
-  return `<div class="mem-progress" role="status" aria-live="polite"><b>${esc(label)}</b><div class="ic-bar ${total ? "" : "indeterminate"}" role="progressbar" aria-label="${esc(label)}" ${total ? `aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"` : ""}><i style="${total ? `width:${pct}%` : ""}"></i></div></div>`;
+  const part = picking && done < total ? m.part || 0 : 0;
+  const pct = total ? Math.round(((done + part) / total) * 100) : 0;
+  const label = picking ? (total ? t(m.retry ? "ms.retrying" : "ms.copying", { done, total }) : t("ms.waiting")) : t("ms.importing", { done, total });
+  // V10.104: an iCloud original being downloaded says so, with its own progress.
+  const sub = picking && part > 0 && part < 1 ? `<small class="mem-progress-sub">${esc(t("ms.downloading", { pct: Math.round(part * 100) }))}</small>` : "";
+  const stop = picking && total && window.capidayFiles?.pickCancel ? `<button class="text-button" data-action="memory-pick-cancel">${t("cancel")}</button>` : "";
+  return `<div class="mem-progress" role="status" aria-live="polite"><b>${esc(label)}</b>${sub}<div class="ic-bar ${total ? "" : "indeterminate"}" role="progressbar" aria-label="${esc(label)}" ${total ? `aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"` : ""}><i style="${total ? `width:${pct}%` : ""}"></i></div>${stop}</div>`;
 }
 const yieldToScreen = () => new Promise((resolve) => setTimeout(resolve, 0));
 async function importMemory(sources, { missing = 0 } = {}) {
@@ -17842,9 +18154,13 @@ async function importMemory(sources, { missing = 0 } = {}) {
           }
         } else {
           const shot = await photoTime(file);
+          // V10.104: a Live Photo whose still has no capture time: its motion's
+          // own (the camera's QuickTime creation date, with the place's zone).
+          const liveWhen = !reliableTime(shot?.source) && source.meta?.live?.captured ? Mem.videoDate(null, { importedAt: job.startedAt, native: { captured: source.meta.live.captured } }) : null;
+          const liveOk = Boolean(liveWhen && liveWhen.source === "video-original");
           // V2: no capture time in the photo itself → the photo library's date
           // (when the iPhone app could read it), marked 待确认; never the file's date.
-          const lib = !reliableTime(shot?.source) && source.meta?.library ? Date.parse(source.meta.library) : NaN;
+          const lib = !reliableTime(shot?.source) && !liveOk && source.meta?.library ? Date.parse(source.meta.library) : NaN;
           const libOk = Number.isFinite(lib) && job.startedAt - lib > Mem.EXPORT_WINDOW_MS;
           const key = Mem.sameFileKey(file, shot?.time);
           if (seen.has(key)) job.skipped.dup++;
@@ -17854,8 +18170,17 @@ async function importMemory(sources, { missing = 0 } = {}) {
             const aspect = imageAspects.get(blob);
             const mediaId = note(MediaStore.newId());
             await media.put(blob, { kind: "photo", name: file.name, aspect }, "app", mediaId);
-            const sure = reliableTime(shot?.source);
-            items.push({ kind: "photo", ref: `media:${mediaId}`, name: file.name, aspect, time: libOk ? lib : (shot?.time ?? null), reliable: sure || libOk, timeSource: libOk ? "photos-library" : shot?.source || "none", uncertain: !sure, order });
+            let live = null;
+            if (source.loadLive) {
+              try {
+                live = await storeLiveMotion({ file: await source.loadLive(), captured: source.meta?.live?.captured || "" }, { note });
+              } catch {
+                job.skipped.liveLost = (job.skipped.liveLost || 0) + 1;
+              }
+            } else if (source.meta?.liveLost) job.skipped.liveLost = (job.skipped.liveLost || 0) + 1;
+            const sure = reliableTime(shot?.source) || liveOk;
+            const time = liveOk ? liveWhen.time : libOk ? lib : (shot?.time ?? null);
+            items.push({ kind: "photo", ref: `media:${mediaId}`, name: file.name, aspect, time, reliable: sure || libOk, timeSource: liveOk ? "live-original" : libOk ? "photos-library" : shot?.source || "none", ...(liveOk && liveWhen.zone ? { zone: liveWhen.zone } : {}), uncertain: !sure, order, ...(live ? { live } : {}) });
           }
         }
       } catch {
@@ -17884,7 +18209,7 @@ async function importMemory(sources, { missing = 0 } = {}) {
     // The files are part of pages now: nothing to clean up after a restart.
     writeImportSession(null);
     memoryStudio = { step: "review", bookId, skipped: job.skipped, undated: memoryStudio?.undated || 0, invite: true };
-    logEvent("memory_made", { photos: items.filter((i) => i.kind === "photo").length, videos: items.filter((i) => i.kind === "video").length, ...job.skipped });
+    logEvent("memory_made", { photos: items.filter((i) => i.kind === "photo").length, live: items.filter((i) => i.live).length, videos: items.filter((i) => i.kind === "video").length, ...job.skipped });
     render();
     $("#app-scroll").scrollTop = 0;
     // V2: once, lightly — "would you like to keep a little more of the story?"
@@ -18938,7 +19263,9 @@ function memoryPageThumb(moment) {
   const src = ref ? safePhoto(ref) : "";
   const photos = (moment.layers || []).filter((l) => l.kind === "photo" && l.mediaRef && !l.gen && !l.deco).length;
   const badge = video ? `<i class="mem-badge" aria-hidden="true">▶</i>` : photos > 1 ? `<i class="mem-badge" aria-hidden="true">${photos}</i>` : "";
-  return `${src ? `<img src="${esc(src)}" alt="" loading="lazy" draggable="false">` : `<span class="mem-thumb-none" aria-hidden="true"></span>`}${badge}${moment.title ? `<small class="mem-said">${esc(String(moment.title).slice(0, 40))}</small>` : ""}`;
+  // V10.104: a page with a Live Photo says so, quietly.
+  const live = (moment.layers || []).some((l) => !l.gen && !l.deco && Live.liveShown(l)) ? Live.liveBadgeHTML() : "";
+  return `${src ? `<img src="${esc(src)}" alt="" loading="lazy" draggable="false">` : `<span class="mem-thumb-none" aria-hidden="true"></span>`}${badge}${live}${moment.title ? `<small class="mem-said">${esc(String(moment.title).slice(0, 40))}</small>` : ""}`;
 }
 function memoryPage() {
   const m = memoryStudio || (memoryStudio = { step: "start" });
@@ -18964,7 +19291,8 @@ function memoryPage() {
     const sk = m.skipped || {};
     // V2: pages whose date is not sure (no capture date in the file, or a video's export date).
     const unsure = pages.filter((p) => p.moment.dateUncertain).length;
-    const notes = [ sk.dup ? stampCount("ms.skipDup", sk.dup) : "", sk.big ? t("ms.skipBig", { count: sk.big, mb: MEMORY_VIDEO_MB }) : "", sk.failed ? stampCount("ms.skipFailed", sk.failed) : "", sk.missing ? stampCount("ms.skipMissing", sk.missing) : ""].filter(Boolean);
+    const lives = pages.reduce((n, p) => n + (p.moment.layers || []).filter((l) => !l.gen && !l.deco && Live.liveOf(l)).length, 0);
+    const notes = [ sk.liveLost ? t("live.lost", { count: sk.liveLost }) : "", sk.dup ? stampCount("ms.skipDup", sk.dup) : "", sk.big ? t("ms.skipBig", { count: sk.big, mb: MEMORY_VIDEO_MB }) : "", sk.failed ? stampCount("ms.skipFailed", sk.failed) : "", sk.missing ? stampCount("ms.skipMissing", sk.missing) : ""].filter(Boolean);
     const styles = STYLES.map((s) => `<button data-action="memory-style" data-style="${s}" aria-pressed="${s === style}">${t("story.style." + s)}</button>`).join("");
     const ratio = book.memory?.ratio === PHONE_RATIO ? PHONE_RATIO : "4:5";
     const ratios = [PHONE_RATIO, "4:5"].map((r) => `<button data-action="memory-ratio" data-ratio="${r}" aria-pressed="${r === ratio}">${t(r === PHONE_RATIO ? "ms.ratioPhone" : "ms.ratioPaper")}</button>`).join("");
@@ -18975,7 +19303,7 @@ function memoryPage() {
       )
       .join("");
     const draft = book.memory?.state !== "saved";
-    return `<section class="memory-studio mem-review"><header class="mem-bar">${back}<h1>${t(draft ? "ms.reviewTitle" : "ms.title")}</h1><button class="text-button" data-action="memory-read">${t("ms.read")}</button></header><div class="mem-cover"><div class="mem-cover-art">${coverHTML(book, ctx())}<button class="text-button mem-cover-change" data-action="memory-cover">${t("ms.coverChange")}</button></div><div class="mem-cover-text"><label><span class="small-label">${t("ms.bookTitle")}</span><input data-memory-title maxlength="40" value="${esc(book.title)}" aria-label="${esc(t("ms.bookTitle"))}"></label>${book.memory?.from ? `<div class="mem-title-ideas" role="group" aria-label="${esc(t("ms.titleIdeas"))}">${Mem.titleIdeas(book.memory.from, book.memory.to, languageCode() === "en" ? "en" : "zh").filter((x) => x !== book.title).slice(0, 4).map((x) => `<button data-action="memory-title-idea" data-title="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}<label class="mem-sub"><span class="small-label">${t("ms.subtitle")}</span><input data-memory-subtitle maxlength="60" value="${esc(book.description || "")}" placeholder="${esc(book.memory?.from ? Mem.dateRange(book.memory.from, book.memory.to, locale()) : "")}" aria-label="${esc(t("ms.subtitle"))}"></label><p class="mem-stats">${esc([stampCount("ms.nDays", days.length), stampCount("ms.nPhotos", photos), videos ? stampCount("ms.nVideos", videos) : "", stampCount("ms.nPages", pages.length)].filter(Boolean).join(" · "))}</p></div></div>${unsure ? `<div class="mem-unsure" role="status"><p><b>${esc(stampCount("dates.unsurePages", unsure))}</b><small>${t("dates.unsureWhy")}</small></p><button class="secondary" data-action="memory-dates" data-book="${esc(book.id)}">${t("dates.check")}</button></div>` : ""}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}<div class="book-tools mem-tools"><button class="secondary" data-action="pm-open" data-book="${esc(book.id)}">☰ ${t("bs.manage")}</button><button class="secondary" data-action="book-style-open" data-book="${esc(book.id)}">✦ ${t("bs.open")}</button></div><div class="mem-styles mem-ratios" role="group" aria-label="${esc(t("ms.ratio"))}"><span class="small-label">${t("ms.ratio")}</span>${ratios}</div><div class="mem-styles" role="group" aria-label="${esc(t("ms.style"))}"><span class="small-label">${t("ms.style")}</span>${styles}</div><div class="mem-ask"><b>${t("ms.prompt1")}</b><small>${t("ms.askNote")}</small></div>${dayHTML}<div class="mem-foot">${draft ? `<button class="text-button danger-text" data-action="memory-discard">${t("ms.discard")}</button>` : ""}<button class="primary" data-action="memory-save">${t(draft ? "ms.save" : "ms.done")}</button></div></section>`;
+    return `<section class="memory-studio mem-review"><header class="mem-bar">${back}<h1>${t(draft ? "ms.reviewTitle" : "ms.title")}</h1><button class="text-button" data-action="memory-read">${t("ms.read")}</button></header><div class="mem-cover"><div class="mem-cover-art">${coverHTML(book, ctx())}<button class="text-button mem-cover-change" data-action="memory-cover">${t("ms.coverChange")}</button></div><div class="mem-cover-text"><label><span class="small-label">${t("ms.bookTitle")}</span><input data-memory-title maxlength="40" value="${esc(book.title)}" aria-label="${esc(t("ms.bookTitle"))}"></label>${book.memory?.from ? `<div class="mem-title-ideas" role="group" aria-label="${esc(t("ms.titleIdeas"))}">${Mem.titleIdeas(book.memory.from, book.memory.to, languageCode() === "en" ? "en" : "zh").filter((x) => x !== book.title).slice(0, 4).map((x) => `<button data-action="memory-title-idea" data-title="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}<label class="mem-sub"><span class="small-label">${t("ms.subtitle")}</span><input data-memory-subtitle maxlength="60" value="${esc(book.description || "")}" placeholder="${esc(book.memory?.from ? Mem.dateRange(book.memory.from, book.memory.to, locale()) : "")}" aria-label="${esc(t("ms.subtitle"))}"></label><p class="mem-stats">${esc([stampCount("ms.nDays", days.length), stampCount("ms.nPhotos", photos), lives ? t("ms.nLive", { count: lives }) : "", videos ? stampCount("ms.nVideos", videos) : "", stampCount("ms.nPages", pages.length)].filter(Boolean).join(" · "))}</p></div></div>${unsure ? `<div class="mem-unsure" role="status"><p><b>${esc(stampCount("dates.unsurePages", unsure))}</b><small>${t("dates.unsureWhy")}</small></p><button class="secondary" data-action="memory-dates" data-book="${esc(book.id)}">${t("dates.check")}</button></div>` : ""}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}<div class="book-tools mem-tools"><button class="secondary" data-action="pm-open" data-book="${esc(book.id)}">☰ ${t("bs.manage")}</button><button class="secondary" data-action="book-style-open" data-book="${esc(book.id)}">✦ ${t("bs.open")}</button></div><div class="mem-styles mem-ratios" role="group" aria-label="${esc(t("ms.ratio"))}"><span class="small-label">${t("ms.ratio")}</span>${ratios}</div><div class="mem-styles" role="group" aria-label="${esc(t("ms.style"))}"><span class="small-label">${t("ms.style")}</span>${styles}</div><div class="mem-ask"><b>${t("ms.prompt1")}</b><small>${t("ms.askNote")}</small></div>${dayHTML}<div class="mem-foot">${draft ? `<button class="text-button danger-text" data-action="memory-discard">${t("ms.discard")}</button>` : ""}<button class="primary" data-action="memory-save">${t(draft ? "ms.save" : "ms.done")}</button></div></section>`;
   }
   // The start: what it does, one button; unfinished memory books to go back to.
   const drafts = memoryBooks().filter((b) => b.memory.state !== "saved");

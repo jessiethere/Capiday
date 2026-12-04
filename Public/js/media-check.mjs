@@ -41,6 +41,7 @@ export function mediaUses(state) {
     for (const layer of item.layers || []) {
       if (layer.kind === "photo" || layer.kind === "video" || layer.kind === "audio" || layer.mediaRef) add(layer.mediaRef, layer.kind === "photo" || layer.drawing ? "image" : "clip");
       add(layer.sourceRef, "image");
+      if (layer.live && typeof layer.live === "object") add(layer.live.video, "clip");
     }
   };
   for (const entry of state.entries || []) {

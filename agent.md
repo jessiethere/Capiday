@@ -11,6 +11,7 @@
 
 ## 当前状态
 
+- **原生 Live Photo（2026-12-04，V10.104）**：照片图层可选 `live`（动态视频 `media:` + 时长、比例、拍摄时间、`on`），静态关键帧仍是 `mediaRef`；iOS 外壳 PHPicker 取原始静态 + 配对视频（iCloud 进度 / 取消 / 重试）；长按播放、LIVE 标识、自动播放开关、Studio「动态 开/关」；视频封面可自选或上传；水印（Capiday 标记）默认关、可选。模块 `Public/js/live-photo.mjs`。真机未测，和其他更新一起进下一个 TestFlight（0.3.0 (10)）。
 - **正式品牌 Logo（2026-12-04，V10.103）**：「日」字 + 太阳 + 山丘 + 翻页 + 叶片，小写 capiday 字标，小红印章；素材由 `tools/make_brand_assets.py` 从 `docs/brand/capiday-logo-original.png` 生成（App Icon、启动画面、透明图形、字标、完整 Logo）。品牌色在 `design-tokens.json` 的 `brand`，只用于品牌识别。Captain 是独立品牌角色，不再是 App Icon。尚未上传 TestFlight。
 - **V2 Personal Memory Studio（2026-12-03，V10.102 / 0.3.0 (9)）**：定位「Capiday — Your Personal Memory Studio / 个人生活回忆工坊」；视频原始日期与「待确认」、日期检查、亮缩略图、统一 Book Canvas、书名建议；Behind the Moments（`stories.mjs` / `story-recorder.mjs`）；分享与创作（`creative.mjs`：回忆卡片、回忆电影、珍藏 PDF，默认私密，导出不改原书）；互动链接只有快照和方案（SHARE_LINK_PLAN §8），没有服务器。Part 2「建议已有日记」未做。详见更新日志第一条。
 - **架构（2026-11-07 用户确认）**：最终发布 iOS App；App = Swift 外壳（SwiftUI + WKWebView）运行与 localhost 相同的 `Public/` Web 界面。用户通过 claude.ai 固定链接 https://claude.ai/artifact/VYUJ38K5TBqcZPB8VzJS7A 查看每次更新（2026-11-09 用户确认取代 Windows localhost:8080），不再使用 ZIP。云端会话开始即后台运行 `python3 tools/preview.py --port 8080` 并登记预览端口。
@@ -59,6 +60,82 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-04 — V10.104 原生 Live Photo 支持 + 视频封面自选 + 水印可关（不单独发 TestFlight）
+
+- **需求**（Founder「Capiday 新增原生 Live Photo 支持」第 1–9 节）：Live Photo 作为独立媒体（不是静态图）；相册导入自动识别照片 / Live Photo / 视频，可混选、批量；保留静态关键帧、动态和声音的最佳质量；iCloud 中的 Live Photo 要有下载进度、取消、重试；日期优先原始拍摄日期并保留时区，不被导入时间覆盖，拍摄 / 修改 / 导入日期分开，人工修改优先；Journal Studio 显示 LIVE 标识、长按预览、裁切缩放移动后动态对齐、可关闭动态（默认保留）；Reader 默认静态、长按播放松手停、有轻量播放入口、翻页即停、不同时播放两个声音；自动播放完整播放后再翻页，可关 Live Photo 播放和声音，手动翻页即停；日历 / 照片墙 / 书架显示静态缩略图 + LIVE，详情里播放，滚动时不自动播放；PDF 用关键帧不黑屏；分享链接（P2）只记录依赖；社交平台转换兼容格式、回忆电影保留原始动态，不宣称直接发布；数据安全（重启后关联不丢、原图删除后仍可用、iCloud 备份兼容、避免重复导入、删除不影响其他页面用到的媒体、旧数据兼容、不上传）。另外两条：「视频缩略图最好能让用户选或者自己上传封面」「水印的话也要用户有选项不加」。和其他待发更新一起进下一个 TestFlight，不单独发。
+- **做了什么**：
+  - **iOS 外壳 `LittleDaysPhotoPicker.swift`**（不需要相册权限，仍是 PHPicker）：
+    - 识别：`provider.canLoadObject(ofClass: PHLivePhoto.self)` → 载入 `PHLivePhoto` → `PHAssetResource.assetResources(for:)`；静态取 `.fullSizePhoto`（没有就 `.photo`），动态取 `.fullSizePairedVideo`（没有就 `.pairedVideo`），都是原始资源，不重新压缩。
+    - 写文件：`PHAssetResourceManager.writeData`，`isNetworkAccessAllowed = true`（iCloud 里的原件会下载），`progressHandler` 报进度；HEIC 静态图转 JPEG 并保留 EXIF（和 V10.102 一样）。两个文件 `<index>-<token>.<ext>` 和 `<index>-<token>-live.mov`，由 `littledays://app/__picked/…` 提供给页面。
+    - 日期：动态部分用 AVFoundation 读 `com.apple.quicktime.creationdate`（带时区），作为 `live.captured` 发给页面。
+    - 取消 / 重试：新 `CopyControl`（加锁的取消标志，记住正在下载的请求并取消）；页面发 `{type: "cancel"}` 立即停止；没取到的项记在 `lastPick`，页面发 `{type: "retry"}` 只重新取这几项。
+    - Live Photo 取失败（例如 iCloud 中断）时退回只取静态照片并标 `liveLost`，页面提示「有 N 张只保存了照片」，不会整批失败。
+    - 进度 `capidayPhotosProgress({id, done, total, part})` 节流到每秒约 8 次。
+    - 筛选：回忆书 `.any(of: [.images, .livePhotos, .videos])`；手帐里选照片 `.any(of: [.images, .livePhotos])`。
+    - `LittleDaysWebShellView.swift` 的 `capidayFiles` 加 `livePhotos: 1, pickCancel: 1`，页面据此知道外壳支持这些功能。
+  - **数据模型**：照片图层可选字段 `layer.live = { video: "media:<id>", duration, aspect, captured?, on?: false }`。
+    - `mediaRef` 仍是静态关键帧，所以 PDF、卡片、缩略图、旧版本 App 看到的都是一张普通照片。
+    - 动态部分作为 kind "video" 存进 IndexedDB `little-days-media`，不写 LocalStorage。
+    - `on: false` 表示用户关了动态，文件保留，可以再打开。
+    - Swift `Models.swift` 新 `LivePhotoMotion`（全部可选）+ `StickerLayer.live`；Core 测试 `testV10104LivePhotoLayerRoundTrip`。
+  - **数据安全**：`media.mjs` `visitMediaReferences` 和 `media-check.mjs` 把 `live.video` 当作 clip 引用，所以：
+    - 完整备份包含它，恢复时会重命名引用；
+    - 清理只删没有任何页面引用的媒体，别的页面还在用的动态不会被删；
+    - 原图从相册删除后不受影响，因为手帐用的是自己的副本（K1 测试：重新载入后，选取时的临时文件已经不在，仍可播放）。
+    - 同一次导入里同一个文件选了两次会跳过（`sameFileKey`，已有逻辑）；不同次导入之间不去重（和照片、视频一样）。
+  - **新模块 `Public/js/live-photo.mjs`**：
+    - `liveOf / liveShown / liveFields / applyLive`；
+    - LIVE 标识 `liveBadgeHTML`（同心圆 + LIVE，安静的暖白小签）；
+    - `liveAttrs`：编辑过的照片按 photo-edit 的 `cropRect / rotatedSize / cssFilter` 算出动态的裁切比例、旋转和滤镜；
+    - `motionBox`：按 object-fit cover / contain、object-position 和缩放把动态放在和静态完全相同的位置；
+    - `playLive / stopLive`：一次只播一个；视频真正开始动才显示，不闪黑；有声播放被拒时退回静音；
+    - `bindLongPress`：320 ms 长按、10 px 容差；页面重画后会重新找到手指下的照片；长按后吞掉随后的 click，所以不会翻页或选中；iOS 上不弹「存储图像」菜单。
+  - **在 App 里**（`app.js`、`canvas.mjs`、`day-view.mjs`、`photo-wall.mjs`、`styles.css`）：
+    - **页面**：带动态的照片图层有 LIVE 标识。手帐、阅读器、某一天的页面里，标识是一个按钮，点一下播放一次。
+    - **长按**：在阅读器、Journal Studio、某一天的页面、照片墙大图里，长按播放动态和声音，松手就停。每次播放有独立的媒体 scope `live-N`，切换照片不会撤销别人的 URL。有声播放时暂停其他媒体。
+    - **翻页**：翻页、跳页、重画时停止播放。
+    - **Journal Studio**：选中 Live Photo 后底栏出现「动态 开/关」（`live-toggle`，可撤销）。在 Studio 里换照片、从相册加照片、「换一张」都会带上或去掉动态（`applyLive`）。
+    - **Reader 自动播放**：书里有 Live Photo 时，速度条下出现「Live Photo」和「声音」两个开关（`little-days.live-auto` / `little-days.live-sound`，默认开）。开着时每页的 Live Photo 播完一次再翻页，单张最多等 15 秒；关掉就当照片处理。手动触摸会停止自动播放和正在播放的 Live Photo。
+    - **缩略图**：回忆书检查页的缩略图、管理页面卡片、照片墙格子显示 LIVE 标识，只是静态图，滚动时不播放。照片墙大图可以长按播放。
+    - **导入**：回忆书检查页写「N 张 Live Photo」。从 iCloud 下载时显示「正在从 iCloud 下载…」进度和「取消」按钮；有项目没取到时，页面内对话框（`askConfirm`）问「重试」还是「跳过，继续」。
+    - **日期**：静态照片 EXIF 有拍摄时间就用 EXIF（当地时间）。没有时用动态部分的 `creationdate`（`timeSource: "live-original"`，保留时区，算可信）。两者都没有时，按 V10.102 的规则用相册日期或标「待确认」。导入时间只记在 `importedAt`。用户在日期检查里改过的日期优先（`dateFixedAt`，已有逻辑）。
+    - **PDF / 卡片**：页面图片用静态关键帧（E1 像素检查：不是黑的、不是空的）。
+    - **回忆电影**：没编辑过的 Live Photo 在它那一页播放原始动态片段（`drawPhotoLayer` 画当前帧）。编辑过（裁切比例、旋转、滤镜）的用静态图。
+  - **视频封面自选**（Founder 补充）：
+    - 新 `chooseClipCover`：页面上每段视频依次打开封面选择（`poster-picker.mjs` 标题显示「第 n / N 段」），可以拖动选一帧，或「上传图片」。上传走 `pickOnePicture`：iPhone App 里用相册选一张，网页里用文件选择。
+    - 保存为 `poster` + `posterChosen`，不改原视频。
+    - 入口有两个：「管理页面」里视频页卡片上的 ▶︎，和阅读器 ⋯ 里的「视频封面」。
+  - **水印可以不加**（Founder 补充）：
+    - 「分享与创作」里的开关改名为「Capiday 标记（水印）」，默认关闭（原来就是关）。说明里写明它管卡片角落的「Made with Capiday」，以及回忆书封面图和回忆电影片尾的 Capiday 标志。
+    - `renderBookTitleCanvas` 和 `renderFilmEndCanvas` 新参数 `brand`。电影和 PDF 封面按开关传入，关着时不画字标和「日」字。
+  - whats-new 10.104（9 条）；i18n 新键：live.*、reader.liveAuto / liveSound*、ms.pickCancelled / missingAsk / retry / skipThem / retrying / downloading / nLive、poster.pageCover / nOf（单行追加，没有重排文件）。
+  - 文档：`docs/SHARE_LINK_PLAN.md` 新 §9，写 Live Photo 在互动链接里要做的事（快照字段、上传转码、阅读页复用 `live-photo.mjs`、去掉位置元数据、成本约 +30%）。
+  - 测试工具：`tests/make-live-photo.swift`（macOS，AVFoundation + ImageIO）生成合成 Live Photo。静态 JPEG 带 EXIF 拍摄时间、时区和 Apple maker note 17；MOV 带 content identifier、creationdate、still-image-time 和 440 Hz 提示音。用 `xcrun simctl addmedia` 加进模拟器相册后，系统认作 Live Photo（`ZKINDSUBTYPE = 2`）。
+- **决策与原因**：
+  - 静态关键帧留在 `mediaRef`，动态作为附加字段：旧版本、PDF、卡片、缩略图、备份都不用改就能工作；关掉动态也不删文件。
+  - 用 `PHAssetResourceManager` 而不是 `PHLivePhotoView`：页面是 WKWebView，要拿到真实文件存进手帐自己的媒体库（原图删除、换手机恢复备份后都还在）。
+  - 编辑过（旋转 / 换比例 / 滤镜）的照片，播放时动态按同样的裁切、旋转和滤镜显示。电影里这种照片用静态图，避免逐帧计算裁切。
+  - 不做「直接发到社交平台」：没有平台 SDK 和账号授权（SHARE_LINK_PLAN B5）。
+- **测试**：
+  - 新 `tests/v210-browser.cjs` 中英文 **83/83**（Chromium + 合成 Live Photo + 模拟 iPhone 外壳的桥）。覆盖：iCloud 进度和取消、8 项混选中缺一项后重试、日期（EXIF / 动态时间 + 时区 / 视频原始日期，不是今天）、静态 + 动态都存进媒体库、LIVE 标识、长按播放（有声，在照片框内、裁切对齐）、松手停止且不算点按、LIVE 按钮播一次、翻页即停、同时只播一个、自动播放（播完再翻、两个开关、静音、触摸即停）、Studio 动态开关（文件保留）、照片墙、重启后仍可播、PDF 用静态图、备份引用、旧图层不受影响、视频封面（选一帧 / 自己的图片）、水印关时封面和片尾没有标志且默认关、无页面错误和系统对话框。
+  - `npm test` **426/426**；Python **25/25**；`swift test`（Core）**9/9**；`sync_native_web` 一致。
+  - 全量浏览器回归（冻结的 V10.104 副本，端口 8090）：**133/142**；失败的 9 个都是以前就有的环境问题（v51、v52、v53、v107、v111、v112、v152、v154、v180，和 V10.103 基线相同），没有新的失败。
+  - **Xcode**：Debug 模拟器构建 **BUILD SUCCEEDED**。
+  - **模拟器**（"Capiday Memory Check"，覆盖安装，原有数据还在）：用系统照片选择器选了 2 张合成 Live Photo 和 1 段视频。检查页显示「2 张 Live Photo · 1 段视频」，第一页日期是 11 月 24 日（EXIF 时间，不是今天）。阅读器里照片有 LIVE 标识，点 LIVE 后动态在照片框里播放（截图里看到彩条在动）。长按松手后回到静态照片，页面没有翻页，也没有打开工具栏。模拟器里听不到声音，所以声音没有听过。
+  - **真机：没有测**。真实相机拍的 Live Photo、iCloud 真实下载（模拟器相册是本地的）、声音、删除原图后重启，都要等下一个 TestFlight 在 iPhone 上确认。
+- **固定链接**：Version 146（V10.103，`1796348171-94b7`）→ **Version 147（V10.104）**，`1796350177-c3a5`（只上传改动和新增的 14 个文件）。
+- **截图**（scratchpad `shots210`、模拟器截图，没有提交）。
+- **未完成 / 限制 / 依赖**：
+  - P2 互动链接：依赖分享服务器（SHARE_LINK_PLAN B1–B3），App 里没有加按钮。
+  - 社交平台直接发布：没做，依赖平台 SDK 和开发者账号（B5）。现在可以通过系统分享面板或存到相册发出回忆电影（保留动态）和卡片（静态）。
+  - 编辑过的照片上的文字叠加层在动态播放时会被盖住；电影里编辑过的照片不动。
+  - 阅读器里的静态图经过已有的 `imageBlob` 缩放（长边上限不变），动态是原始文件。
+  - 完整备份的大小上限（100 MB）也包括动态片段，Live Photo 多时会更快到上限。
+  - Live Photo 有声播放时不会自动压低书的背景音乐。
+  - 不同次导入之间不去重。
+  - 版本号仍是 0.3.0 (9)，下次发 TestFlight 要升到 (10)。
+- **下一步**：Founder 在固定链接里看更新记录；下一个 TestFlight 在 iPhone 上用真实 Live Photo（包括只在 iCloud 里的）按需求第 8 节逐项验收：长按、声音、自动播放、日期和时区、删除原图后重启、PDF、大量导入。
 
 ### 2026-12-04 — V10.103 正式品牌 Logo 与 App Icon 实装（不单独发 TestFlight）
 

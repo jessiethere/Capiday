@@ -8,6 +8,7 @@ import { captionFit } from "./story-style.mjs";
 import { boundText, boundMarks, isFolio } from "./scrapbook-layout.mjs";
 import { richHTML } from "./rich-text.mjs";
 import { skinOf, peaksOf, clock } from "./voice-skin.mjs";
+import { liveShown, liveAttrs, liveBadgeHTML } from "./live-photo.mjs";
 // Words with their formatting (bold / italic / underline / strikethrough on
 // parts of the text); plain text when a page has none.
 const rich = (text, marks) => richHTML(text, marks, esc);
@@ -123,9 +124,13 @@ export function layerHTML(layer, ctx, options = {}) {
     if (!layer.mediaRef && readOnly) return "";
     const empty = !layer.mediaRef;
     classes += ` art-layer photo-layer frame-${layer.drawing ? "bare drawing-layer" : frame}${isShape(layer.shape) && !layer.drawing ? ` shape-${layer.shape}` : ""}${empty ? " empty-slot" : ""}${options.cropMode && selected ? " cropping" : ""}`;
-    inner = `<span class="photo-crop">${src ? `<img src="${esc(src)}" alt="" style="${cropStyle(layer)}" draggable="false">` : empty ? `<span class="photo-slot">＋<small>${t("photo.slot")}</small></span>` : `<span class="photo-missing" role="img" aria-label="${esc(t("media.photoMissing"))}">📷<small>${t("media.photoMissing")}</small></span>`}</span>${layer.tape ? '<i class="photo-tape" aria-hidden="true"></i>' : ""}`;
+    // V10.104 · a Live Photo: the still, a quiet LIVE mark, motion on a long press.
+    const live = Boolean(src) && liveShown(layer) && !options.noLive;
+    if (live) classes += " has-live";
+    inner = `<span class="photo-crop">${src ? `<img src="${esc(src)}" alt="" style="${cropStyle(layer)}" draggable="false">` : empty ? `<span class="photo-slot">＋<small>${t("photo.slot")}</small></span>` : `<span class="photo-missing" role="img" aria-label="${esc(t("media.photoMissing"))}">📷<small>${t("media.photoMissing")}</small></span>`}</span>${layer.tape ? '<i class="photo-tape" aria-hidden="true"></i>' : ""}${live ? liveBadgeHTML(esc(t("live.play")), { button: Boolean(options.liveTap), layerId: esc(layer.id || "") }) : ""}`;
     if (readOnly && src)
       attrs = ` data-action="zoom-photo" data-src="${esc(src)}" role="button" tabindex="0" aria-label="${t("day.zoomPhoto")}"`;
+    if (live) attrs += liveAttrs(layer, esc);
   } else if (layer.kind === "video" || layer.kind === "audio") {
     // A clip on the paper: plays right here, in the editor and when reading.
     const clip = (options.page?.media || []).find((item) => item.id === layer.clipId);
@@ -184,7 +189,7 @@ export function layerHTML(layer, ctx, options = {}) {
   if (selected) classes += " active";
   const interactive = readOnly
     ? attrs
-    : ` data-layer="${esc(layer.id)}" role="button" tabindex="0" aria-label="${esc(layer.kind === "photo" ? t("layer.photo") : layer.text || t("layer.selected"))}"`;
+    : ` data-layer="${esc(layer.id)}" role="button" tabindex="0" aria-label="${esc(layer.kind === "photo" ? t("layer.photo") : layer.text || t("layer.selected"))}"${classes.includes(" has-live") ? liveAttrs(layer, esc) : ""}`;
   return `<span class="${classes}"${interactive} style="${esc(layerGeometry(layer) + extraStyle)}">${inner}</span>`;
 }
 

@@ -4,6 +4,38 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.104",
+    date: "2026-12-04",
+    zh: {
+      title: "Live Photo 原样收进手帐：长按就会动",
+      items: [
+        "在 iPhone App 里从相册选照片时，Live Photo 会连同它那几秒的动态画面和声音一起导入，不用先转成照片或视频。照片、Live Photo 和视频可以一起多选，一次导入。",
+        "页面上 Live Photo 平时就是一张照片，左上角有一个小小的 LIVE 标识；在手帐、阅读器、某一天的页面和照片墙里长按它会播放动态和声音，松手就停；点 LIVE 标识播放一次。翻页时会停下，同一时间只会有一张在播放。",
+        "裁切、缩放、移动、换形状都和普通照片一样，播放时动态画面跟照片显示的部分对齐。选中照片后可以用「动态 开/关」决定这张要不要保留动态，默认保留。",
+        "回忆书自动播放：Live Photo 会完整播放一遍再翻页；在自动播放的速度条里可以关掉 Live Photo 播放，或者关掉声音。生成的回忆影片里，Live Photo 也会用它原本的动态片段。",
+        "日期：Live Photo 和照片、视频一样优先用拍摄日期和当地时区；照片里读不到时用它动态部分的拍摄时间，再读不到就标为「待确认」，可以手动改。",
+        "从 iCloud 取原图时显示下载进度，可以取消；有几项没取到时可以「重试」或「跳过，继续」。",
+        "视频封面：在「管理页面」里点视频页的 ▶︎，或在阅读器 ⋯ 里选「视频封面」，可以拖动选一帧，也可以上传自己的图片。",
+        "水印可以不加：分享与创作里的「Capiday 标记（水印）」默认关闭；打开后卡片角落写「Made with Capiday」，回忆书封面和影片片尾带 Capiday 标志。",
+        "PDF、图片卡片和缩略图都用 Live Photo 的静态照片，不会出现黑框或空白。以前的手帐不受影响。",
+      ],
+    },
+    en: {
+      title: "Live Photos come in as they are — press and hold to see them move",
+      items: [
+        "Picking from your library in the iPhone app now brings in a Live Photo with its few seconds of motion and sound — no need to turn it into a photo or a video first. Photos, Live Photos and videos can be picked and imported together.",
+        "On a page a Live Photo is a photo with a small LIVE mark. Press and hold it in Journal Studio, the Reader, a day's pages or the Photo Wall to play its motion and sound; let go to stop. Tap LIVE to play it once. Turning the page stops it, and only one plays at a time.",
+        "Crop, zoom, move and shapes work as with any photo, and the motion lines up with the part of the photo you see. With the photo selected, “Motion on/off” decides whether it keeps its motion (on by default).",
+        "Memory Book Auto Play plays a Live Photo once, then turns the page; in Auto Play's speed bar you can turn Live Photos or their sound off. In a Memory Film a Live Photo moves with its own motion clip.",
+        "Dates: like photos and videos, Live Photos use the date they were taken and the local time zone; if the photo has none, the time of its motion is used, otherwise it's marked “to check” and can be changed.",
+        "Getting originals from iCloud shows the download progress and can be cancelled; items that couldn't be taken can be tried again or skipped.",
+        "Video covers: in Manage Pages tap ▶︎ on a video page, or choose “Video cover” in the Reader's ⋯ — pick any frame with the slider or upload your own picture.",
+        "No watermark unless you want one: “Capiday mark (watermark)” in Share & Create is off by default; when on, cards carry a quiet “Made with Capiday” and the book cover and the film's last card show the Capiday logo.",
+        "PDFs, picture cards and thumbnails use the Live Photo's still, never a black or empty box. Earlier journals are unchanged.",
+      ],
+    },
+  },
+  {
     version: "10.103",
     date: "2026-12-04",
     zh: {

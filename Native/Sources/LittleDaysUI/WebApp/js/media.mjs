@@ -520,6 +520,9 @@ export function visitMediaReferences(state, visit, { memo = true } = {}) {
       reference(layer, "mediaRef");
       // The untouched original of an edited photo (kept for re-editing).
       reference(layer, "sourceRef");
+      // V10.104 · a Live Photo's motion (a short clip with sound): kept,
+      // backed up and renamed on restore like any clip.
+      if (layer.live && typeof layer.live === "object") reference(layer.live, "video", "clip");
     }
   };
   const list = (array) => {

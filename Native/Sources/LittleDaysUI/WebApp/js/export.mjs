@@ -658,7 +658,7 @@ function download(href, name) {
 // V2 · The cover page has the same shape as the book's pages (9:16 for a
 // phone memory book, 4:5 otherwise): turning from the cover to page one in a
 // PDF never changes the page size. `height` 1920 or 1350.
-export async function renderBookTitleCanvas({ title = "", description = "", coverSrc = "", line = "", color = "#7D8E66", height = 1350 } = {}) {
+export async function renderBookTitleCanvas({ title = "", description = "", coverSrc = "", line = "", color = "#7D8E66", height = 1350, brand = true } = {}) {
   const H = height === 1920 ? 1920 : 1350;
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
@@ -669,8 +669,11 @@ export async function renderBookTitleCanvas({ title = "", description = "", cove
   const sans = '"PingFang SC", -apple-system, "Helvetica Neue", "Noto Sans SC", sans-serif';
   ctx.textAlign = "center";
   // The brand line at the top: the lowercase "capiday" wordmark (V10.103).
-  const wordmark = await brandImage("wordmark");
-  if (wordmark) {
+  // V10.104: only when the person keeps the Capiday mark on (Share & Create).
+  const wordmark = brand ? await brandImage("wordmark") : null;
+  if (!brand) {
+    // no mark: the cover is the book's own
+  } else if (wordmark) {
     const wh = 46,
       ww = (wordmark.width / wordmark.height) * wh;
     ctx.drawImage(wordmark, 540 - ww / 2, 80, ww, wh);
@@ -1051,7 +1054,7 @@ export async function exportJournalVideo(editor, options = {}) {
 
 // ---------- V2 · Memory Film (Storybook V1) ----------
 // The closing card of a film: the book's title, its dates and a quiet line.
-export async function renderFilmEndCanvas({ title = "", line = "", motto = "", height = 1920 } = {}) {
+export async function renderFilmEndCanvas({ title = "", line = "", motto = "", height = 1920, brand = true } = {}) {
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = height;
@@ -1059,7 +1062,7 @@ export async function renderFilmEndCanvas({ title = "", line = "", motto = "", h
   ctx.fillStyle = "#FBF8F1";
   ctx.fillRect(0, 0, 1080, height);
   // V10.103: the 日 mark above the title on the closing card.
-  const mark = await brandImage("mark");
+  const mark = brand ? await brandImage("mark") : null;
   if (mark) {
     const mw = 150,
       mh = (mark.height / mark.width) * mw;
@@ -1157,7 +1160,7 @@ export async function exportMemoryFilm(segments, options = {}) {
       s.videos ||= [];
       s.voices ||= [];
       place(s);
-      const videos = (await Promise.all(s.videos.map(async (v) => ({ layer: v.layer, el: await media(v.src, "video") })))).filter((v) => v.el);
+      const videos = (await Promise.all(s.videos.map(async (v) => ({ layer: v.layer, live: Boolean(v.live), el: await media(v.src, "video") })))).filter((v) => v.el);
       const voices = narration ? (await Promise.all(s.voices.map((src) => media(src, "audio")))).filter(Boolean) : [];
       if (audio) {
         for (const v of videos) {
@@ -1198,7 +1201,21 @@ export async function exportMemoryFilm(segments, options = {}) {
       ctx.beginPath();
       ctx.rect(0, 0, 1080, PH);
       ctx.clip();
-      for (const { layer, el } of s.els.videos) {
+      for (const { layer, el, live } of s.els.videos) {
+        // V10.104: a Live Photo's motion plays inside the photo's own frame
+        // and crop, once; before and after it the still (already on the page) shows.
+        if (live) {
+          if (el.readyState < 2 || el.ended || !el.videoWidth) continue;
+          el.width = el.videoWidth;
+          el.height = el.videoHeight;
+          ctx.save();
+          ctx.translate((layer.x / 100) * 1080, (layer.y / 100) * PH);
+          ctx.rotate(((layer.rotation || 0) * Math.PI) / 180);
+          ctx.scale(layer.scale || 1, layer.scale || 1);
+          drawPhotoLayer(ctx, el, layer);
+          ctx.restore();
+          continue;
+        }
         ctx.save();
         ctx.translate((layer.x / 100) * 1080, (layer.y / 100) * PH);
         ctx.rotate(((layer.rotation || 0) * Math.PI) / 180);

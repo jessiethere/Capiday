@@ -172,3 +172,17 @@ iPhone（Capiday）                       Cloudflare
 | B3 | 付费服务授权 | Workers 付费计划 $5/月起；按场景 B 估算约 $31/月（1,000 链接/月）。 |
 | B4 | 法务 | 隐私政策更新、举报处理负责人、链接默认有效期。 |
 | B5 | 社交平台 SDK | **不需要**：本版只用 iOS 系统分享面板和存到相册，不接任何平台 SDK、不绑定账号。若将来要「直接发到抖音/TikTok」，需要各平台开发者账号和审核。 |
+
+## 9. Live Photo 在互动链接里（2026-12-04，V10.104，P2 · 只记录依赖）
+
+> 仍然没有服务器，没有上传。App 里 Live Photo 已经是独立的媒体：图层上 `layer.live = { video: "media:<id>", duration, aspect, captured?, on? }`，静态关键帧仍是 `mediaRef`。这一节只写开通链接时要做的事，App 里**没有**为它加按钮。
+
+| 项目 | 开通后怎么做 | 依赖 |
+|---|---|---|
+| 快照 | `buildShareSnapshot` 在 `pages[].media` 里给 Live Photo 加一项 `{ kind: "live", source: still, motion: "media:…", duration }`；`on: false`（用户关了动态）的只传静态图。 | B1–B3 |
+| 上传 | 动态部分单独上传（`m/<sha256>.mov` → 服务器转 H.264 MP4，≤ 3 秒，约 1–2 MB）；关「允许下载」时阅读页不给原文件链接。 | B1、B3 |
+| 阅读页 | 复用 `Public/js/live-photo.mjs`：默认静态 + LIVE 标记，长按播放、松手停止，同一时间只播一个；自动播放按快照里的「Live Photo / 声音」开关。 | 静态阅读页打包（§8.1 Web Reader） |
+| 隐私 | 动态视频同样去掉位置元数据（`com.apple.quicktime.location.ISO6709`）和设备信息；`content.identifier` 不上传。 | §8.5 第 2 条 |
+| 成本 | 每个 Live Photo 多约 1.5 MB；场景 B 里若 60 张照片一半是 Live Photo，单个链接约 +45 MB（≈ +30%），按 §8.4 的价格每月多约 $8。 | B3 |
+
+社交平台：App 不直接发帖。回忆电影里保留 Live Photo 的原始动态片段（未编辑过的照片），回忆卡片 / PDF 用静态关键帧，都通过系统分享面板或存到相册。
