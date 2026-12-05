@@ -58,8 +58,10 @@ export function peaksOf(clip) {
 // How many of the bars are "played" at this point.
 export const playedBars = (current, duration, count = BARS) => (duration > 0 ? Math.min(count, Math.max(0, Math.floor((current / duration) * count + 1e-9))) : 0);
 
+// QA r2 (CAP-098): rounded like every other place a clip's length is shown
+// (the list, the page, the player), so one clip never says 0:15 and 0:14.
 export function clock(seconds) {
-  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 

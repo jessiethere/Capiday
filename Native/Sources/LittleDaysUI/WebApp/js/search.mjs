@@ -51,14 +51,30 @@ export function searchJournal(state, query, { limit = 60 } = {}) {
   const books = new Map((state.books || []).map((book) => [book.id, book]));
   const pages = [];
   for (const [date, entry] of ownDays(state)) {
-    const list = [entry, ...(entry.moments || [])].filter((page) => page !== entry || hasDayPageContent(entry));
-    for (const page of list) {
+    const pagesOf = (day) => [day, ...(day.moments || [])].filter((page) => page !== day || hasDayPageContent(day));
+    const list = pagesOf(entry).map((page) => ({ page, day: entry, draft: false }));
+    // QA r2 (CAP-081): words written in the Studio and not yet put away (the
+    // day's draft) are found too — the newer words of a page win.
+    const draft = state.drafts?.[date];
+    if (draft && draft !== entry && !draft.isDemo) {
+      const key = (page, day) => (page === day ? "" : page.id);
+      const saved = new Map(list.map((item) => [key(item.page, entry), item]));
+      for (const page of pagesOf(draft)) {
+        const k = key(page, draft);
+        const was = saved.get(k);
+        if (was && pageTexts(was.page).join("\n") === pageTexts(page).join("\n")) continue;
+        const item = { page, day: draft, draft: true };
+        if (was) list[list.indexOf(was)] = item;
+        else list.push(item);
+      }
+    }
+    for (const { page, day, draft: isDraft } of list) {
       const texts = pageTexts(page);
-      const book = books.get(page.bookId || entry.bookId);
+      const book = books.get(page.bookId || day.bookId);
       const haystack = fold([...texts, book?.title || "", ...(book?.tags || []).map((t) => `#${t}`)].join("\n"));
       if (!matchesAll(haystack, words)) continue;
       const hit = texts.find((text) => words.some((w) => fold(text).includes(w))) || texts[0] || "";
-      pages.push({ kind: "page", date, momentId: page === entry ? null : page.id, time: page === entry ? "" : page.time || "", title: page.title || "", snippet: snippet(hit, words), photo: pagePhoto(page, entry), bookId: page.bookId || entry.bookId || "" });
+      pages.push({ kind: "page", date, momentId: page === day ? null : page.id, time: page === day ? "" : page.time || "", title: page.title || "", snippet: snippet(hit, words), photo: pagePhoto(page, day), bookId: page.bookId || day.bookId || "", ...(isDraft ? { draft: true } : {}) });
     }
     // The day's list: habit notes and things done.
     const listTexts = [

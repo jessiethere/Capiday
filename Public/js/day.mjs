@@ -467,7 +467,22 @@ export function applyLayout(page, template, region) {
   const shape = ratioKey(page);
   const count = arrangePhotos(page, template, region);
   if (shape !== "4:5") refitLayers({ layers: page.layers.filter(framedPhoto) }, shape, "4:5");
+  mediaAbovePhotos(page);
   return count;
+}
+// QA r2 (CAP-083): the photo arrangements place photos only; a video or sound
+// on the same page is never left under them — it sits right above the
+// photos (still under the words placed after them), so it can be seen and played.
+export function mediaAbovePhotos(page) {
+  const layers = page.layers || [];
+  const lastPhoto = layers.reduce((at, layer, i) => (framedPhoto(layer) ? i : at), -1);
+  const under = layers.filter((layer, i) => (layer.kind === "video" || layer.kind === "audio") && i < lastPhoto);
+  if (!under.length) return false;
+  const rest = layers.filter((layer) => !under.includes(layer));
+  const at = rest.reduce((idx, layer, i) => (framedPhoto(layer) ? i : idx), -1);
+  rest.splice(at + 1, 0, ...under);
+  page.layers = rest;
+  return true;
 }
 function arrangePhotos(page, template, region) {
   const photos = page.layers.filter(framedPhoto);

@@ -88,7 +88,11 @@ const ACCOUNT = JSON.stringify({ version: 1, method: "local", name: "", avatar: 
     });
     return { context, page, errors, read };
   };
-  const L = (lang, key, values = {}) => Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, v), I18N[key][lang]);
+  // V10.115 (CAP-108): English says "1 page", not "1 pages".
+  const L = (lang, key, values = {}) => {
+    const s = Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, v), I18N[key][lang]);
+    return lang === "en" && Object.values(values).some((v) => v === 1) ? s.replace(/(^|[^\d.,])1 (page|photo)s\b/g, "$11 $2") : s;
+  };
   const panel = async (page, reason) => {
     await page.waitForSelector(`.rescue-panel[data-rescue="${reason}"]`);
     return page.evaluate(() => ({

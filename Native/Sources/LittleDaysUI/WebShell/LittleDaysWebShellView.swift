@@ -170,6 +170,50 @@ final class LittleDaysKeyboard: NSObject {
     }
 }
 
+/// QA r2 (CAP-080) · When the app leaves the screen (app switcher, Home,
+/// lock), the page is asked to write what is being edited at once
+/// (`window.capidaySaveNow`, the same save as leaving the page), and iOS is
+/// asked for a little time to finish that write — so swiping the app away
+/// right after 完成 does not lose the last change. Nothing else changes.
+@MainActor
+final class LittleDaysSaveOnLeave {
+    static let shared = LittleDaysSaveOnLeave()
+    private weak var webView: WKWebView?
+    private var observers: [NSObjectProtocol] = []
+    private var task: UIBackgroundTaskIdentifier = .invalid
+
+    func start(_ webView: WKWebView) {
+        self.webView = webView
+        guard observers.isEmpty else { return }
+        for name in [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.saveNow() }
+            })
+        }
+    }
+
+    private func saveNow() {
+        guard let webView else { return }
+        if task == .invalid {
+            task = UIApplication.shared.beginBackgroundTask(withName: "capiday-save") { [weak self] in
+                MainActor.assumeIsolated { self?.finish() }
+            }
+        }
+        webView.callAsyncJavaScript("return window.capidaySaveNow ? await window.capidaySaveNow() : true", arguments: [:], in: nil, in: .page) { [weak self] _ in
+            // A short moment more for WebKit to put LocalStorage on disk.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                MainActor.assumeIsolated { self?.finish() }
+            }
+        }
+    }
+
+    private func finish() {
+        guard task != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
+    }
+}
+
 struct LittleDaysWebView: UIViewRepresentable {
     func makeCoordinator() -> LittleDaysWebCoordinator { LittleDaysWebCoordinator() }
 
@@ -213,6 +257,8 @@ struct LittleDaysWebView: UIViewRepresentable {
         LittleDaysPhotoPicker.shared.webView = webView
         LittleDaysPhotoSaver.shared.webView = webView
         context.coordinator.keyboard.start(webView)
+        // QA r2 (CAP-080): going to the app switcher / Home writes the journal now.
+        LittleDaysSaveOnLeave.shared.start(webView)
         webView.uiDelegate = context.coordinator
         webView.navigationDelegate = context.coordinator
         webView.isOpaque = false

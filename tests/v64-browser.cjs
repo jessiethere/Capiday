@@ -39,7 +39,8 @@ const lib = path.join(__dirname, "../Packages/LittleDaysCore/Sources/LittleDaysC
     assert.match(await page.locator(".story-canvas").innerText(), /CAPIDAY[\s\S]*NO\. \d\d/, "the spread's masthead");
     await page.locator('.story-tabs [data-action="story-page"]').nth(1).tap();
     const text = await page.locator(".story-canvas").innerText();
-    assert.match(text, /— 08:10 · MORNING/, "a magazine kicker");
+    // V10.115 (CAP-090): the kicker carries the page's day and a Chinese part of the day.
+    assert.match(text, /— \d{1,2}月\d{1,2}日 上午 08:10/, "a magazine kicker");
     // V10.100: the folio is still on every page, hidden unless the reader's ⋯ (or the book's style) turns it on.
     assert.match(await page.locator(".story-canvas").evaluate((el) => el.textContent), /CAPIDAY · NO\. \d\d/, "a folio");
     assert.equal(await page.locator(".story-canvas .folio-layer").first().evaluate((el) => getComputedStyle(el).display), "none", "hidden by default");

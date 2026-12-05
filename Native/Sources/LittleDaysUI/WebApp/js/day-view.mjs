@@ -141,7 +141,9 @@ export function dayDetailHTML(date, ctx, helpers) {
     .join("");
   const growth = growthHTML(date, ctx);
   // V10.7: a record still being made says so, quietly, with a way back in.
-  const resume = `<button class="text-button" data-action="draft-continue" data-date="${date}">${t("day.continueDraft")} ›</button>`;
+  // QA r2 (CAP-081): it opens the page that was changed (not the first page).
+  const changedPage = helpers.draftMoment?.(date) || "";
+  const resume = `<button class="text-button" data-action="draft-continue" data-date="${date}"${changedPage ? ` data-moment="${changedPage}"` : ""}>${t("day.continueDraft")} ›</button>`;
   const banner =
     draft && saved
       ? `<div class="draft-banner">${t("day.draftPending")} ${resume}</div>`

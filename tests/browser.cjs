@@ -91,6 +91,9 @@ const path = require("node:path");
       .locator('.date-summary [data-action="edit-date"]')
       .first()
       .click();
+    // V10.115 (CAP-085): a blank day now opens on its first page; this part
+    // of the test is about the cover (the whole day), so go there.
+    await page.locator('.cover-chip[data-action="select-moment"][data-moment=""]').first().click();
     await tool("text");
     await page.locator('#journal-canvas [data-inline="title"]').fill("一朵花的练习");
     await page.locator('#journal-canvas [data-inline="body"]').fill("记住今天，也记住慢慢变好的自己。");

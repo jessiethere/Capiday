@@ -729,6 +729,10 @@ export function boundMarks(layer, page, shown) {
 // V10.101 · Date Tag: the app says what a page's date tag reads (the book's
 // and the page's settings, the app's language); without it, nothing shows.
 let dateLabelOf = null;
+let kickerOf = null;
+export function setKickerResolver(fn) {
+  kickerOf = typeof fn === "function" ? fn : null;
+}
 export function setDateLabelResolver(fn) {
   dateLabelOf = typeof fn === "function" ? fn : null;
 }
@@ -742,6 +746,12 @@ export function boundText(layer, page) {
   if (!source) return layer.text || "";
   if (layer.prefix === "kicker") {
     const time = String(source.time || "").trim();
+    // QA r2 (CAP-090): the App gives the page's day and the interface's own
+    // words for the time of day ("— 12月1日 晚上 21:19").
+    if (time && kickerOf) {
+      const own = kickerOf(source, time);
+      if (own) return own;
+    }
     return time ? `— ${time}${partWord(time) ? ` · ${partWord(time)}` : ""}` : "";
   }
   if (layer.bind === "caption") {

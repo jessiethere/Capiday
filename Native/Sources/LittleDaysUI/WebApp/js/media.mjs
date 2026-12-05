@@ -46,6 +46,13 @@ export class MediaStore {
     this.reported = new Set();
     this.broken = new Set();
     this.retried = new Set();
+    // V10.114 · a photo is "loading" until it has been tried; only one that
+    // was tried and could not be read is "unreadable" (failed). The app no
+    // longer waits for every photo before it opens: hydrate() runs in the
+    // background, and anything that must have them all (exports) awaits ready.
+    this.failed = new Set();
+    this.hydrating = false;
+    this.ready = Promise.resolve(this);
   }
   async open() {
     if (this.db) return this;
@@ -228,7 +235,11 @@ export class MediaStore {
     for (const id of ids) {
       if (!this.urls.has(id)) {
         const blob = blobOf(await this.readable(id).catch(() => null));
-        if (!blob) continue;
+        if (!blob) {
+          this.failed.add(id);
+          continue;
+        }
+        this.failed.delete(id);
         if (!this.urls.has(id))
           this.urls.set(id, URL.createObjectURL(blob));
       }
@@ -316,9 +327,21 @@ export class MediaStore {
   }
   // Images (photos, covers, posters, growth photos) stay available app-wide
   // for thumbnails; audio/video Blobs are loaded only by the view that plays them.
-  async hydrate(state) {
-    await this.acquire(mediaReferences(state, "image"), "app");
-    return this;
+  hydrate(state) {
+    this.hydrating = true;
+    this.ready = this.acquire(mediaReferences(state, "image"), "app")
+      .catch(() => this)
+      .then(() => {
+        this.hydrating = false;
+        return this;
+      });
+    return this.ready;
+  }
+  // "ready" (has a URL), "failed" (tried, could not be read) or "loading".
+  stateOf(id) {
+    if (this.urls.has(id)) return "ready";
+    if (this.failed.has(id) || this.broken.has(id)) return "failed";
+    return "loading";
   }
   // C2: one file that can't be read no longer fails the whole backup, and
   // is never left out quietly. Without allowMissing, unreadable files stop

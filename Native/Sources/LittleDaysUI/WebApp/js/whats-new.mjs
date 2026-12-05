@@ -4,6 +4,32 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.115",
+    date: "2026-12-04",
+    zh: {
+      title: "没点「完成」的修改找得到了；长文字改完也不会冲出纸面",
+      items: [
+        "在工作室里改过、还没点「完成」就离开的那一天，会出现在首页「继续创作」和「全部草稿」里，也能搜到；点「继续编辑」直接打开改过的那一页。",
+        "写一句超过 8 页也全部保存（每页接着上一页，不再重复时间）；在书里改字或按 A+ 放不下时，会出现「接到下一页」，一次撤销就能回到之前。粘贴超出字数时会告诉你还有多少字没放进来。",
+        "日历上「记录这一天」和书架「写一页」直接从第 1 页开始，顶上写着日期；这一页可以移动、复制、改日期。在「页面信息」里改日期，这一页会真的移到那一天。",
+        "导出珍藏 PDF 后不会再卡住；回忆书里新加的页留在这本书里；视频不再被照片盖住；手绘不再被压扁；第二段录音不会叠在第一段上。",
+        "自定义顺序里改了日期的页，会排到新日期的位置；从「编辑这一页」离开管理页面也会记住顺序。页眉写上日期（「— 12月1日 晚上 21:19」）。",
+        "最近删除里「恢复」和「永久删除」分开放，按钮更大；底部导航和日历的小字放大；英文界面「1 page」单复数正确；新装的 App 不再显示「有新版本」红点。",
+      ],
+    },
+    en: {
+      title: "Changes you didn't finish are easy to find; long writing stays on the paper",
+      items: [
+        "A day changed in the Studio and left without Done now shows in Home's Continue writing and All drafts, and in search; Continue editing opens the very page you changed.",
+        "A note longer than 8 pages is kept whole (each page carries on, without repeating the time). When an edit or A+ no longer fits, Continue on next page appears, and one Undo goes back. A paste that's too long says how much didn't fit.",
+        "Keep this day (Calendar) and Write a page (Shelf) start on page 1 with the date at the top; that page can be moved, copied and re-dated. Changing the date in Page info really moves the page.",
+        "Exporting a keepsake PDF no longer freezes the App; a page added in a memory book stays in that book; videos are no longer hidden under photos; drawings keep their shape; a second recording no longer lands on the first.",
+        "In a custom order, a re-dated page moves to its new date; leaving Manage pages through Edit this page keeps the order. Page headings show the date (“— DEC 1 · 21:19 · EVENING”).",
+        "In Recently deleted, Restore and permanent delete are set apart and larger; the tab bar and calendar text is bigger; English says “1 page”; a new install has no “new version” dot.",
+      ],
+    },
+  },
+  {
     version: "10.114",
     date: "2026-12-04",
     zh: {

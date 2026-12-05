@@ -200,7 +200,7 @@ const check = (name, ok, detail = "") => {
       check("J English start: Turn your photos into memories · Choose photos and videos", start.includes("Turn your photos into memories") && start.includes("Choose photos and videos") && !/[一-鿿]/.test(start), start.slice(0, 80));
       await H.pickFiles(page, one);
       const review = await page.locator(".mem-review").innerText();
-      check("J English review: November Memories · 1 day · 20 photos · Save to My Books, no Chinese", (await page.locator("[data-memory-title]").inputValue()) === "November Memories" && review.includes("1 day · 20 photos") && review.includes("Save to My Books") && !/[一-鿿]/.test(review), review.slice(0, 160));
+      check("J English review: November Memories · 1 day · 20 photos · Done — keep this book, no Chinese", (await page.locator("[data-memory-title]").inputValue()) === "November Memories" && review.includes("1 day · 20 photos") && review.includes("Done — keep this book") && !/[一-鿿]/.test(review), review.slice(0, 160));
       check("J · no page errors", errors.length === 0, errors.join(" | "));
       await context.close();
     }

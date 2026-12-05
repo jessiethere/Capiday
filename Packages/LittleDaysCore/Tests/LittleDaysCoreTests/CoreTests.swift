@@ -230,6 +230,12 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(square.styleOwn?["paper"], true)
         XCTAssertEqual(square.layers?.first?.styleOwn?["font"], true)
         XCTAssertEqual(try JSONDecoder().decode(JournalMoment.self, from: JSONEncoder().encode(square)), square)
+        // V10.114: a words page that continues another (接到下一页); optional.
+        XCTAssertNil(paperPage.wordsFrom)
+        let continued = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"m5","title":"","body":"接着写","layoutTemplate":"text","wordsFrom":"m4","wordsJoin":"\n"}"#.utf8))
+        XCTAssertEqual(continued.wordsFrom, "m4")
+        XCTAssertEqual(continued.wordsJoin, "\n")
+        XCTAssertEqual(try JSONDecoder().decode(JournalMoment.self, from: JSONEncoder().encode(continued)), continued)
         // V10.78: the Memory Wall setting (optional).
         let wall = try JSONDecoder().decode(MemoryWallSetting.self, from: Data(#"{"version":1,"order":"custom","hidden":{"photo:m1:l1":{"at":"2026-11-15T00:00:00Z","ref":"media:p1"}},"pages":[{"key":"page:m2","addedAt":"2026-11-15T00:00:00Z"}],"custom":["page:m2","photo:m1:l1"]}"#.utf8))
         XCTAssertEqual(wall.order, "custom")

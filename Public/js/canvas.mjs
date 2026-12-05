@@ -104,6 +104,11 @@ export function audioSkinHTML(skin, clip, play, audio) {
   return `<span class="audio-ticket skin-minimal">${play}<span class="audio-copy">${title}${bars}${time}</span>${audio}</span>`;
 }
 
+// V10.114 · a stored photo not read yet (the app opens before every photo is
+// loaded) shows a quiet placeholder; 照片读取不到 only once reading it failed.
+function photoPending(ref, ctx) {
+  return typeof ref === "string" && ref.startsWith("media:") && ctx.mediaState?.(ref.slice(6)) === "loading";
+}
 export function layerHTML(layer, ctx, options = {}) {
   const { catalog, media, t, state } = ctx;
   const readOnly = Boolean(options.readOnly),
@@ -127,7 +132,7 @@ export function layerHTML(layer, ctx, options = {}) {
     // V10.104 · a Live Photo: the still, a quiet LIVE mark, motion on a long press.
     const live = Boolean(src) && liveShown(layer) && !options.noLive;
     if (live) classes += " has-live";
-    inner = `<span class="photo-crop">${src ? `<img src="${esc(src)}" alt="" style="${cropStyle(layer)}" draggable="false">` : empty ? `<span class="photo-slot">＋<small>${t("photo.slot")}</small></span>` : `<span class="photo-missing" role="img" aria-label="${esc(t("media.photoMissing"))}">📷<small>${t("media.photoMissing")}</small></span>`}</span>${layer.tape ? '<i class="photo-tape" aria-hidden="true"></i>' : ""}${live ? liveBadgeHTML(esc(t("live.play")), { button: Boolean(options.liveTap), layerId: esc(layer.id || "") }) : ""}`;
+    inner = `<span class="photo-crop">${src ? `<img src="${esc(src)}" alt="" style="${cropStyle(layer)}" draggable="false">` : empty ? `<span class="photo-slot">＋<small>${t("photo.slot")}</small></span>` : photoPending(layer.mediaRef, ctx) ? `<span class="photo-loading" data-media-id="${esc(layer.mediaRef.slice(6))}" role="img" aria-label="${esc(t("media.photoLoading"))}"></span>` : `<span class="photo-missing" role="img" aria-label="${esc(t("media.photoMissing"))}">📷<small>${t("media.photoMissing")}</small></span>`}</span>${layer.tape ? '<i class="photo-tape" aria-hidden="true"></i>' : ""}${live ? liveBadgeHTML(esc(t("live.play")), { button: Boolean(options.liveTap), layerId: esc(layer.id || "") }) : ""}`;
     if (readOnly && src)
       attrs = ` data-action="zoom-photo" data-src="${esc(src)}" role="button" tabindex="0" aria-label="${t("day.zoomPhoto")}"`;
     if (live) attrs += liveAttrs(layer, esc);

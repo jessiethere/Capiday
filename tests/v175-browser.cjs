@@ -107,8 +107,10 @@ async function seed(page, fill) {
       const { page, errors, context } = await fresh(browser);
       const D = await newBook(page, "草稿本", "4:5");
       await page.locator('[data-action="book-new-entry"]').click();
-      await page.waitForSelector('#journal-canvas [data-inline="title"]', { timeout: 8000 });
-      await page.locator('#journal-canvas [data-inline="title"]').click();
+      // V10.115 (CAP-085): a blank day opens on 第 1 页 (not the cover): words go in a text box.
+      await page.waitForSelector("#journal-canvas", { timeout: 8000 });
+      await page.locator('.tool-dock [data-action="add-text-layer"]').first().click();
+      await page.waitForTimeout(400);
       await page.keyboard.type("还没写完");
       await page.evaluate(() => document.activeElement?.blur?.());
       await page.waitForTimeout(1200);

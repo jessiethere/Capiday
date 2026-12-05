@@ -30311,7 +30311,7 @@ html:not([data-folio="on"]) .journal-canvas:not(.folio-show) .folio-layer,
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
   box-shadow: 0 0 0 0.5px rgba(60, 48, 34, 0.18);
-  color: #3f382f;
+  color: var(--t-3f382f, #3f382f);
   font: 600 9.5px/1 var(--ui-sans, -apple-system, sans-serif);
   letter-spacing: 0.08em;
   pointer-events: none;
@@ -30345,7 +30345,7 @@ button.live-badge::after {
 }
 .has-live.live-on .live-badge {
   background: rgba(255, 252, 246, 0.96);
-  color: var(--sageDeep, #4a5431);
+  color: var(--sageDeep, var(--t-4a5431, #4a5431));
 }
 /* Long press: no system "Save Image" sheet, no text selection. */
 .has-live,
@@ -30467,7 +30467,7 @@ button.live-badge::after {
   border-top: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
-  color: var(--cinnabarInk, #a9483a);
+  color: var(--cinnabarInk, var(--t-a9483a, #a9483a));
   font: 500 15px/1.3 var(--ui-sans, system-ui);
 }
 .shelf-menu-delete:active {
@@ -30508,7 +30508,7 @@ button.live-badge::after {
 }
 .del-forever b {
   font-size: 14px;
-  color: var(--cinnabarInk, #a9483a);
+  color: var(--cinnabarInk, var(--t-a9483a, #a9483a));
 }
 .del-forever small {
   font-size: 12px;
@@ -30594,7 +30594,7 @@ button.live-badge::after {
   place-items: center;
   font-style: normal;
   font-size: 13px;
-  color: #fff;
+  color: var(--t-ffffff, #fff);
 }
 .tr-item.selected .tr-pick i {
   background: var(--sageDeep);
@@ -30670,7 +30670,7 @@ button.live-badge::after {
 .tr-actions .tr-forever {
   min-height: 32px;
   font-size: 12px;
-  color: var(--cinnabarInk, #a9483a);
+  color: var(--cinnabarInk, var(--t-a9483a, #a9483a));
 }
 .tr-foot {
   display: flex;
@@ -30690,7 +30690,7 @@ button.live-badge::after {
   margin: 12px auto 0;
   min-height: 44px;
   font-size: 13px;
-  color: var(--cinnabarInk, #a9483a);
+  color: var(--cinnabarInk, var(--t-a9483a, #a9483a));
 }
 .tr-none {
   margin: 24px 4px;
@@ -30749,7 +30749,7 @@ button.live-badge::after {
   border-radius: 999px;
   background: rgba(255, 252, 246, 0.86);
   box-shadow: 0 0 0 0.5px rgba(60, 48, 34, 0.22);
-  color: #3f382f;
+  color: var(--t-3f382f, #3f382f);
   font: 600 9.5px / 1 var(--ui-sans);
   font-style: normal;
   letter-spacing: 0.08em;
@@ -30872,7 +30872,7 @@ button.live-badge::after {
   border-radius: 999px;
   background: rgba(255, 252, 246, 0.88);
   box-shadow: 0 0 0 0.5px rgba(60, 48, 34, 0.22);
-  color: #3f382f;
+  color: var(--t-3f382f, #3f382f);
   font: 600 10.5px / 1 var(--ui-sans);
   font-style: normal;
   letter-spacing: 0.06em;
@@ -30896,7 +30896,7 @@ button.live-badge::after {
   border: 0;
   border-radius: 999px;
   background: rgba(40, 34, 26, 0.72);
-  color: #fffaf1;
+  color: var(--t-fffaf1, #fffaf1);
   font: 600 14px var(--ui-sans);
   white-space: nowrap;
 }
@@ -30915,7 +30915,7 @@ button.live-badge::after {
   padding: 4px 10px;
   border-radius: 999px;
   background: rgba(255, 252, 246, 0.9);
-  color: #3f382f;
+  color: var(--t-3f382f, #3f382f);
   font: 400 12.5px var(--ui-sans);
   white-space: nowrap;
 }
@@ -31006,7 +31006,7 @@ button.live-badge::after {
 .la-thumb.on .la-tag {
   border-color: var(--ink);
   background: var(--ink);
-  color: var(--paper, #fffdf8);
+  color: var(--paper, var(--t-fffdf8, #fffdf8));
 }
 .la-all {
   display: flex;
@@ -31112,7 +31112,7 @@ button.live-badge::after {
     flex-wrap: nowrap;
     gap: 8px;
     padding: 8px 16px;
-    border-top: 1px solid var(--line, #e3dccf);
+    border-top: 1px solid var(--line, var(--c-e3dccf, #e3dccf));
     background: var(--cream, var(--c-f6f1e8, #f6f1e8));
     /* iOS's ⌃ ⌄ ✓ bar floats a little below the keyboard line it reports:
        no strip of the page shows between the two. */
@@ -31275,9 +31275,9 @@ button.live-badge::after {
   width: 100%;
   min-height: 56px;
   padding: 10px 14px;
-  border: 1px dashed var(--line, #ddd3c4);
+  border: 1px dashed var(--line, var(--c-ddd3c4, #ddd3c4));
   border-radius: 16px;
-  background: color-mix(in srgb, var(--paper, #fffdf6) 70%, transparent);
+  background: color-mix(in srgb, var(--paper, var(--c-fffdf6, #fffdf6)) 70%, transparent);
   color: inherit;
   text-align: left;
 }
@@ -31315,7 +31315,7 @@ button.live-badge::after {
 }
 .hd-meta {
   font-size: 12px;
-  color: var(--muted, #8a8172);
+  color: var(--muted, var(--t-8a8172, #8a8172));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -31323,7 +31323,7 @@ button.live-badge::after {
 .hd-go {
   flex: none;
   font-size: 20px;
-  color: var(--muted, #8a8172);
+  color: var(--muted, var(--t-8a8172, #8a8172));
 }
 .hd-all {
   justify-self: end;
@@ -31340,7 +31340,7 @@ button.live-badge::after {
 .jot-choice .jc-sub {
   margin: 4px 0 8px;
   font-size: 13px;
-  color: var(--muted, #8a8172);
+  color: var(--muted, var(--t-8a8172, #8a8172));
 }
 .jot-choice .jc-sub {
   margin-top: 14px;
@@ -31355,7 +31355,7 @@ button.live-badge::after {
   width: 100%;
   min-height: 52px;
   padding: 10px 14px;
-  border: 1px solid var(--line, #ddd3c4);
+  border: 1px solid var(--line, var(--c-ddd3c4, #ddd3c4));
   border-radius: 14px;
   background: var(--c-ffffff, #fff);
   color: inherit;
@@ -31371,7 +31371,7 @@ button.live-badge::after {
 .jc-draft small,
 .dl-text small {
   font-size: 12px;
-  color: var(--muted, #8a8172);
+  color: var(--muted, var(--t-8a8172, #8a8172));
 }
 .jc-q {
   overflow: hidden;
@@ -31395,7 +31395,7 @@ button.live-badge::after {
   display: grid;
   gap: 8px;
   padding: 12px 14px;
-  border: 1px solid var(--line, #ddd3c4);
+  border: 1px solid var(--line, var(--c-ddd3c4, #ddd3c4));
   border-radius: 14px;
   background: var(--c-ffffff, #fff);
 }
@@ -31425,8 +31425,8 @@ button.live-badge::after {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 2.5px solid var(--line, #ddd3c4);
-  border-top-color: var(--accent, #5F6F52);
+  border: 2.5px solid var(--line, var(--c-ddd3c4, #ddd3c4));
+  border-top-color: var(--accent, var(--c-5f6f52, #5F6F52));
   animation: vr-spin 0.9s linear infinite;
   flex: none;
 }
@@ -31464,7 +31464,7 @@ button.live-badge::after {
 }
 .take-rec {
   font-size: 14px;
-  color: var(--c-c8554b, #c8554b);
+  color: var(--t-c8554b, #c8554b);
 }
 .take-dot {
   width: 12px;
@@ -31602,7 +31602,7 @@ button.live-badge::after {
   gap: 12px;
   padding: 16px 18px 6px;
   border-radius: 20px;
-  background: var(--paper, #fffdfa);
+  background: var(--paper, var(--c-fffdfa, #fffdfa));
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--line) 80%, transparent),
     0 1px 2px rgba(70, 56, 40, 0.05),
@@ -31869,7 +31869,7 @@ button.live-badge::after {
   flex: 1 0 auto;
   border: 0;
   background: var(--sageDeep);
-  color: var(--paper, #fffdfa);
+  color: var(--paper, var(--t-fffdfa, #fffdfa));
   font-size: 16px;
   box-shadow: 0 8px 18px -12px rgba(52, 66, 44, 0.8);
 }
@@ -31984,12 +31984,12 @@ button.live-badge::after {
 .jpv-foot .primary {
   flex-grow: 1.3;
   background: var(--sageDeep);
-  color: var(--paper, #fffdfa);
+  color: var(--paper, var(--t-fffdfa, #fffdfa));
   font-size: 16px;
 }
 /* The exit sheet: 放弃 is said in the danger colour. */
 .jot-exit .jot-exit-drop b {
-  color: var(--cinnabarInk, #a9483a);
+  color: var(--cinnabarInk, var(--t-a9483a, #a9483a));
 }
 .jot-exit .contribute-option b {
   font-size: 15px;
@@ -32004,8 +32004,8 @@ button.live-badge::after {
    it reads at 6 : 1 — the lighter sage used before was about 3.4 : 1), one
    set of line icons, quieter helper lines. */
 :root {
-  --primary: var(--sageDeep, #55684a);
-  --primary-ink: var(--paper, #fffdfa);
+  --primary: var(--sageDeep, var(--c-55684a, #55684a));
+  --primary-ink: var(--paper, var(--c-fffdfa, #fffdfa));
 }
 .primary,
 .photo-toolbar .primary,
@@ -32224,8 +32224,8 @@ button.live-badge::after {
   place-content: center;
   justify-items: center;
   gap: 4px;
-  background: linear-gradient(160deg, #4a4540, #2f2b27);
-  color: #f6f1e8;
+  background: linear-gradient(160deg, var(--c-4a4540, #4a4540), var(--c-2f2b27, #2f2b27));
+  color: var(--t-f6f1e8, #f6f1e8);
   text-align: center;
 }
 .video-nocover .vnc-play {
@@ -32242,7 +32242,7 @@ button.live-badge::after {
   top: 9px;
   border-style: solid;
   border-width: 6px 0 6px 9px;
-  border-color: transparent transparent transparent #2f2b27;
+  border-color: transparent transparent transparent var(--c-2f2b27, #2f2b27);
 }
 .day-toc-thumb.video-nocover .vnc-play {
   width: 22px;
@@ -32360,7 +32360,7 @@ dialog.tap-focus:focus {
   font-weight: 600;
 }
 .bs-preview .bs-page-state.changes {
-  color: var(--primary, #56704a);
+  color: var(--primary, var(--t-56704a, #56704a));
 }
 .bs-notes {
   margin: 0;
@@ -32402,7 +32402,7 @@ dialog.tap-focus:focus {
   flex: none;
 }
 .ratio-thumb rect {
-  fill: var(--c-fffdf8, #fffdf8);
+  fill: var(--t-fffdf8, #fffdf8);
   stroke: currentColor;
   stroke-width: 1.6;
 }
@@ -32423,7 +32423,7 @@ dialog.tap-focus:focus {
   justify-items: center;
   gap: 4px;
   padding: 10px 6px;
-  border: 1px solid var(--line, #e6ded2);
+  border: 1px solid var(--line, var(--c-e6ded2, #e6ded2));
   border-radius: 12px;
   text-align: center;
   cursor: pointer;
@@ -32453,19 +32453,19 @@ dialog.tap-focus:focus {
   margin-bottom: 8px;
   font-size: 13px;
   font-weight: 500;
-  color: var(--muted, #6f675d);
+  color: var(--muted, var(--t-6f675d, #6f675d));
 }
 .ratio-choice small {
   font-size: 11px;
   line-height: 1.3;
-  color: var(--muted, #6f675d);
+  color: var(--muted, var(--t-6f675d, #6f675d));
 }
 .ratio-choice:has(input:checked) {
-  border-color: var(--sageDeep, #5d6b4b);
-  box-shadow: inset 0 0 0 1px var(--sageDeep, #5d6b4b);
+  border-color: var(--sageDeep, var(--c-5d6b4b, #5d6b4b));
+  box-shadow: inset 0 0 0 1px var(--sageDeep, var(--c-5d6b4b, #5d6b4b));
 }
 .ratio-choice:has(input:focus-visible) {
-  outline: 2px solid var(--sageDeep, #5d6b4b);
+  outline: 2px solid var(--sageDeep, var(--c-5d6b4b, #5d6b4b));
   outline-offset: 2px;
 }
 .bs-ratio button {
@@ -32500,7 +32500,7 @@ dialog.tap-focus:focus {
   padding: 8px 14px;
   border-radius: 12px;
   background: var(--c-eef1e6, #eef1e6);
-  color: var(--ink, #2f2a26);
+  color: var(--ink, var(--t-2f2a26, #2f2a26));
   font-size: 14px;
   line-height: 1.5;
   text-align: center;
@@ -32549,7 +32549,7 @@ dialog.tap-focus:focus {
   border: 1px solid rgba(80, 65, 45, 0.18);
   border-radius: 999px;
   background: rgba(255, 253, 248, 0.94);
-  color: var(--ink, #2f2a26);
+  color: var(--ink, var(--t-2f2a26, #2f2a26));
   font: 600 13px/1.2 var(--ui-font, -apple-system, "PingFang SC", sans-serif);
   box-shadow: 0 6px 14px -10px rgba(60, 45, 30, 0.6);
   pointer-events: auto;
@@ -32570,8 +32570,8 @@ dialog.tap-focus:focus {
   padding: 8px 16px;
   border: 0;
   border-radius: 999px;
-  background: var(--accent, #55694b);
-  color: #fff;
+  background: var(--accent, var(--c-55694b, #55694b));
+  color: var(--t-ffffff, #fff);
   font: 600 14px/1.25 var(--ui-font, -apple-system, "PingFang SC", sans-serif);
   box-shadow: 0 10px 22px -14px rgba(40, 50, 30, 0.8);
   white-space: nowrap;
@@ -32586,7 +32586,7 @@ dialog.tap-focus:focus {
   font-size: 17px;
   line-height: 1.75;
   white-space: pre-wrap;
-  color: var(--ink, #2f2a26);
+  color: var(--ink, var(--t-2f2a26, #2f2a26));
 }
 
 /* V10.113 (CAP-070) · 整本书风格: the preview stays in view (small, beside
@@ -32661,4 +32661,114 @@ html[lang^="en"] .quick-also button {
   html[lang^="en"] .quick-also button .ui-ic {
     display: inline-block;
   }
+}
+
+/* V10.114 · a photo still being read: a quiet paper-coloured placeholder with
+   a slow sheen (no words, no 📷), so it never looks lost. 照片读取不到 is shown
+   only once reading it really failed. */
+.photo-loading {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 2cqw;
+  background: linear-gradient(100deg, var(--c-efe9df, #efe9df) 30%, var(--c-f7f3ec, #f7f3ec) 50%, var(--c-efe9df, #efe9df) 70%) 0 0 / 300% 100%;
+  animation: photo-loading 1.6s ease-in-out infinite;
+}
+@keyframes photo-loading {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .photo-loading { animation: none; }
+}
+
+/* QA r2 (CAP-091): 你的回忆书 — the 不要这本 / 完成 bar sits at the end of the
+   page instead of floating over 页面比例 and 整体风格 (which were hard to reach
+   above the tab bar on a small phone). */
+.memory-studio.mem-review .mem-foot {
+  position: static;
+  margin-top: 4px;
+}
+
+/* QA r2 (CAP-094 · C4): 最近删除 — 恢复 and 永久删除 sit on one row under the
+   item, far apart (恢复 on the left, 永久删除 on the right), both 44 pt tall;
+   the item's words a little larger. */
+.trash-sheet .tr-item {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.trash-sheet .tr-actions {
+  flex: 1 0 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding-left: 60px;
+}
+.trash-sheet .tr-actions .secondary {
+  min-height: 44px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+.trash-sheet .tr-actions .tr-forever {
+  min-height: 44px;
+  padding: 0 6px;
+  font-size: 14px;
+}
+.trash-sheet .tr-copy b {
+  font-size: 15px;
+}
+.trash-sheet .tr-copy small {
+  font-size: 13px;
+}
+.trash-sheet .tr-select,
+.trash-sheet .kp-x {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* QA r2 (CAP-094 · C3): words people read are at least 12 px (the tab bar
+   labels follow the navLabel token, now 12); controls at least 44 pt. */
+.page-subtitle { font-size: 13px; }
+.segmented button { font-size: 13px; min-height: 36px; }
+.calendar-grid .weekday,
+.calendar-legend span { font-size: 12px; }
+.date-summary .empty { font-size: 14px; }
+.date-summary .empty .primary { font-size: 15px; min-height: 44px; }
+.date-summary button,
+.date-summary .text-button { font-size: 13px; min-height: 44px; }
+.home-quote { font-size: 12px; }
+.section-heading .back-button,
+.book-tools .secondary { font-size: 13px; min-height: 44px; }
+.pm-sub .pm-select,
+.pm-sub .text-button { min-height: 44px; font-size: 14px; }
+.pm-card .pm-edit::after { content: ""; position: absolute; inset: -7px; }
+
+/* QA r2 (CAP-093): the drawing board keeps the page's own shape on any
+   screen. With height 100% and a narrow screen the board was squeezed to the
+   screen's width while staying tall (about 2:3 instead of 4:5), so a heart
+   drawn on it came out flatter on the page (≈ 82 %). */
+.draw-stage {
+  container-type: size;
+}
+.draw-page {
+  height: auto;
+  width: min(100cqw, calc(100cqh * 1080 / var(--draw-ph, 1350)));
+  max-height: 100cqh;
+}
+
+/* QA r2 (CAP-095 · Q11 / Z6): 管理页面 on a small phone — dates and 待确认
+   never break inside a word; the five buttons under a selection wrap onto
+   two rows instead of breaking their names (「取消选/择」). */
+.pm-meta small,
+.pm-meta .pm-unsure {
+  white-space: nowrap;
+}
+.pm-foot {
+  flex-wrap: wrap;
+}
+.pm-foot button {
+  flex: 1 1 calc(33% - 10px);
+  white-space: nowrap;
+  padding-inline: 8px;
 }

@@ -52,7 +52,7 @@ test("CAP-073 · a book's dates are its earliest and latest day, whatever the re
   const pages = [{ date: "2026-11-22" }, { date: "2026-11-20" }, { date: "2026-11-21" }];
   assert.deepEqual(dateRange(pages), { from: "2026-11-20", to: "2026-11-22" });
   assert.equal(dateRange([]), null);
-  assert.match(fs.readFileSync(new URL("../Public/js/personal-ui.mjs", import.meta.url), "utf8"), /function coverDateOf\(book\)[\s\S]*memory\?\.from/, "a memory book's cover takes the trip's month");
+  assert.match(fs.readFileSync(new URL("../Public/js/personal-ui.mjs", import.meta.url), "utf8"), /function coverDateOf\(book, ctx\)[\s\S]*book\.memory\.from/, "a memory book's cover takes the trip's month");
 });
 
 test("CAP-065 · a 9:16 page counts every paragraph's lines; long words are split between sentences", () => {

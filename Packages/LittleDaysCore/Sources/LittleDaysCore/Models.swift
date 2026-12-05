@@ -547,6 +547,11 @@ public struct JournalMoment: Codable, Identifiable, Equatable {
     /// V10.112 (CAP-063): looks chosen on this page by hand ("paper", "font"
     /// → true); Book Style keeps them unless 统一 is chosen. Optional.
     public var styleOwn: [String: Bool]?
+    /// V10.114: a words page made by 接到下一页 — the page it continues
+    /// ("day" for the day page) and what stood between the two halves ("\n"
+    /// or ""), so words moved again keep their paragraphs. Optional.
+    public var wordsFrom: String?
+    public var wordsJoin: String?
     /// V10.101: the day its photos were taken ("yyyy-MM-dd"), for its date tag.
     public var captureDate: String?
     /// V10.101: this page's own date tag settings (only where it differs from its book).

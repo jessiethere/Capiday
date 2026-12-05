@@ -80,8 +80,9 @@ const shots = process.env.SHOTS || "";
         if (shots) await page.screenshot({ path: `${shots}/v158-${id}-zh-375.png` });
         seen.push(`${id} ring ${c.ring.join("–")} card ${c.card.join("–")}`);
         if (id === "photos") {
-          // V10.90: no 下一步 here — tapping 选今天的照片 opens the picker; cancelling it, the guide carries on.
-          assert.equal(await page.locator('#home-guide [data-action="hg-next"]').count(), 0);
+          // V10.90: tapping 选今天的照片 opens the picker; cancelling it, the guide carries on.
+          // V10.115 (CAP-096): this step also has 下一步, so the guide can be walked without picking photos.
+          assert.equal(await page.locator('#home-guide [data-action="hg-next"]').count(), 1);
           assert.equal(await page.locator('#home-guide [data-action="hg-skip"]').count(), 1);
           const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator("#home-guide .hg-hit").tap()]);
           assert.ok(chooser.isMultiple());

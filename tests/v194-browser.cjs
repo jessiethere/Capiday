@@ -68,7 +68,8 @@ const lib = path.join(__dirname, "../Packages/LittleDaysCore/Sources/LittleDaysC
         assert.ok(Math.abs(ring.x + 6 - cta.x) < 1.5 && Math.abs(ring.width - 12 - cta.width) < 1.5 && Math.abs(ring.height - 12 - cta.height) < 1.5, `${L}: only 选今天的照片 is highlighted`);
         assert.ok(Math.abs(hit.x - cta.x) < 1 && Math.abs(hit.y - cta.y) < 1 && Math.abs(hit.width - cta.width) < 1, `${L}: the tappable area is the button`);
         assert.match(await page.locator("#home-guide .hg-body").innerText(), /选几张喜欢的照片/);
-        assert.equal(await page.locator('#home-guide [data-action="hg-next"], #home-guide [data-action="hg-prev"]').count(), 0, "no 下一步");
+        // V10.115 (CAP-096): 下一步 is there too, so the guide can be walked without picking photos.
+        assert.equal(await page.locator('#home-guide [data-action="hg-next"]').count(), 1, "下一步 as well");
         assert.equal(await page.locator('#home-guide [data-action="hg-skip"]').count(), 1, "跳过 stays");
         // The step card's avatar: the happy Captain, whole (contain) and centred in the round disc.
         const avatar = await page.evaluate(() => {

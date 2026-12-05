@@ -184,7 +184,9 @@ function seedDays(list) {
       check("S6 补记已经有章的日期：不播放", (await moments(page)).length === 1);
       // S11 · delete the only page of 11-12: an empty stamp, no moment.
       await home(page);
-      await SS.tapHidden(page, { action: "read-delete", date: "2026-11-12" });
+      // V10.115 (CAP-085): a blank day's words are on its 第 1 页 (not the cover): delete that page.
+      const only = await page.evaluate(() => JSON.parse(localStorage.getItem("little-days.v1")).entries.find((e) => e.date === "2026-11-12")?.moments?.[0]?.id || "");
+      await SS.tapHidden(page, { action: "read-delete", date: "2026-11-12", moment: only });
       if (await page.locator("#confirm-dialog[open]").count()) await page.locator("#confirm-ok").click();
       await settle(page);
       await home(page);

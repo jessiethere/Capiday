@@ -325,7 +325,11 @@ async function partDEF(browser) {
     b.memory = { ...(b.memory || {}), from: "2026-11-20", to: "2026-11-22" };
     b.coverTemplate = "magazine-mono";
     localStorage.setItem("little-days.v1", JSON.stringify(s));
-    return true;
+    // V10.115: the cover shows when the memories happened — the book's earliest page
+    // (the range it was made from only when it has no pages).
+    const first = s.entries.filter((e) => (e.moments || []).some((m) => m.bookId === "mix")).map((e) => e.date).sort()[0] || "2026-11-20";
+    const d = new Date(`${first}T12:00:00`);
+    return { issue: d.toLocaleDateString("en", { month: "short", year: "numeric" }).toUpperCase(), no: String(d.getMonth() + 1).padStart(2, "0") };
   });
   await page.reload();
   await page.waitForSelector(".hero");
@@ -335,7 +339,7 @@ async function partDEF(browser) {
   await page.waitForSelector(".reader .reader-cover-art");
   await wait(page, 500);
   const text = await page.evaluate(() => [...document.querySelectorAll(".reader-cover-art .book-cover")].map((c) => c.className + " :: " + c.innerText.replace(/\s+/g, " ")).join(" | "));
-  check("F: a memory book's magazine cover shows the trip's month (NOV 2026)", cover && /NOV 2026/.test(text) && /NO\.11/.test(text), text.slice(0, 120));
+  check(`F: a memory book's magazine cover shows the month of its earliest page (${cover.issue})`, text.includes(cover.issue) && text.includes(`NO.${cover.no}`), text.slice(0, 120));
   check("F: no page errors or system dialogs", !errors.length, errors.join(" | "));
   await context.close();
 }

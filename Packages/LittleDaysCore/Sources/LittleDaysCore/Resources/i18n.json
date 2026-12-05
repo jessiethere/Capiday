@@ -1446,8 +1446,8 @@
     "en": "Hide today on Home"
   },
   "privacy.hideTodayHint": {
-    "zh": "首页「今天」卡片不显示照片和文字，只显示记了几页；别人看到你的手机时更安心。",
-    "en": "Home's “Today” card shows no photos or words, only how many pages; handy when someone else sees your phone."
+    "zh": "打开后，首页「今天」卡片不显示照片和文字，只显示记了几页；别人看到你的手机时更安心。（默认关闭）",
+    "en": "When on, Home's “Today” card shows no photos or words, only how many pages; handy when someone else sees your phone. (Off by default)"
   },
   "privacy.shareList": {
     "zh": "导出和分享时附上今日清单",
@@ -7462,8 +7462,8 @@
     "en": "Journals and photos live only on this device. Back up to a file before changing phones or deleting the app."
   },
   "s2.hideTodayShort": {
-    "zh": "首页「今天」只显示页数，不显示照片和文字。",
-    "en": "Home’s “Today” shows only the page count — no photos or words."
+    "zh": "可以让首页「今天」只显示页数、不显示照片和文字（在隐私设置里打开，默认关闭）。",
+    "en": "Home’s “Today” can show only the page count — no photos or words (turn it on in Privacy; off by default)."
   },
   "s2.shareListShort": {
     "zh": "默认关闭。打开后，导出的图片和 PDF 会带上当天清单。",
@@ -9864,8 +9864,8 @@
     "en": "Long-press to drag, or use the small arrows. Tap a page to read it."
   },
   "pm.selectHint": {
-    "zh": "点选要删除的页面。照片和视频文件不会被删除。",
-    "en": "Tap the pages to delete. Photo and video files are kept."
+    "zh": "点选页面，再选择复制、移到其他日期、移到别的手帐或删除。照片和视频文件不会被删除。",
+    "en": "Tap pages, then copy them, move them to another date or journal, or delete them. Photo and video files are kept."
   },
   "pm.select": {
     "zh": "选择",
@@ -11624,8 +11624,8 @@
     "en": "Memory book deleted"
   },
   "ms.save": {
-    "zh": "保存到我的手帐",
-    "en": "Save to My Books"
+    "zh": "完成，留下这本",
+    "en": "Done — keep this book"
   },
   "ms.done": {
     "zh": "完成",
@@ -12060,5 +12060,20 @@
   "words.over": { "zh": "字放不下了 · 接到下一页 ›", "en": "More words than fit · Continue on the next page ›" },
   "words.cannotSplit": { "zh": "这一页的字已经放得下", "en": "The words already fit this page" },
   "words.continuedN": { "zh": "放不下的字接到了后面 {count} 页，一个字都没少", "en": "The words that did not fit continue on {count} new pages — every word kept" },
-  "words.continuedN1": { "zh": "放不下的字接到了新的一页，一个字都没少", "en": "The words that did not fit continue on a new page — every word kept" }
+  "words.continuedN1": { "zh": "放不下的字接到了新的一页，一个字都没少", "en": "The words that did not fit continue on a new page — every word kept" },
+  "pinfo.pageDate": { "zh": "这一页的日期", "en": "This page's date" },
+  "pinfo.moveAsk": { "zh": "把这一页移到 {date}？照片、文字和这一页上的其他内容会一起移过去。", "en": "Move this page to {date}? Its photos, words and everything else on it go with it." },
+  "pinfo.moveOk": { "zh": "移过去", "en": "Move it" },
+  "pinfo.moved": { "zh": "这一页已移到 {date}", "en": "This page is now on {date}" },
+  "pinfo.moveFailed": { "zh": "这一页没能移过去，内容没有改动", "en": "This page couldn't be moved — nothing was changed" },
+  "media.photoLoading": { "zh": "照片正在读取…", "en": "Loading photo…" },
+  "drafts.dayLine": { "zh": "{date} 这一天的修改", "en": "Changes to {date}" },
+  "drafts.dayChanged": { "zh": "{date} · 改了还没点「完成」", "en": "{date} · changed, not finished" },
+  "drafts.dayNew": { "zh": "{date} · 还没点「完成」", "en": "{date} · not finished" },
+  "pm.coverStays": { "zh": "「封面」跟着这一天，不能单独复制或移到别的日期；可以把它移到别的手帐，或删除。", "en": "The cover belongs to its day: it can't be copied or moved to another date on its own. It can go to another journal, or be deleted." },
+  "bs.coverKept": { "zh": "{count} 个封面保持原样", "en": "{count} covers stay as they are" },
+  "bs.coverKept1": { "zh": "1 个封面保持原样", "en": "1 cover stays as it is" },
+  "paste.cut": { "zh": "这里最多放 {max} 个字，还有 {count} 个字没放进来。可以分成两次写。", "en": "This holds up to {max} characters: {count} more didn't fit. You can write the rest separately." },
+  "photo.videosSkipped": { "zh": "{count} 段视频没有加入：这里只放照片，视频请用「视频」加入。", "en": "{count} videos weren't added: this takes photos. Add videos with Video." },
+  "photo.videosSkipped1": { "zh": "1 段视频没有加入：这里只放照片，视频请用「视频」加入。", "en": "1 video wasn't added: this takes photos. Add videos with Video." }
 }

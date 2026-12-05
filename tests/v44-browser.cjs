@@ -35,6 +35,8 @@ const shots = process.env.SHOTS_DIR || "";
     await page.waitForSelector(".hero");
     await menu(page, "studio");
     await openToday(page);
+    // V10.115 (CAP-085): a blank day opens on 第 1 页; this part is about the cover's picture spot.
+    await page.locator('.cover-chip[data-action="select-moment"][data-moment=""]').first().click();
     await page.locator('#journal-canvas [data-inline="title"]').fill("周日的小美好");
     await page.locator('#journal-canvas [data-inline="body"]').fill("晒太阳，读书，喝了一杯热可可。");
     await page.locator("#journal-canvas .photo-placeholder").tap();

@@ -37,6 +37,13 @@ const pics = ["coffee-cheers", "latte-art", "corner-cafe", "latte-beans"].map((i
     // What's new (V6.8): no card on Home, a dot on the gear; Settings has the
     // update history with the newest notes, and the full list opens from it.
     assert.equal(await first.locator(".whats-new").count(), 0, "no update card on Home");
+    // QA r2 (CAP-110): a brand-new install has no dot; someone coming from
+    // an older version has one.
+    assert.equal(await first.locator(".settings-gear .news-dot").count(), 0, "no dot on a brand-new install");
+    // (The reset above runs again on this reload: still no account, Labs never chosen.)
+    await first.evaluate(() => (localStorage.setItem("little-days.seen-version", "0.1"), sessionStorage.removeItem("v52-reset")));
+    await first.reload();
+    await first.waitForSelector(".hero");
     assert.equal(await first.locator(".settings-gear .news-dot").count(), 1, "a dot on the gear");
     await first.locator(".settings-gear").tap();
     // V10.4: update notes are a row under "About & more" (with a dot while unread); opening them marks them read.

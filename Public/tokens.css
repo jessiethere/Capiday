@@ -81,7 +81,7 @@
   --type-meta-lh: 1.3;
   --type-meta-track: 0.08em;
   --type-navLabel-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-  --type-navLabel-size: 10px;
+  --type-navLabel-size: 12px;
   --type-navLabel-weight: 500;
   --type-navLabel-lh: 1.2;
   --type-navLabel-track: 0em;
@@ -148,7 +148,7 @@ html:lang(zh) {
   --type-meta-lh: 1.3;
   --type-meta-track: 0em;
   --type-navLabel-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-  --type-navLabel-size: 10px;
+  --type-navLabel-size: 12px;
   --type-navLabel-weight: 500;
   --type-navLabel-lh: 1.2;
   --type-navLabel-track: 0em;

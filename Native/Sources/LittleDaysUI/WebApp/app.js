@@ -64,7 +64,7 @@ import * as CaptainAI from "./js/captain-ai.mjs";
 // the module and its pictures stay in the repo until every capability is replaced.
 import { suggestGroups, oneGroup, movePhotoTo, mergeWithPrevious, movePhoto, splitAt, removePhoto, clockLabel, partOfDay, timelineLayers } from "./js/day-story.mjs";
 import { kitList, findKit, kitForBook, kitName, applyKit, firstLook, decorate } from "./js/story-style.mjs";
-import { STYLES, STYLE_LOOK, styleOf, layoutMoment, layoutDay, heroIndex, fitPhoto, applyType, typeScale, TYPE_SCALES, textBlock, pickFont, PAGE_RATIO, PAIR_KINDS, suggestSplit, suggestTextSplit, setDateLabelResolver, measuredBlock, sentencePieces } from "./js/scrapbook-layout.mjs";
+import { STYLES, STYLE_LOOK, styleOf, layoutMoment, layoutDay, heroIndex, fitPhoto, applyType, typeScale, TYPE_SCALES, textBlock, pickFont, PAGE_RATIO, PAIR_KINDS, suggestSplit, suggestTextSplit, setDateLabelResolver, setKickerResolver, partWord, measuredBlock, sentencePieces } from "./js/scrapbook-layout.mjs";
 import { createMusicPlayer, musicTracks, findTrack, trackName, trackMood, clock, dayMusic, bookMusic, pageMusic, musicChipHTML, loadVolume, saveVolume } from "./js/music.mjs";
 import {
   backdropOf,
@@ -362,6 +362,7 @@ const ctx = () => ({
   language: languageCode(),
   locale: locale(),
   mediaReady: () => readyScopes.has(page),
+  mediaState: (id) => media.stateOf(id),
   // V10.80: the small 每日一问 line on a page that answered one.
   promptText: (pageObj) => Prompts.pagePromptText(pageObj, languageCode()),
   // V10.101: the CAPIDAY footer for this page's book ("on" / "off"; "" = the reader's ⋯ setting).
@@ -606,6 +607,10 @@ function flushDraft() {
     s.drafts[editor.date] = structuredClone(editor);
   });
   draftDirty = false;
+  // QA r2 (CAP-081): 继续编辑 comes back to the page being worked on, and
+  // the drafts list knows when this day was last worked on.
+  if (activeMomentId) rememberDraftPage();
+  noteDayDraftAt(editor.date);
   // V10.21: "已保存" only once every photo / video / sound this day uses is
   // really in this device's media store (not only the page's words).
   confirmMediaSaved();
@@ -2980,7 +2985,7 @@ function searchResultsHTML() {
     .map((hit) => {
       const src = hit.photo ? safePhoto(hit.photo) : "";
       const when = [new Date(`${hit.date}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "short", day: "numeric" }), hit.time, hit.kind === "list" ? "" : bookName(hit.bookId)].filter(Boolean).join(" · ");
-      return `<button class="search-hit" data-action="open-day" data-date="${esc(hit.date)}"${hit.momentId ? ` data-moment="${esc(hit.momentId)}"` : ""}>${src ? `<img src="${esc(src)}" alt="">` : `<span class="search-hit-mark" aria-hidden="true">${hit.kind === "list" ? "✓" : "Aa"}</span>`}<span><small>${esc(when)}</small><b>${hit.title ? marked(hit.title, words) : esc(t(hit.kind === "list" ? "day.checklist" : "label.page"))}</b>${hit.snippet && hit.snippet !== hit.title ? `<em>${marked(hit.snippet, words)}</em>` : ""}</span></button>`;
+      return `<button class="search-hit" data-action="${hit.draft ? "draft-continue" : "open-day"}" data-date="${esc(hit.date)}"${hit.momentId ? ` data-moment="${esc(hit.momentId)}"` : ""}>${src ? `<img src="${esc(src)}" alt="">` : `<span class="search-hit-mark" aria-hidden="true">${hit.kind === "list" ? "✓" : "Aa"}</span>`}<span><small>${esc(when)}${hit.draft ? ` <span class="draft-tag">${t("status.draft")}</span>` : ""}</small><b>${hit.title ? marked(hit.title, words) : esc(t(hit.kind === "list" ? "day.checklist" : "label.page"))}</b>${hit.snippet && hit.snippet !== hit.title ? `<em>${marked(hit.snippet, words)}</em>` : ""}</span></button>`;
     })
     .join("");
   return `${bookRows}${pages.length ? `<h3 class="search-group">${t("search.pages", { count: total })}</h3>${rows}` : ""}`;
@@ -3554,7 +3559,35 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") saveBeforeLeaving("hidden");
   else if (editor && (page === "studio" || story)) confirmMediaSaved();
 });
+// QA r2 (CAP-087): pasting more than a box holds says how much did not fit
+// (the box keeps what fits; nothing is cut without a word).
+document.addEventListener(
+  "paste",
+  (event) => {
+    const el = event.target;
+    if (!el?.matches?.("textarea[maxlength], input[maxlength]")) return;
+    const max = Number(el.maxLength);
+    if (!(max > 0)) return;
+    const text = event.clipboardData?.getData("text") || "";
+    const after = el.value.length - Math.max(0, (el.selectionEnd ?? 0) - (el.selectionStart ?? 0)) + text.length;
+    if (after > max) setTimeout(() => toast(t("paste.cut", { count: (after - max).toLocaleString(locale()), max: max.toLocaleString(locale()) })), 0);
+  },
+  true,
+);
 window.addEventListener("pagehide", () => saveBeforeLeaving("pagehide"));
+// QA r2 (CAP-080): the iPhone app calls this when it leaves the screen, and
+// waits until the journal (and the 写一句 draft) are really stored.
+window.capidaySaveNow = async () => {
+  saveBeforeLeaving("native");
+  try {
+    if (jot) keepJotDraft();
+  } catch {}
+  try {
+    return await Promise.race([store?.stored?.() ?? true, new Promise((done) => setTimeout(() => done(false), 4000))]);
+  } catch {
+    return false;
+  }
+};
 document.addEventListener("freeze", () => saveBeforeLeaving("freeze"));
 // Away for a while (another app, the phone locked): lock again on return.
 document.addEventListener("visibilitychange", () => {
@@ -4280,6 +4313,7 @@ function openReaderMore() {
 // that can't be read stops it (no half-empty file); a blank result is never
 // handed out. Nothing in the journal is changed.
 async function exportReaderPage(kind) {
+  await media.ready; // V10.114: every photo read before anything is drawn into a file
   const pages = readerPages();
   const item = pages[flipIndex - 1];
   if (!item || busyMedia) return;
@@ -4326,6 +4360,7 @@ async function exportReaderPage(kind) {
       return;
     }
     let how = "saved";
+    busyMedia = false; // V10.114 (CAP-077): the file is made; the share sheet must not hold the app
     if (kind === "share" && navigator.canShare?.({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: book?.title || "Capiday" });
@@ -4491,7 +4526,9 @@ function readerEntryHTML(book) {
   const saved = Reader.savedPosition(book.id);
   const at = saved ? Reader.positionOf(pages, saved) : 0;
   const item = at > 0 ? pages[at - 1] : null;
-  const title = item ? String((item.moment || item.entry).title || "").trim() : "";
+  // QA r2 (CAP-113): a page whose title is its words (写一句) shows a short start.
+  const fullTitle = item ? String((item.moment || item.entry).title || "").replace(/\s+/g, " ").trim() : "";
+  const title = [...fullTitle].length > 18 ? `${[...fullTitle].slice(0, 18).join("")}…` : fullTitle;
   const main = `<button class="primary full-width reader-start" data-action="reader-open" data-book="${esc(book.id)}">${READER_ICONS.book}<span>${at > 0 ? t("reader.continue", { n: at }) : t("reader.start")}</span></button>`;
   const hint = at > 0 ? `<p class="reader-start-hint">${title ? `${t("reader.last", { title: esc(title) })} · ` : ""}<button class="text-button" data-action="reader-open" data-book="${esc(book.id)}" data-at="cover">${t("reader.fromCover")}</button></p>` : `<p class="reader-start-hint">${t("reader.hint", { count: pages.length })}</p>`;
   return main + hint;
@@ -5597,6 +5634,7 @@ document.addEventListener("click", (event) => {
   inlineTyping = false; // each tap on the bar is its own undo step
   syncTypeBar();
   if (focused && focused !== document.activeElement) focused.focus({ preventScroll: true });
+  markClippedWords(); // QA r2 (CAP-082): A+ may push the words past the paper
 });
 function inlineChange(change) {
   if (!inlineTyping) {
@@ -6096,7 +6134,7 @@ function moodPickerHTML(page = activePage()) {
   return `<section class="mood-picker" id="mood-picker" aria-label="${t("tool.mood")}"><div class="mood-head"><b>${t("tool.mood")}</b><small>${t("mood.hint")}</small></div><div class="mood-stamps">${features.moods.map(stamp).join("")}<button class="mood-stamp mood-clear" data-action="moment-mood-clear" ${now ? "" : "disabled"}><i aria-hidden="true">—</i><span>${t("mood.clear")}</span></button></div></section>`;
 }
 function detailsSheetHTML() {
-  return `${moodPickerHTML()}<label class="details-date">${t("field.date")}<input class="date-input" type="date" id="editor-date" aria-label="${t("field.date")}" value="${editor.date}"></label>${pageBarHTML()}${writeCardHTML()}<p class="save-help">${t("studio.help")}</p>`;
+  return `${moodPickerHTML()}<label class="details-date">${t(isDayPage() ? "field.date" : "pinfo.pageDate")}<input class="date-input" type="date" id="editor-date" aria-label="${t("field.date")}" value="${editor.date}"></label>${pageBarHTML()}${writeCardHTML()}<p class="save-help">${t("studio.help")}</p>`;
 }
 // With something selected, the bottom row is that item's tools: × (back to
 // the four tools) and only what applies to a photo / text / sticker / clip.
@@ -6679,7 +6717,8 @@ function writeInBook(bookId) {
   // 9:16) gets a page of its own shape instead — the day page stays 4:5.
   const ownShape = Ratio.bookRatioKey(state().books.find((b) => b.id === bookId)) !== "4:5";
   const blank = blankDay(state().drafts[date] || state().entries.find((entry) => entry.date === date));
-  if (!ownShape && blank) {
+  const hasFields = Boolean(state().books.find((b) => b.id === bookId)?.fields?.length);
+  if (!ownShape && blank && hasFields) {
     openStudio(date);
     studioScope = bookId;
     changeEditor((entry) => {
@@ -6890,6 +6929,30 @@ function pageDateLabel(p, dayDate = "") {
   return DateTag.dateTagText(bookOfPage(p), p, { appLang: tagLang(), dayDate });
 }
 setDateLabelResolver((p) => pageDateLabel(p));
+// QA r2 (CAP-090): a page's small heading says its day too, in the
+// interface's language: 「— 12月1日 晚上 21:19」 / "— DEC 1 · 21:19 · EVENING".
+let kickerDays = { state: null, map: null };
+function momentDateOf(momentId) {
+  const s = state();
+  if (kickerDays.state !== s) {
+    const map = new Map();
+    for (const e of [...(s.entries || []), ...Object.values(s.drafts || {})]) for (const m of e.moments || []) if (!map.has(m.id)) map.set(m.id, e.date);
+    kickerDays = { state: s, map };
+  }
+  if (editor && (editor.moments || []).some((m) => m.id === momentId)) return editor.date;
+  return kickerDays.map.get(momentId) || "";
+}
+const ZH_PARTS = { NIGHT: "深夜", MORNING: "上午", AFTERNOON: "下午", EVENING: "晚上" };
+setKickerResolver((source, time) => {
+  const date = source?.id ? momentDateOf(source.id) : "";
+  if (!date) return "";
+  const day = new Date(`${date}T12:00:00`);
+  const h = Number(/^(\d{1,2}):/.exec(time)?.[1]);
+  const part = partWord(time);
+  if (languageCode() === "en") return `— ${day.toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase()} · ${time}${part ? ` · ${part}` : ""}`;
+  const zhPart = Number.isFinite(h) && h < 5 ? "凌晨" : ZH_PARTS[part] || "";
+  return `— ${day.getMonth() + 1}月${day.getDate()}日 ${zhPart}${zhPart ? " " : ""}${time}`;
+});
 // A page with a date tag the layout makes (memory-book pages; any page the
 // person gave one): it keeps the day its photos were taken.
 const hasDateTag = (p) => DateTag.validDate(p?.captureDate);
@@ -8531,13 +8594,78 @@ async function continueDraft(draftId, from) {
 // Quiet: shown only when there is a draft, under the photo journal card.
 function homeDraftsHTML() {
   const drafts = jotDrafts();
-  if (!drafts.length) return "";
+  const days = studioDrafts();
+  if (!drafts.length && !days.length) return "";
+  const count = drafts.length + days.length;
+  const all = `<button class="text-button hd-all" data-action="jotdrafts-open">${tn("drafts.seeAll", { count })}</button>`;
+  // The newest of both kinds comes first.
+  if (days.length && (!drafts.length || String(days[0].at) > String(drafts[0].at || ""))) {
+    const { line, meta } = dayDraftLine(days[0]);
+    return `<section class="home-section home-drafts" aria-label="${t("drafts.continue")}"><button class="hd-continue" data-action="draft-continue" data-date="${esc(days[0].date)}" data-moment="${esc(days[0].moment || "")}"><span class="hd-icon" aria-hidden="true">${v9Icon("write")}</span><span class="hd-text"><small class="hd-kicker">${t("drafts.continue")}</small><b class="hd-line">${esc(line)}</b><small class="hd-meta">${esc(meta)}</small></span><span class="hd-go" aria-hidden="true">›</span></button>${all}</section>`;
+  }
   const d = drafts[0];
   const { line, meta } = draftLineHTML(d);
-  return `<section class="home-section home-drafts" aria-label="${t("drafts.continue")}"><button class="hd-continue" data-action="jotdraft-continue" data-id="${esc(d.id)}"><span class="hd-icon" aria-hidden="true">${v9Icon("write")}</span><span class="hd-text"><small class="hd-kicker">${t("drafts.continue")}</small><b class="hd-line">${esc(line)}</b><small class="hd-meta">${esc(meta)}</small></span><span class="hd-go" aria-hidden="true">›</span></button><button class="text-button hd-all" data-action="jotdrafts-open">${tn("drafts.seeAll", { count: drafts.length })}</button></section>`;
+  return `<section class="home-section home-drafts" aria-label="${t("drafts.continue")}"><button class="hd-continue" data-action="jotdraft-continue" data-id="${esc(d.id)}"><span class="hd-icon" aria-hidden="true">${v9Icon("write")}</span><span class="hd-text"><small class="hd-kicker">${t("drafts.continue")}</small><b class="hd-line">${esc(line)}</b><small class="hd-meta">${esc(meta)}</small></span><span class="hd-go" aria-hidden="true">›</span></button>${all}</section>`;
+}
+// ---------- QA r2 (CAP-081) · Studio changes not put away are drafts too ----------
+// A day changed in the Studio and left without 完成 (back, or the App closed)
+// is listed with the other drafts (首页「继续创作」and 全部草稿) and found by
+// search; 继续编辑 opens it on the page that was being worked on. Nothing is
+// saved or thrown away for the person.
+const DAY_DRAFT_AT_KEY = "little-days.day-draft-at";
+function noteDayDraftAt(date) {
+  try {
+    const all = JSON.parse(localStorage.getItem(DAY_DRAFT_AT_KEY) || "{}") || {};
+    all[date] = new Date().toISOString();
+    for (const key of Object.keys(all)) if (!state().drafts?.[key] && key !== date) delete all[key];
+    localStorage.setItem(DAY_DRAFT_AT_KEY, JSON.stringify(all));
+  } catch {}
+}
+function dayDraftAt(date, draft) {
+  try {
+    const at = (JSON.parse(localStorage.getItem(DAY_DRAFT_AT_KEY) || "{}") || {})[date];
+    if (at) return at;
+  } catch {}
+  return draft?.updatedAt || "";
+}
+const DRAFT_IGNORE = new Set(["updatedAt", "savedAt", "status", "visibility", "isDemo", "createdAt"]);
+const draftSig = (day) => JSON.stringify(day, (key, value) => (DRAFT_IGNORE.has(key) ? undefined : value));
+function studioDrafts() {
+  const s = state();
+  const items = [];
+  for (const [date, draft] of Object.entries(s.drafts || {})) {
+    if (!draft || draft.isDemo || (editor && editor.date === date)) continue;
+    if (!hasDayPageContent(draft) && !(draft.moments || []).some((m) => hasMomentContent(m) || m.backdrop)) continue;
+    const saved = s.entries.find((e) => e.date === date && !e.isDemo);
+    if (saved && draftSig(saved) === draftSig(draft)) continue;
+    const pages = [draft, ...(draft.moments || [])];
+    const savedPages = new Map(saved ? [saved, ...(saved.moments || [])].map((p) => [p === saved ? "" : p.id, draftSig(p)]) : []);
+    const changed = pages.filter((p) => savedPages.get(p === draft ? "" : p.id) !== draftSig(p));
+    const words = (p) => [p.title, p.body, ...(p.layers || []).filter((l) => l.kind === "text" && !l.gen && !l.bind).map((l) => l.text)].map((x) => String(x || "").replace(/\s+/g, " ").trim()).find(Boolean) || "";
+    const line = changed.map(words).find(Boolean) || pages.map(words).find(Boolean) || "";
+    // 继续编辑 opens the page worked on last when it is one of the changed
+    // pages, else the first changed page.
+    const changedIds = changed.filter((p) => p !== draft).map((p) => p.id);
+    const last = draftPageFor(date);
+    const moment = last && changedIds.includes(last) ? last : changedIds[0] || last || "";
+    items.push({ kind: "day", date, at: dayDraftAt(date, draft), line: line.length > 40 ? `${line.slice(0, 40)}…` : line, saved: Boolean(saved), bookId: draft.bookId || "", moment });
+  }
+  return items.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+function dayDraftLine(d) {
+  const day = shortDate(d.date);
+  const book = state().books.find((b) => b.id === d.bookId)?.title || "";
+  return {
+    line: d.line || t("drafts.dayLine", { date: day }),
+    meta: [t(d.saved ? "drafts.dayChanged" : "drafts.dayNew", { date: day }), book ? t("drafts.inBook", { name: book }) : "", d.at ? t("drafts.edited", { when: editedAgo(d.at) }) : ""].filter(Boolean).join(" · "),
+  };
+}
+function allDraftCount() {
+  return jotDrafts().length + studioDrafts().length;
 }
 function openDraftsList() {
   const drafts = jotDrafts();
+  const days = studioDrafts();
   const dialog = $("#choose-dialog");
   const rows = drafts
     .map((d) => {
@@ -8545,7 +8673,14 @@ function openDraftsList() {
       return `<li class="dl-row" data-id="${esc(d.id)}"><span class="dl-text"><b>${esc(line)}</b><small>${esc(meta)}</small>${prompt ? `<small class="jc-q">${t("drafts.hasPrompt", { q: esc(prompt) })}</small>` : ""}</span><span class="dl-actions"><button class="secondary" data-action="jotdraft-continue" data-id="${esc(d.id)}">${t("drafts.continueShort")}</button><button class="primary" data-action="jotdraft-finish" data-id="${esc(d.id)}">${t("drafts.finish")}</button><button class="text-button dl-delete" data-action="jotdraft-delete" data-id="${esc(d.id)}">${t("delete")}</button></span></li>`;
     })
     .join("");
-  dialog.innerHTML = `<div class="choose-sheet drafts-sheet" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${tn("drafts.title", { count: drafts.length })}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div><p class="tr-note">${t("drafts.note")}</p>${drafts.length ? `<ul class="dl-list">${rows}</ul>` : `<p class="tr-none">${t("drafts.none")}</p>`}<button class="choose-cancel" data-action="choose-close">${t("close")}</button></div>`;
+  const dayRows = days
+    .map((d) => {
+      const { line, meta } = dayDraftLine(d);
+      return `<li class="dl-row dl-day" data-date="${esc(d.date)}"><span class="dl-text"><b>${esc(line)}</b><small>${esc(meta)}</small></span><span class="dl-actions"><button class="primary" data-action="draft-continue" data-date="${esc(d.date)}" data-moment="${esc(d.moment || "")}">${t("day.continueDraft")}</button></span></li>`;
+    })
+    .join("");
+  const count = drafts.length + days.length;
+  dialog.innerHTML = `<div class="choose-sheet drafts-sheet" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${tn("drafts.title", { count })}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div><p class="tr-note">${t("drafts.note")}</p>${count ? `<ul class="dl-list">${dayRows}${rows}</ul>` : `<p class="tr-none">${t("drafts.none")}</p>`}<button class="choose-cancel" data-action="choose-close">${t("close")}</button></div>`;
   if (!dialog.open) dialog.showModal();
 }
 // 删除 / 不要了: the draft goes to 最近删除 (30 days, 恢复 brings it back as a draft).
@@ -8637,7 +8772,7 @@ function jotPhoneTexts(j, opts) {
   const pieces = sentencePieces(String(j.text || ""));
   const texts = [];
   let k = 0;
-  for (let page = 0; page < 30 && k < pieces.length; page++) {
+  for (let page = 0; page < JOT_SPLIT_PAGES && k < pieces.length; page++) {
     const shape = (words) => buildJotMoment({ ...j, text: words, photos: page ? [] : j.photos, voice: page ? null : j.voice, prompt: page ? null : j.prompt }, opts);
     let cur = "";
     while (k < pieces.length && jotWordsFit(shape(cur + pieces[k]))) cur += pieces[k++];
@@ -8672,7 +8807,8 @@ function jotMoments(j = jot, opts = {}) {
       const photos = visualLayers(first);
       const day = new Date(`${j.date}T12:00:00`);
       const input = { visuals: photos.map((l) => ({ id: l.id, aspect: layerAspect(l, first), caption: "" })), audio: first.layers.filter((l) => l.kind === "audio").map((l) => ({ id: l.id })), title: String(j.text || ""), time: first.prompt ? "" : first.time, folio: `CAPIDAY · NO. ${String(day.getDate()).padStart(2, "0")}`, type: first.typeStyle, measure: measureWords };
-      const split = suggestTextSplit(input, styleOf(first.layoutStyle));
+      // QA r2 (CAP-065 reopened): a long jot may need more than 8 pages; every word is kept.
+      const split = suggestTextSplit(input, styleOf(first.layoutStyle), JOT_SPLIT_PAGES);
       if (split) {
         texts = split.texts;
         parts = split.parts.map((ids) => photos.map((l, k) => (ids.includes(l.id) ? k : -1)).filter((k) => k >= 0));
@@ -8682,9 +8818,19 @@ function jotMoments(j = jot, opts = {}) {
     console.warn("Split", error?.name);
   }
   if (!texts || texts.length < 2) return [first];
-  return texts.map((words, i) =>
+  const pages = texts.map((words, i) =>
     buildJotMoment({ ...j, text: words, photos: (parts ? parts[i] || [] : i ? [] : j.photos.map((_, k) => k)).map((k) => j.photos[k]).filter(Boolean), voice: i ? null : j.voice, prompt: i ? null : j.prompt }, opts),
   );
+  // QA r2 (CAP-089): the pages after the first carry on the same words — they
+  // say so (接到下一页 can hand words back and forth later), and do not repeat
+  // the time line.
+  pages.forEach((m, i) => {
+    if (!i) return;
+    m.wordsFrom = pages[i - 1].id;
+    m.wordsJoin = /\n\s*$/.test(texts[i - 1]) || /^\s*\n/.test(texts[i]) ? "\n" : "";
+    if (!visualLayers(m).length) m.layers = m.layers.filter((l) => l.bind !== "time");
+  });
+  return pages;
 }
 // ---------- V10.113 (CAP-065) · Words never lost from sight ----------
 // A page whose words run past their box or the paper: when reading, a small
@@ -8700,6 +8846,23 @@ function wordsClipped(el, canvas) {
   const r = el.getBoundingClientRect(),
     c = canvas.getBoundingClientRect();
   return r.height > 0 && c.height > 0 && (r.bottom > c.bottom + 3 || r.top < c.top - 3);
+}
+// V10.114 · photos still "loading" once the start-up reading is over (a
+// photo saved or brought in later): read them, then draw again — those that
+// cannot be read then show 照片读取不到.
+const pendingReads = new Set();
+function readPendingPhotos() {
+  if (media.hydrating) return;
+  const ids = [...new Set([...document.querySelectorAll(".photo-loading[data-media-id]")].map((el) => el.dataset.mediaId))].filter((id) => id && !pendingReads.has(id));
+  if (!ids.length) return;
+  ids.forEach((id) => pendingReads.add(id));
+  media
+    .acquire(ids, "app")
+    .catch(() => {})
+    .finally(() => {
+      ids.forEach((id) => pendingReads.delete(id));
+      if (!drag) render();
+    });
 }
 function markClippedWords() {
   cancelAnimationFrame(markClippedWords.raf);
@@ -8734,7 +8897,10 @@ function studioWordsOver() {
   const canvas = $("#journal-canvas");
   const wrap = canvas?.parentElement;
   const p = page === "studio" && editor && canvas ? activePage() : null;
-  const field = p && (p.layoutTemplate === "text" || p === editor) ? ["body", "title"].find((f) => wordsClipped(canvas.querySelector(`.canvas-${f}`), canvas)) : "";
+  let field = p && (p.layoutTemplate === "text" || p === editor) ? ["body", "title"].find((f) => wordsClipped(canvas.querySelector(`.canvas-${f}`), canvas)) : "";
+  // QA r2 (CAP-082): a 写一句 / photo page whose words (the page's own words,
+  // placed on the paper) run past the paper after an edit or A+ offers it too.
+  if (!field && p && p !== editor && p.layoutTemplate !== "text" && wordsClipped(boundWordsEl(canvas), canvas)) field = "words";
   if (!field) return old?.remove();
   if (old?.dataset.field === field) return;
   old?.remove();
@@ -8742,16 +8908,32 @@ function studioWordsOver() {
 }
 let wordsTyping = 0;
 document.addEventListener("input", (event) => {
-  if (!event.target.closest?.("#journal-canvas [data-inline]")) return;
+  if (!event.target.closest?.("#journal-canvas [data-inline], #journal-canvas [data-inline-layer]")) return;
   clearTimeout(wordsTyping);
   wordsTyping = setTimeout(studioWordsOver, 350);
 });
+// The page's own words placed on the paper (写一句, photo pages): the text
+// layer bound to the page title.
+function boundWordsEl(canvas) {
+  return canvas?.querySelector('.layer-text[data-bind="title"]') || null;
+}
 // How many characters of `text` fit the box `el` (measured on a hidden copy).
-function charsThatFit(el, text) {
+// `maxHeight` (px): a box that grows with its words — how tall it may be.
+function charsThatFit(el, text, maxHeight = 0) {
   const probe = el.cloneNode(false);
-  for (const a of ["contenteditable", "data-inline", "id", "role", "aria-label", "data-placeholder"]) probe.removeAttribute(a);
+  for (const a of ["contenteditable", "data-inline", "data-inline-layer", "id", "role", "aria-label", "data-placeholder"]) probe.removeAttribute(a);
   probe.style.visibility = "hidden";
   probe.style.pointerEvents = "none";
+  if (maxHeight > 0) {
+    probe.style.position = "absolute";
+    probe.style.left = "0";
+    probe.style.top = "0";
+    probe.style.width = `${el.getBoundingClientRect().width / (zoomOf(el) || 1)}px`;
+    probe.style.height = `${maxHeight}px`;
+    probe.style.maxHeight = `${maxHeight}px`;
+    probe.style.overflow = "hidden";
+    probe.style.display = "block";
+  }
   el.parentNode.append(probe);
   const chars = [...text];
   let lo = 0,
@@ -8766,23 +8948,39 @@ function charsThatFit(el, text) {
   } finally {
     probe.remove();
   }
-  // End at a sentence, a line or a space when one is near.
-  for (let j = lo; j > lo * 0.7 && j > 0; j--)
-    if (/[。！？!?；;…\n，、,\s]/.test(chars[j - 1])) {
-      lo = j;
-      break;
-    }
+  // QA r2 (CAP-089): end at a sentence or a line when one is near; only
+  // then at a comma or a space.
+  if (lo < chars.length) {
+    const back = (re) => {
+      for (let j = lo; j > lo * 0.7 && j > 0; j--) if (re.test(chars[j - 1])) return j;
+      return 0;
+    };
+    lo = back(/[。！？!?…\n]/) || back(/[；;]/) || back(/[，、,\s]/) || lo;
+  }
   return chars.slice(0, lo).join("").length;
 }
+// The CSS scale of an element inside a scaled canvas (1 when none).
+function zoomOf(el) {
+  return el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1;
+}
+let continueStart = null; // the Studio before 接到下一页 (one 撤销 goes back to it)
 function continueWordsOnNextPage(field = "body", made = 0) {
   const canvas = $("#journal-canvas");
-  const el = canvas?.querySelector(`.canvas-${field === "title" ? "title" : "body"}`);
+  const placed = field === "words"; // QA r2 (CAP-082): words placed on a 写一句 / photo page
+  const el = placed ? boundWordsEl(canvas) : canvas?.querySelector(`.canvas-${field === "title" ? "title" : "body"}`);
   if (page !== "studio" || !editor || !el) return;
+  if (!made) continueStart = structuredClone(editor);
   const here = activePage();
-  const key = field === "title" ? "title" : "body";
+  const key = field === "body" ? "body" : "title";
   const text = String(here[key] || "");
-  const cut = charsThatFit(el, text);
-  if (cut <= 0 || cut >= text.length) return made ? toast(tn("words.continuedN", { count: made })) : toast(t("words.cannotSplit"));
+  let room = 0;
+  if (placed) {
+    const c = canvas.getBoundingClientRect(),
+      r = el.getBoundingClientRect();
+    room = (c.bottom - c.height * 0.05 - r.top) / (zoomOf(el) || 1);
+  }
+  const cut = placed && room <= 8 ? 0 : charsThatFit(el, text, room);
+  if (cut <= 0 || cut >= text.length) return made ? finishContinue(made) : ((continueStart = null), toast(t("words.cannotSplit")));
   const marksKey = key + "Marks";
   let created;
   changeEditor((entry) => {
@@ -8791,12 +8989,60 @@ function continueWordsOnNextPage(field = "body", made = 0) {
     const marks = Array.isArray(p[marksKey]) ? p[marksKey] : [];
     const rest = text.slice(cut).replace(/^[ \t]*\n?/, "");
     const dropped = text.length - rest.length; // characters removed before the rest (the cut + a leading break)
+    // V10.114: what stood between the two halves (a line break or nothing), so
+    // that words moving back and forth later keep their paragraphs.
+    const join = /\n/.test(text.slice(cut, dropped)) ? "\n" : "";
     p[key] = text.slice(0, cut).replace(/\s+$/, "");
     Rich.storeMarks(p, marksKey, marks.filter((m) => m.start < p[key].length).map((m) => ({ ...m, end: Math.min(m.end, p[key].length) })), p[key].length);
+    const restMarks = key === "body" || placed ? marks.filter((m) => m.end > dropped).map((m) => ({ ...m, start: Math.max(0, m.start - dropped), end: m.end - dropped })) : [];
+    // V10.114: the page this one already continues on (made by 接到下一页
+    // before) takes the words at its start, so editing again never adds a page
+    // per edit and the paragraph carries on where it stopped.
+    const after = p === entry ? entry.moments?.[0] : entry.moments[entry.moments.indexOf(p) + 1];
+    // A 写一句 page continues on a page of the same look (its words placed on
+    // the paper, no time line repeated), and takes the words back at its start.
+    if (placed && after && after.wordsFrom === p.id && after.layoutTemplate !== "text" && !visualLayers(after).length) {
+      const glue = after.wordsJoin || "";
+      const shift = rest.length + glue.length;
+      const oldMarks = Array.isArray(after.titleMarks) ? after.titleMarks : [];
+      after.title = rest + glue + String(after.title || "");
+      after.wordsJoin = join;
+      Rich.storeMarks(after, "titleMarks", restMarks.concat(oldMarks.map((m) => ({ ...m, start: m.start + shift, end: m.end + shift }))), after.title.length);
+      layoutWordsPage(after, entry.date, (p.layers || []).find((l) => l.bind === "title"));
+      created = after;
+      return;
+    }
+    if (placed) {
+      created = createMoment(entry, { time: p.time || "" });
+      created.title = rest;
+      created.wordsFrom = p.id;
+      created.wordsJoin = join;
+      for (const k of ["layoutTemplate", "layoutStyle", "typeStyle", "template", "backdrop"]) if (p[k] != null && p[k] !== "") created[k] = structuredClone(p[k]);
+      created.layoutVariant = 0;
+      Rich.storeMarks(created, "titleMarks", restMarks, rest.length);
+      created.bookId = p.bookId || entry.bookId || studioScope || undefined;
+      if (!created.bookId) delete created.bookId;
+      if (p.pageRatio) created.pageRatio = p.pageRatio;
+      layoutWordsPage(created, entry.date, (p.layers || []).find((l) => l.bind === "title"));
+      entry.moments.splice(entry.moments.indexOf(p) + 1, 0, created);
+      return;
+    }
+    if (key === "body" && after && after.wordsFrom === (p === entry ? "day" : p.id) && after.layoutTemplate === "text") {
+      const glue = after.wordsJoin || "";
+      const shift = rest.length + glue.length;
+      const oldMarks = Array.isArray(after.bodyMarks) ? after.bodyMarks : [];
+      after.body = rest + glue + String(after.body || "");
+      after.wordsJoin = join;
+      Rich.storeMarks(after, "bodyMarks", restMarks.concat(oldMarks.map((m) => ({ ...m, start: m.start + shift, end: m.end + shift }))), after.body.length);
+      created = after;
+      return;
+    }
     created = createMoment(entry, { time: p === entry ? "" : p.time || "", body: rest });
+    created.wordsFrom = p === entry ? "day" : p.id;
+    created.wordsJoin = join;
     created.layoutTemplate = "text";
     for (const k of ["template", "font", "bodyFont", "bodyStyle", "backdrop"]) if (p[k] != null && p[k] !== "") created[k] = structuredClone(p[k]);
-    if (key === "body") Rich.storeMarks(created, "bodyMarks", marks.filter((m) => m.end > dropped).map((m) => ({ ...m, start: Math.max(0, m.start - dropped), end: m.end - dropped })), rest.length);
+    if (key === "body") Rich.storeMarks(created, "bodyMarks", restMarks, rest.length);
     created.bookId = p.bookId || entry.bookId || studioScope || undefined;
     if (!created.bookId) delete created.bookId;
     if (p.pageRatio) created.pageRatio = p.pageRatio;
@@ -8807,11 +9053,33 @@ function continueWordsOnNextPage(field = "body", made = 0) {
   selectMoment(created.id);
   // As many pages as the words need, in one tap.
   requestAnimationFrame(() => {
-    const next = $("#journal-canvas .canvas-body");
-    if (made < 20 && wordsClipped(next, $("#journal-canvas"))) return continueWordsOnNextPage("body", made + 1);
-    logEvent("words_continued", { pages: made + 1 });
-    toast(tn("words.continuedN", { count: made + 1 }));
+    const canvasNow = $("#journal-canvas");
+    const next = placed ? boundWordsEl(canvasNow) : $("#journal-canvas .canvas-body");
+    if (made < 40 && wordsClipped(next, canvasNow)) return continueWordsOnNextPage(placed ? "words" : "body", made + 1);
+    finishContinue(made + 1);
   });
+}
+function finishContinue(pages) {
+  // QA r2 (CAP-101): one 撤销 puts the words back as they were before.
+  if (continueStart) {
+    history = [continueStart];
+    future = [];
+    continueStart = null;
+    draftDirty = true;
+    scheduleDraft();
+    render();
+  }
+  logEvent("words_continued", { pages });
+  toast(tn("words.continuedN", { count: pages }));
+}
+// A page that only carries on the words of the page before (写一句): its
+// words placed the same way, in the same type and size; no time line again.
+function layoutWordsPage(m, date, like = null) {
+  m.layers = (m.layers || []).filter((l) => !(l.kind === "text" && (l.bind === "title" || l.bind === "time")));
+  layoutStoryPage(m, false, date);
+  m.layers = m.layers.filter((l) => l.bind !== "time");
+  const line = (m.layers || []).find((l) => l.kind === "text" && l.bind === "title");
+  if (line && like) for (const k of ["fontSize", "fontId", "weight", "spacing", "color", "align"]) if (like[k] != null) line[k] = like[k];
 }
 // V10.110 · 写一句 / 每日一问 read as a page of a journal, not a form:
 // the question as an editorial heading (换一题 · 自由写 beside it), the words
@@ -8905,6 +9173,7 @@ let jotPreviewTimer = 0;
 // the page height under the caret); 预览手帐效果 draws it full screen.
 // V10.108: close to the limit, how much is left (it used to stop silently).
 const JOT_MAX = 4000;
+const JOT_SPLIT_PAGES = 60;
 function jotCountHTML() {
   const n = String(jot?.text || "").length;
   return `<small class="jot-count" aria-live="polite"${n >= JOT_MAX - 400 ? "" : " hidden"}>${t("jot.count", { n: n.toLocaleString(locale()), max: JOT_MAX.toLocaleString(locale()) })}</small>`;
@@ -9875,6 +10144,9 @@ function updateCanvas() {
   if (undo) undo.disabled = history.length === 0;
   if (redo) redo.disabled = future.length === 0;
   refreshToolSummaries();
+  // QA r2 (CAP-082): A+ / A− and other in-place changes check again whether
+  // the words still fit the paper (接到下一页 when they do not).
+  markClippedWords();
 }
 
 function fontOptions(selected) {
@@ -9979,7 +10251,7 @@ function render() {
     studio: studioPage,
     story: storyPage,
     jot: jotPage,
-    day: () => dayDetailHTML(selectedDate, ctx(), { icon, friendlyDate }),
+    day: () => dayDetailHTML(selectedDate, ctx(), { icon, friendlyDate, draftMoment: (date) => esc(studioDrafts().find((d) => d.date === date)?.moment || "") }),
     journey: () =>
       habitJourneyHTML(journeyHabit, journeyPage, ctx(), journeyHelpers()),
     community: () =>
@@ -10014,6 +10286,7 @@ function render() {
   if (page === "settings") showMediaUsage();
   afterReaderRender();
   markClippedWords();
+  readPendingPhotos();
   pinStageForSheet();
   placeLayerBar();
   warmDrawingInk();
@@ -10203,6 +10476,7 @@ async function drawCard(p, o, { hd = true } = {}) {
 }
 let cardResult = null; // { files: File[], urls: string[] }
 async function makeCards(sel) {
+  await media.ready; // V10.114: every photo read before anything is drawn into a file
   if (busyMedia) return;
   const book = state().books.find((b) => b.id === sel.book);
   const list = sharePicked(sel).slice(0, CARD_LIMIT);
@@ -10317,6 +10591,7 @@ function filmPlanFor(sel) {
 }
 let filmResult = null; // { file, url }
 async function makeFilm(sel) {
+  await media.ready; // V10.114: every photo read before anything is drawn into a file
   if (busyMedia) return;
   const book = state().books.find((b) => b.id === sel.book);
   if (!book || !sharePicked(sel).length) return toast(t("share.pickSome"));
@@ -10474,6 +10749,7 @@ async function shareAction(name) {
   }
 }
 async function shareBook(bookId, { only = null, opts = null } = {}) {
+  await media.ready; // V10.114: every photo read before anything is drawn into a file
   const book = state().books.find((b) => b.id === bookId);
   if (!book || busyMedia) return;
   // V2: the same choices as the other outputs (dates, stories); a copy of each page.
@@ -10520,6 +10796,10 @@ async function shareBook(bookId, { only = null, opts = null } = {}) {
     const name = `Capiday-${book.title.replace(/[\\/:*?"<>|]+/g, "").slice(0, 40) || "book"}.pdf`;
     const file = new File([pdf], name, { type: "application/pdf" });
     dialog.close();
+    // V10.114 (CAP-077): the PDF is made; the share sheet is the person's now.
+    // A sheet that never answers (or answers late) must not keep the whole app
+    // "busy with media" — every tab and page was blocked until it was killed.
+    busyMedia = false;
     let how = "saved";
     if (navigator.canShare?.({ files: [file] })) {
       try {
@@ -10712,7 +10992,8 @@ function pmRender() {
     const p = item.moment || item.entry;
     const thumb = pmThumb(item);
     const isCover = !item.moment;
-    const label = isCover ? t("pm.cover") : PL.pageLabel(p, { t, dayPage: false }).label;
+    // QA r2 (CAP-085): a cover with a title says it.
+    const label = isCover ? (String(p.title || "").trim() ? `${t("day.cover")} · ${String(p.title).trim()}` : t("pm.cover")) : PL.pageLabel(p, { t, dayPage: false }).label;
     const on = pm.selected.has(key);
     const fixed = key === cover;
     const index = sortable.indexOf(key);
@@ -10729,7 +11010,7 @@ function pmRender() {
   const redate = pm.redate ? `<div class="pm-redate" role="group"><label class="field">${t("pm.redateLabel", { count: movable })}<input type="date" data-pm-date value="${esc(pm.redateTo || [...pm.selected][0]?.split("|")[0] || dateKey())}"></label><div class="pm-redate-row"><button class="secondary" data-action="pm-redate-cancel">${t("cancel")}</button><button class="primary" data-action="pm-redate-go">${t("pm.redateGo")}</button></div><label class="pm-fix"><input type="checkbox" data-pm-fix ${pm.redateFix ? "checked" : ""}><span>${t("dates.fixLabel")}</span></label><p class="save-help">${t(pm.redateFix ? "dates.fixNote" : "pm.redateNote")}</p></div>` : "";
   const foot = pm.selecting ? `${redate}<div class="pm-foot"><button class="secondary" data-action="pm-select">${t("pm.selectDone")}</button><button class="secondary" data-action="pm-dup" ${movable ? "" : "disabled"}>${t("pm.dup")}</button><button class="secondary" data-action="pm-redate" ${movable ? "" : "disabled"}>${t("pm.redate")}</button><button class="secondary" data-action="pm-tobook" ${pm.selected.size ? "" : "disabled"}>${t("pm.toBook")}</button><button class="primary danger-fill" data-action="pm-delete" ${pm.selected.size ? "" : "disabled"}>${t("pm.delete", { count: pm.selected.size })}</button></div>` : "";
   const add = pm.scope === "book" && !pm.selecting ? `<button class="text-button pm-add" data-action="pm-add">＋ ${t("pm.add")}</button><button class="text-button pm-bycapture" data-action="pm-bycapture">${t("pm.byCaptureAct")}</button>` : "";
-  dialog.innerHTML = `<header class="pm-top"><button class="text-button" data-action="pm-cancel">${t("cancel")}</button><b>${esc(title)}</b><button class="primary" data-action="pm-done">${t("pm.done")}</button></header><div class="pm-sub">${orderBar}${add}<button class="text-button pm-select" data-action="pm-select">${pm.selecting ? t("pm.selectDone") : t("pm.select")}</button></div>${pm.notice ? `<p class="pm-notice" role="status">${esc(pm.notice)}</p>` : `<p class="pm-hint">${t(pm.selecting ? "pm.selectHint" : pm.scope === "book" && pm.order !== "custom" ? "pm.hintDate" : "pm.hint")}</p>`}<div class="pm-body">${grid}</div>${foot}`;
+  dialog.innerHTML = `<header class="pm-top"><button class="text-button" data-action="pm-cancel">${t("cancel")}</button><b>${esc(title)}</b><button class="primary" data-action="pm-done">${t("pm.done")}</button></header><div class="pm-sub">${orderBar}${add}<button class="text-button pm-select" data-action="pm-select">${pm.selecting ? t("pm.selectDone") : t("pm.select")}</button></div>${pm.notice ? `<p class="pm-notice" role="status">${esc(pm.notice)}</p>` : `<p class="pm-hint">${t(pm.selecting && [...pm.selected].some((k) => k.endsWith("|")) ? "pm.coverStays" : pm.selecting ? "pm.selectHint" : pm.scope === "book" && pm.order !== "custom" ? "pm.hintDate" : "pm.hint")}</p>`}<div class="pm-body">${grid}</div>${foot}`;
   dialog.querySelector("[data-pm-date]")?.addEventListener("change", (event) => (pm.redateTo = event.target.value));
   dialog.querySelector("[data-pm-fix]")?.addEventListener("change", (event) => {
     pm.redateFix = event.target.checked;
@@ -10786,24 +11067,10 @@ function pmDuplicate() {
   render();
   toast(t("pm.copied", { count: made.length }));
 }
-function pmRedate() {
-  const to = pm.redateTo || $("#page-manager [data-pm-date]")?.value || "";
-  if (!DateTag.validDate(to)) return toast(t("pm.redatePick"));
-  const fix = Boolean(pm.redateFix);
-  // V2: a moment's story pages go with it (they belong to that moment).
-  if (pm.bookId) {
-    const book = state().books.find((b) => b.id === pm.bookId);
-    const mine = new Set([...pm.selected].map((k) => k.split("|")[1]));
-    const linked = new Set(bookStories(book).filter((st) => st.scope === "moment" && mine.has(st.momentId)).map((st) => st.id));
-    if (linked.size) for (const item of pmItems()) if (item.moment?.storyId && linked.has(item.moment.storyId)) pm.selected.add(pageKey(item));
-  }
-  // V2: "this is the right date" also for pages already on that day (clears 待确认).
-  const stay = fix ? [...pm.selected].filter((k) => !k.endsWith("|") && k.split("|")[0] === to) : [];
-  const keys = [...pm.selected].filter((k) => !k.endsWith("|") && k.split("|")[0] !== to);
-  if (!keys.length && !stay.length) {
-    pm.redate = false;
-    return pmRender();
-  }
+// V10.114 (CAP-079): pages to another day — shared by 管理页面 and the
+// Studio's 页面信息. `fix`: the person says this is the right date (the date
+// tag follows it and 待确认 clears). Returns old key → new key.
+function movePagesToDate(keys, to, { fix = false, stay = [] } = {}) {
   flushDraft();
   const moved = new Map();
   const fixPage = (page) => {
@@ -10849,19 +11116,66 @@ function pmRedate() {
       moved.set(key, `${to}|${momentId}`);
     }
   });
+  // QA r2 (CAP-067 reopened): a page moved to another date leaves its old
+  // place in a saved order; it then goes with its new day (after that day's
+  // pages, or before the first later day), as a new page does.
+  if (moved.size)
+    store.update((next) => {
+      for (const book of next.books) if (Array.isArray(book.customOrder)) book.customOrder = book.customOrder.filter((k) => !moved.has(k));
+    });
+  return moved;
+}
+// V10.114 (CAP-079): 页面信息 → this page's date. The page (with its photos,
+// words and the rest) moves to that day; the date the person chose counts as
+// the right one (its date tag follows, 待确认 clears). The Studio follows it.
+async function movePageFromStudio(to, input) {
+  const from = editor.date,
+    id = activeMomentId;
+  input.value = from;
+  if (!DateTag.validDate(to) || to === from) return;
+  if (!(await askConfirm(t("pinfo.moveAsk", { date: shortDate(to) }), { ok: t("pinfo.moveOk") }))) return;
+  const moved = movePagesToDate([`${from}|${id}`], to, { fix: true });
+  if (!moved.size) return toast(t("pinfo.moveFailed"));
+  reloadEditorFor([from, to]);
+  openStudio(to);
+  if ((editor?.moments || []).some((m) => m.id === id)) selectMoment(id);
+  logEvent("page_redated_studio", {});
+  toast(t("pinfo.moved", { date: shortDate(to) }));
+}
+function pmRedate() {
+  const to = pm.redateTo || $("#page-manager [data-pm-date]")?.value || "";
+  if (!DateTag.validDate(to)) return toast(t("pm.redatePick"));
+  const fix = Boolean(pm.redateFix);
+  // V2: a moment's story pages go with it (they belong to that moment).
+  if (pm.bookId) {
+    const book = state().books.find((b) => b.id === pm.bookId);
+    const mine = new Set([...pm.selected].map((k) => k.split("|")[1]));
+    const linked = new Set(bookStories(book).filter((st) => st.scope === "moment" && mine.has(st.momentId)).map((st) => st.id));
+    if (linked.size) for (const item of pmItems()) if (item.moment?.storyId && linked.has(item.moment.storyId)) pm.selected.add(pageKey(item));
+  }
+  // V2: "this is the right date" also for pages already on that day (clears 待确认).
+  const stay = fix ? [...pm.selected].filter((k) => !k.endsWith("|") && k.split("|")[0] === to) : [];
+  const keys = [...pm.selected].filter((k) => !k.endsWith("|") && k.split("|")[0] !== to);
+  if (!keys.length && !stay.length) {
+    pm.redate = false;
+    return pmRender();
+  }
+  const moved = movePagesToDate(keys, to, { fix, stay });
+  const fixPage = (page) => {
+    page.captureDate = to;
+    page.dateSource = "user";
+    page.dateFixedAt = new Date().toISOString();
+    delete page.dateUncertain;
+  };
   reloadEditorFor([to, ...keys.map((k) => k.split("|")[0])]);
   if (editor?.date === to) for (const key of stay) {
     const m = (editor.moments || []).find((x) => x.id === key.split("|")[1]);
     if (m) fixPage(m);
   }
-  pm.keys = pm.keys.map((k) => moved.get(k) || k);
-  if (Array.isArray(pm.custom)) pm.custom = pm.custom.map((k) => moved.get(k) || k);
-  // The saved order follows the moved pages at once (their keys changed).
-  if (pm.bookId && moved.size)
-    store.update((next) => {
-      const book = next.books.find((b) => b.id === pm.bookId);
-      if (book && Array.isArray(book.customOrder)) book.customOrder = book.customOrder.map((k) => moved.get(k) || k);
-    });
+  // The list shows the new order at once (CAP-067 reopened).
+  if (Array.isArray(pm.custom)) pm.custom = pm.custom.filter((k) => !moved.has(k));
+  if (pm.scope === "book") pm.keys = pm.order === "custom" ? orderPages(pmItems(), { pageOrder: "custom", customOrder: pm.keys.filter((k) => !moved.has(k)) }).map(pageKey) : pmOrdered(pm.order);
+  else pm.keys = pm.keys.filter((k) => !moved.has(k));
   if (pm.bookId) refreshBookRange(pm.bookId);
   pm.redate = false;
   pm.redateFix = false;
@@ -10939,7 +11253,16 @@ function pmMove(key, to) {
 }
 async function pmSave() {
   if (!pm) return;
-  const done = pm;
+  pmWriteOrder(pm);
+  const key = page === "reader" ? readerKey() : "";
+  closePageManager();
+  if (page === "reader" && key) flipIndex = Reader.positionOf(readerPages(), key);
+  render();
+  toast(t("pm.saved"));
+}
+// The order chosen in 管理页面 (also kept when leaving through 编辑这一页 /
+// a page — QA r2 CAP-104).
+function pmWriteOrder(done) {
   if (done.scope === "book") {
     store.update((next) => {
       const book = next.books.find((b) => b.id === done.bookId);
@@ -10963,11 +11286,6 @@ async function pmSave() {
     }
     logEvent("pages_order_saved", { kind: "day" });
   }
-  const key = page === "reader" ? readerKey() : "";
-  closePageManager();
-  if (page === "reader" && key) flipIndex = Reader.positionOf(readerPages(), key);
-  render();
-  toast(t("pm.saved"));
 }
 async function pmDelete() {
   const keys = [...pm.selected];
@@ -11092,9 +11410,16 @@ function pmAction(name, target) {
     if (Date.now() - pmDragEnded < 450) return true;
     const [date, momentId] = key.split("|");
     const scope = pm;
+    try {
+      pmWriteOrder(scope);
+    } catch {}
     closePageManager();
     if (name === "pm-edit") {
       openStudio(date);
+      // QA r2 (CAP-084): opened from a journal's 管理页面, the Studio is that
+      // journal's (a new page ＋ goes into it, in its page shape).
+      const editing = momentId ? findMoment(editor, momentId) : editor;
+      if (scope.scope === "book" && scope.bookId && editing && pageBookOf(editing) === scope.bookId) studioScope = scope.bookId;
       selectMoment(momentId || null);
       return true;
     }
@@ -12251,7 +12576,9 @@ function placeHomeGuide() {
       : step.id === "invite"
         ? `<button type="button" class="primary" data-action="hg-start">${t("hg.start")}</button><button type="button" class="secondary" data-action="hg-later">${t("hg.later")}</button>`
         : step.tap
-          ? "" // V10.90: the highlighted button itself is the way on
+          ? // V10.90: the highlighted button itself is the way on. QA r2
+            // (CAP-096): 下一步 too, for someone who would rather not pick photos now.
+            `${index ? `<button type="button" class="secondary" data-action="hg-prev">${t("guide.prev")}</button>` : ""}<button type="button" class="secondary" data-action="hg-next">${t("guide.next")}</button>`
           : `${index ? `<button type="button" class="secondary" data-action="hg-prev">${t("guide.prev")}</button>` : ""}<button type="button" class="primary" data-action="hg-next">${t("guide.next")}</button>`;
   const targetLabel = step.tap ? (hgTargets(step)[0]?.textContent || "").replace(/→/g, "").trim() : "";
   // The highlighted button stays tappable: a see-through button exactly over it.
@@ -12593,7 +12920,9 @@ function accountAction(target) {
       const date = target.dataset.date;
       const from = { page, book: selectedBook, date: selectedDate };
       openStudio(date);
-      const last = draftPageFor(date);
+      // QA r2 (CAP-081): the page that was asked for (a search hit, a draft
+      // row), else the page last worked on.
+      const last = target.dataset.moment || draftPageFor(date);
       selectMoment(last && editor.moments.some((moment) => moment.id === last) ? last : activeMomentId);
       if (from.page === "day" || from.page === "books") readReturn = { ...from, moment: "", date: from.page === "day" ? date : from.date };
       return true;
@@ -12653,6 +12982,8 @@ async function saveAndLeave() {
   leaving = false;
 }
 function leaveStudio() {
+  leftStudioAt = Date.now();
+  leftStudioSpot = lastPointer;
   studioPreview = false;
   studioScope = null;
   const book = studioReturnBook;
@@ -12862,8 +13193,23 @@ async function handleCheck(habitId, date) {
   render();
   toast(existing ? t("这次打卡已取消") : t("growth.checkedHint"));
 }
+// QA r2 (CAP-107): a second quick tap on 完成 lands where the Studio was —
+// on the page just opened (its 编辑 button): it is not taken as a new tap.
+// Only a tap near where 完成 was tapped counts as that second tap; a tap
+// somewhere else (继续编辑 in the banner) is the person's next step.
+let leftStudioAt = 0;
+let leftStudioSpot = null;
+function secondTapAfterLeaving() {
+  if (page === "studio" || Date.now() - leftStudioAt >= 700) return false;
+  if (!leftStudioSpot || !lastPointer) return true;
+  return Math.hypot(lastPointer.x - leftStudioSpot.x, lastPointer.y - leftStudioSpot.y) < 60;
+}
+const AFTER_LEAVE = new Set(["read-edit", "reader-edit-page", "edit-book", "edit-date", "edit-today", "draft-continue", "chapter-edit"]);
+let lastActionTarget = null;
 async function action(target) {
   const actionName = target.dataset.action;
+  lastActionTarget = target;
+  if (AFTER_LEAVE.has(actionName) && secondTapAfterLeaving()) return;
   if (actionName === "words-full") return openFullWords(target.closest(".journal-canvas"));
   if (actionName === "words-continue") return continueWordsOnNextPage(target.dataset.field);
   // A tile in More that starts something (video, drawing, pages…) closes the sheet.
@@ -12908,7 +13254,10 @@ async function action(target) {
   }
   if (await v3Action(target)) return;
   if (actionName === "nav") navigate(target.dataset.page);
-  if (actionName === "edit-today") openStudio(dateKey());
+  if (actionName === "edit-today") {
+    openStudio(dateKey());
+    startFirstPageIfBlank();
+  }
   if (actionName === "quick-text") {
     studioTool = null;
     openStudio(dateKey());
@@ -12979,7 +13328,14 @@ async function action(target) {
     if (memoryStudio?.step === "picking") return;
     const draft = memoryStudio?.step === "review" && state().books.find((b) => b.id === memoryStudio.bookId)?.memory?.state !== "saved";
     const bookId = memoryStudio?.bookId;
+    const from = memoryFrom || "books";
     memoryStudio = null;
+    // Nothing made yet (the first step): back to where it was opened from.
+    // A book was made: to the shelf, where it now is.
+    if (!bookId && from !== "books" && ["home", "calendar", "community"].includes(from)) {
+      navigate(from);
+      return;
+    }
     if (bookId) selectedBook = bookId;
     navigate("books");
     if (draft) toast(t("ms.keptDraft"));
@@ -13254,7 +13610,10 @@ async function action(target) {
     );
     render();
   }
-  if (actionName === "edit-date") openStudio(target.dataset.date);
+  if (actionName === "edit-date") {
+    openStudio(target.dataset.date);
+    startFirstPageIfBlank();
+  }
   if (actionName === "growth-calendar") {
     navigate("calendar");
     calendarMode = "growth";
@@ -13943,6 +14302,7 @@ async function action(target) {
   }
   if (actionName === "share-story") {
     // Stories size (9:16); the share sheet where supported, else a download.
+    await media.ready;
     const result = await shareStory(activePage(), exportOptions());
     logEvent(result === "shared" ? "share" : "export", { size: "story", kind: result });
     if (result !== "cancelled") toast(t(result === "shared" ? "share.done" : "share.saved"));
@@ -14274,6 +14634,12 @@ async function action(target) {
     // 完成 at the top right and 完成手帐 in the leaving sheet are this one
     // step: save everything, mark the record Completed, show the finished page.
     if ($("#choose-dialog")?.open) $("#choose-dialog").close();
+    // QA r2 (CAP-102): nothing written yet on a new day — say so and leave
+    // the page as it is (it used to drop the page and show a photo template).
+    if (editorHasNothing() && !state().entries.some((e) => e.date === editor.date && !e.isDemo)) {
+      toast(t("先留下一张照片，或者写点什么吧。"));
+      return;
+    }
     dropNewBlankPages();
     if (editorIsEmpty()) {
       // V10.47: every page was deleted from a day that is saved — 完成 clears
@@ -14314,6 +14680,7 @@ async function action(target) {
     logEvent("export", { size: "feed" });
     // The day's first page carries the day's list underneath (as in the book).
     const first = activePage() === (hasDayPageContent(editor) ? editor : editor.moments[0] || editor);
+    await media.ready;
     await exportJournalImage(activePage(), { ...exportOptions(), dayList: first && privacyOn("shareList") ? dayListItems(editor.date) : [] });
     toast(t("export.photoDone"));
   }
@@ -14433,6 +14800,13 @@ document.addEventListener("change", (event) => {
   }
   if (handleV3Change(event)) return;
   if (event.target.id === "editor-date" && event.target.value) {
+    // V10.114 (CAP-079): on a page (not the day's cover) 页面信息's date is
+    // this page's date: it moves the page there (after asking), instead of
+    // opening another, empty day while the page stayed where it was.
+    if (editor && !isDayPage() && activeMomentId && event.target.value !== editor.date) {
+      movePageFromStudio(event.target.value, event.target);
+      return;
+    }
     try {
       openStudio(event.target.value);
     } catch {
@@ -15093,6 +15467,13 @@ function commitGesture() {
     history.push(before);
     if (history.length > 30) history.shift();
     future = [];
+    // QA r2 (CAP-083): a video or sound moved by hand stays on top, as it was
+    // shown while it was being placed (not back under the photos after 完成).
+    if (!other && (layer.kind === "video" || layer.kind === "audio")) {
+      const pg = activePage();
+      const i = pg.layers.indexOf(layer);
+      if (i >= 0 && i < pg.layers.length - 1) pg.layers.push(...pg.layers.splice(i, 1));
+    }
     if (layer.kind === "photo") {
       if (!activePage().layoutEdited) logEvent("layout_manual_edit", { kind: activePage().layoutTemplate || "free" });
       activePage().layoutEdited = true;
@@ -16585,7 +16966,22 @@ function selectMoment(momentId, keepStep = false) {
   render();
   $(".chapter-chips .chapter-chip.active")?.scrollIntoView({ block: "nearest", inline: "center" });
 }
-function addMomentNow() {
+// QA r2 (CAP-085/086/090): a day with nothing on it opens on its first page —
+// a real page (it can be moved, copied, given another date, styled with its
+// book), with the day's date at the top — not on the day's cover. A journal
+// with its own 记录项 (fields, kept on the cover) still opens on the cover.
+function startFirstPageIfBlank(bookId = "") {
+  if (!editor || editor.moments.length || hasDayPageContent(editor)) return false;
+  // A day that was kept with pages and whose draft now has none (they were
+  // all deleted) is not a blank day: it stays as it is.
+  if (state().entries.some((e) => e.date === editor.date && !e.isDemo && e.moments?.length)) return false;
+  const book = state().books.find((b) => b.id === (bookId || editor.bookId));
+  if (book?.fields?.length) return false;
+  addMomentNow({ quiet: true });
+  setPageMode("note", { quiet: true });
+  return true;
+}
+function addMomentNow({ quiet = false } = {}) {
   let created;
   changeEditor((entry) => {
     const now = new Date();
@@ -16603,7 +16999,7 @@ function addMomentNow() {
   studioTool = null;
   selectMoment(created.id); // a new page starts with nothing to undo
   $('[data-moment-field="title"]')?.focus();
-  toast(t("moment.added"));
+  if (!quiet) toast(t("moment.added"));
 }
 // V10.6: a real page to try the text formatting on — one text box with
 // plain, bold, italic and underlined words. Only added when asked for (from
@@ -17079,7 +17475,9 @@ function handleCommunityChange(target) {
 function clipSpot(page, entry, clip) {
   // Clips of this kind already on the page (the new clip may already be listed).
   const n = page.media.filter((item) => item.kind === clip.kind && item.id !== clip.id).length;
-  if (page !== entry) return { y: clip.kind === "video" ? 58 : Math.min(92, 82 + (n % 2) * 8) };
+  // QA r2 (CAP-098): each new clip of a page gets its own place (sounds one
+  // above the other, videos a little apart), never right on top of the last.
+  if (page !== entry) return clip.kind === "video" ? { y: 58 - (n % 3) * 14, x: 50 + ((n % 3) - 1) * 10 } : { y: 86 - (n % 5) * 13 };
   return clip.kind === "video"
     ? { x: 70, y: 44, w: 40, h: 21, rotation: 4 }
     : { x: 50, y: n % 2 ? 84 : 93, w: 56 };
@@ -18263,8 +18661,13 @@ async function reEditPhotoLayer() {
   }
 }
 async function handleImageUpload(event, target) {
-  const files = [...event.target.files];
-  if (!files.length) return;
+  // QA r2 (CAP-092): videos chosen where photos are asked for are named as
+  // videos (they are added with 视频), not counted as photos that failed.
+  const all = [...event.target.files];
+  const files = all.filter((file) => !/^video\//.test(file.type || ""));
+  const videosLeft = all.length - files.length;
+  if (videosLeft) setTimeout(() => toast(tn("photo.videosSkipped", { count: videosLeft })), files.length ? 1800 : 0);
+  if (!files.length) return void (event.target.value = "");
   if (busyMedia) {
     toast(t("media.busy"));
     event.target.value = "";
@@ -18584,10 +18987,13 @@ async function attachClip(blob, kind, name, duration = 0, options = {}) {
   const targetId = options.targetId ?? activeMomentId;
   changeEditor((entry) => {
     const page = (targetId && findMoment(entry, targetId)) || entry;
+    // QA r2 (CAP-098): a second clip with the same name on this page is told
+    // apart ("语音日记 · 12月4日 2").
+    const same = (page.media || []).filter((c) => c.kind === kind && (c.name === name || String(c.name || "").startsWith(`${name} `))).length;
     const clip = {
       id: id(),
       kind,
-      name,
+      name: same && name ? `${name} ${same + 1}` : name,
       mime: blob.type,
       size: blob.size,
       duration,
@@ -18985,7 +19391,7 @@ document.addEventListener(
       .closest(".media-card")
       ?.querySelector(".media-duration");
     if (label)
-      label.textContent = `${Math.floor(element.duration / 60)}:${String(Math.floor(element.duration % 60)).padStart(2, "0")}`;
+      label.textContent = `${Math.floor(Math.round(element.duration) / 60)}:${String(Math.round(element.duration) % 60).padStart(2, "0")}`;
   },
   true,
 );
@@ -19217,6 +19623,11 @@ async function start() {
       if (page === "studio") setDraftState("failed");
     },
   });
+  // QA r2 (CAP-110): a new journal (first start, nothing kept yet) has no
+  // "new version" dot: the update notes are for people coming from an older one.
+  try {
+    if (localStorage.getItem("little-days.seen-version") == null && !store.state.entries.some((e) => !e.isDemo) && !Object.keys(store.state.drafts || {}).length) markSeen();
+  } catch {}
   // Ask the browser / iOS not to clear this app's storage when space runs low.
   navigator.storage?.persist?.().catch(() => {});
   account = Account.loadAccount(localStorage);
@@ -19228,7 +19639,11 @@ async function start() {
   let warning = "";
   try {
     await media.open();
-    await media.hydrate(state());
+    // V10.114: the app opens at once; photos appear as they are read (a quiet
+    // placeholder until then), then everything is drawn once more.
+    media.hydrate(state()).then(() => {
+      if (!drag) render();
+    });
     // My uploaded avatar lives in the media store too (demo profile data).
     const avatarRef = social().profile?.avatarPhoto || "";
     if (avatarRef.startsWith("media:")) await media.acquire([avatarRef.slice(6)], "app");
@@ -19458,6 +19873,8 @@ function setAudioSkin(skin) {
           const layer = page.layers.find((l) => l.id === sel.layer.id);
           if (layer) layer.y = Math.round((Number(layer.y ?? 50) + (shift / paper.height) * 100) * 10) / 10;
         });
+        // The nudge is part of the new look: one 撤销 takes back both.
+        history.pop();
       }
     }
     toast(t(moved ? "voice.lookMoved" : "voice.lookChanged", { name: t("voice.skin." + skin) }));
@@ -19486,9 +19903,12 @@ let memoryStudio = null; // { step: "start" | "picking" | "import" | "review", �
 function memoryBooks(stateNow = state()) {
   return stateNow.books.filter((b) => b.memory && typeof b.memory === "object");
 }
+let memoryFrom = "books";
 function openMemoryStudio(bookId = "") {
   flushDraft();
   const book = bookId && state().books.find((b) => b.id === bookId && b.memory);
+  // QA r2 (CAP-097): ‹ goes back where it was opened from (Home, the shelf…).
+  if (page !== "memory") memoryFrom = page;
   memoryStudio = book ? { step: "review", bookId: book.id } : { step: "start" };
   page = "memory";
   render();
@@ -20802,7 +21222,7 @@ function renderBookStyle() {
   const fontName = (f) => (TYPE_FONTS.find(([fid]) => fid === f) || [f, f, f])[en ? 2 : 1];
   const notes = shown ? BS_NOTE_KEYS.filter((n) => shown.notes.has(n) && (n !== "decoAsk" || d.deco === "on") && (!n.startsWith("paper") || d.paper) && (!n.startsWith("frame") || d.frame) && (!n.startsWith("font") || d.font)) : [];
   const nav = results.length > 1 ? `<div class="bs-nav"><button class="bs-step" data-action="bs-page" data-dir="-1" aria-label="${esc(t("bs.prevPage"))}" ${b.at <= 0 ? "disabled" : ""}>‹</button><span>${esc(t("bs.pageOf", { n: b.at + 1, total: results.length }))}</span><button class="bs-step" data-action="bs-page" data-dir="1" aria-label="${esc(t("bs.nextPage"))}" ${b.at >= results.length - 1 ? "disabled" : ""}>›</button></div>` : "";
-  const preview = shown ? `<div class="bs-preview"><span class="reader-thumb-paper" inert>${sharedCanvasHTML(shown.copy, ctx(), { readOnly: true })}</span>${nav}<small class="bs-page-state ${shown.changed ? "changes" : "same"}">${t(shown.changed ? "bs.pageChanges" : "bs.pageSame")}</small>${notes.length ? `<ul class="bs-notes">${notes.map((n) => `<li>${esc(t("bs.note." + n))}</li>`).join("")}</ul>` : ""}${shown.notes.has("ratioUnsafe") || shown.notes.has("ratioForced") ? `<button class="secondary bs-force" data-action="bs-ratio-force" aria-pressed="${shown.notes.has("ratioForced")}">${t(shown.notes.has("ratioForced") ? "bs.ratioPageKeep" : "bs.ratioPageAlso")}</button>` : ""}<small>${t("bs.previewNote")}</small></div>` : `<p class="bs-summary">${t("bs.noPages")}</p>`;
+  const preview = shown ? `<div class="bs-preview"><span class="reader-thumb-paper" inert>${sharedCanvasHTML(shown.copy, ctx(), { readOnly: true })}</span>${nav}<small class="bs-page-state ${shown.changed ? "changes" : "same"}">${t(shown.changed ? "bs.pageChanges" : "bs.pageSame")}</small>${notes.length ? `<ul class="bs-notes">${notes.map((n) => `<li>${esc(t("bs.note." + n))}</li>`).join("")}</ul>` : ""}${shown.notes.has("ratioUnsafe") || shown.notes.has("ratioForced") ? `<button class="secondary bs-force" data-action="bs-ratio-force" aria-pressed="${shown.notes.has("ratioForced")}">${t(shown.notes.has("ratioForced") ? "bs.ratioPageKeep" : "bs.ratioPageAlso")}</button>` : ""}<small>${t("bs.previewNote")}</small>${bookCoverCount(b.bookId) ? `<small class="bs-cover-note">${tn("bs.coverKept", { count: bookCoverCount(b.bookId) })}</small>` : ""}</div>` : `<p class="bs-summary">${t("bs.noPages")}</p>`;
   const dateRow = `<button class="contribute-option bs-date" data-action="date-tag-open" data-scope="book" data-book="${esc(book.id)}"><b>${t("dt.title")}</b><small>${esc(DateTag.dateTagSettings(book, null).show ? DateTag.formatDateTag(shown?.page.date || results[0]?.page.date || dateKey(), DateTag.dateTagSettings(book, null), tagLang()) : t("dt.hiddenPreview"))} ›</small></button>`;
   const anyCustom = results.some((r) => !(r.page.moment.layoutTemplate === "scrapbook" && !r.page.moment.layoutEdited));
   const decoCustom = d.deco === "on" && anyCustom ? `<button class="privacy-row s2-toggle" data-action="bs-deco-custom" role="switch" aria-checked="${b.decoCustom}"><span><b>${t("bs.decoCustom")}</b><small>${t("bs.decoCustomNote")}</small></span><i class="switch ${b.decoCustom ? "on" : ""}" aria-hidden="true"></i></button>` : "";
@@ -20825,10 +21245,20 @@ function renderBookStyle() {
   // on another option).
   const dialog = $("#choose-dialog");
   const keepTop = dialog.open ? dialog.querySelector(".bs-sheet")?.scrollTop || 0 : 0;
+  // QA r2 (CAP-103): the option just tapped stays under the finger even when
+  // the preview above it grows or shrinks (a note more or less).
+  // (iOS does not focus a tapped button: the last button acted on is used.)
+  const tapped = dialog.open && lastActionTarget?.isConnected && lastActionTarget.closest?.(".bs-sheet") ? lastActionTarget : null;
+  const anchor = tapped ? { sel: ["data-action", "data-key", "data-value", "data-dir"].map((a) => (tapped.hasAttribute(a) ? `[${a}="${CSS.escape(tapped.getAttribute(a))}"]` : "")).join(""), top: tapped.getBoundingClientRect().top } : null;
   $("#choose-dialog").innerHTML = `<div class="choose-sheet dt-sheet bs-sheet" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="bg-head"><button class="bg-cancel" data-action="choose-close">${t("cancel")}</button><b>${t("bs.open")}</b><button class="primary" data-action="bs-apply" ${changed.length || bookOnly ? "" : "disabled"}>${t("bs.apply")}</button></div>${preview}${ratioSeg}${unsafeRow}${dateRow}<span class="small-label">${t("bs.paper")}</span>${seg("paper", [keep, ...features.templates.slice(0, 6).map((tp) => [tp.id, t("template." + tp.id)])])}<span class="small-label">${t("bs.frame")}</span>${seg("frame", [keep, ...BS_FRAMES.map((f) => [f, t("bs.frame." + f)])])}<span class="small-label">${t("bs.font")}</span>${seg("font", [keep, ...BS_FONTS.map((f) => [f, fontName(f)])])}<span class="small-label">${t("bs.deco")}</span>${seg("deco", [keep, ["on", t("bs.deco.on")], ["off", t("bs.deco.off")]])}${decoCustom}<span class="small-label">${t("bs.folio")}</span>${seg("folio", [["", t("bs.folio.reader")], ["on", t("bs.folio.on")], ["off", t("bs.folio.off")]])}${mode}<p class="bs-summary ${changed.length ? "" : "none"}">${esc(summary)}</p>${undo}</div>`;
   if (!$("#choose-dialog").open) $("#choose-dialog").showModal();
   const sheet = dialog.querySelector(".bs-sheet");
   if (sheet) sheet.scrollTop = keepTop;
+  const again = anchor?.sel ? sheet?.querySelector(anchor.sel) : null;
+  if (sheet && again) {
+    sheet.scrollTop += again.getBoundingClientRect().top - anchor.top;
+    again.focus({ preventScroll: true });
+  }
 }
 function bookStyleAction(name, target) {
   const b = bsSheet;
@@ -20853,6 +21283,11 @@ function bookStyleAction(name, target) {
   } else return false;
   renderBookStyle();
   return true;
+}
+// QA r2 (CAP-088): a day's cover (written before V10.115 on a blank day) is not
+// restyled with the pages; the sheet and the result say so (counted honestly).
+function bookCoverCount(bookId) {
+  return state().entries.filter((e) => !e.isDemo && e.bookId === bookId && hasDayPageContent(e)).length;
 }
 async function applyBookStyle() {
   const b = bsSheet;
@@ -20897,7 +21332,8 @@ async function applyBookStyle() {
   bsSheet = null;
   if ($("#choose-dialog")?.open) $("#choose-dialog").close();
   render();
-  toast(touch.size ? tn("bs.appliedReal", { count: touch.size }) : t("bs.savedBook"), { action: "bs-undo", label: t("studio.undo") });
+  const covers = bookCoverCount(book.id);
+  toast([touch.size ? tn("bs.appliedReal", { count: touch.size }) : t("bs.savedBook"), covers ? tn("bs.coverKept", { count: covers }) : ""].filter(Boolean).join(" · "), { action: "bs-undo", label: t("studio.undo") });
 }
 // 撤销: the pages as they were (each copy of a page — saved and being edited —
 // gets its own earlier copy back) and the book's style before.

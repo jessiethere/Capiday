@@ -51,6 +51,8 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
     await page.waitForSelector(".hero");
     await menu(page, "studio");
     await openToday(page);
+    // V10.115 (CAP-085): a blank day opens on 第 1 页; this part is about the cover's picture spot.
+    await page.locator('.cover-chip[data-action="select-moment"][data-moment=""]').first().click();
     await page.waitForSelector('#journal-canvas .photo-placeholder[data-action="photo-chooser"]');
     await page.locator("#journal-canvas .photo-placeholder").tap();
     await page.waitForSelector("#choose-dialog[open]");

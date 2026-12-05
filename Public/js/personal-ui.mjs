@@ -112,15 +112,23 @@ function extraPhotoRefs(book, catalog, count) {
 // V10.113 (CAP-073): a memory book's cover carries the month of the trip
 // (it showed the month of today: DEC 2026 on a November trip). Other books
 // keep today's date, as before.
-function coverDateOf(book) {
-  const from = book?.memory?.from;
-  return /^\d{4}-\d{2}-\d{2}$/.test(from || "") ? new Date(`${from}T12:00:00`) : new Date();
+// V10.114: a memory book's cover shows when the memories happened: its earliest page
+// (V10.114 — pages moved to another day count), else the range it was made
+// from, else today. Other journals show the current month.
+function coverDateOf(book, ctx) {
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (book?.memory) {
+    const dates = (ctx?.state?.entries || []).filter((e) => !e.isDemo && day.test(e.date || "") && (e.moments || []).some((m) => (m.bookId || e.bookId) === book.id)).map((e) => e.date).sort();
+    const from = dates[0] || book.memory.from;
+    if (day.test(from || "")) return new Date(`${from}T12:00:00`);
+  }
+  return new Date();
 }
 function magazineCoverHTML(book, ctx, template) {
   const { tokens, media } = ctx;
   const photos = coverPhotos(book, ctx.catalog, template);
   const photo = media.resolve(photos[0] || "");
-  const now = coverDateOf(book);
+  const now = coverDateOf(book, ctx);
   const issue = now.toLocaleDateString("en", { month: "short", year: "numeric" }).toUpperCase();
   const topic = String(book.category || "Journal").toUpperCase();
   const title = esc(book.title || "Capiday");
@@ -222,7 +230,7 @@ function themeCoverHTML(book, ctx, template) {
     const src = ref ? media.resolve(ref) : "";
     return src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy">` : `<span class="${cls} cv-photo-empty"></span>`;
   };
-  const now = coverDateOf(book);
+  const now = coverDateOf(book, ctx);
   const title = esc(book.title || "Capiday");
   const topic = esc(String(book.category || "Journal").toUpperCase());
   const line = esc((book.description || "").trim());

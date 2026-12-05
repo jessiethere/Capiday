@@ -35,5 +35,6 @@ test("played bars and the clock", () => {
   assert.equal(V.playedBars(48, 48), 20);
   assert.equal(V.playedBars(5, 0), 0);
   assert.equal(V.clock(0), "0:00");
-  assert.equal(V.clock(72.9), "1:12");
+  assert.equal(V.clock(72.9), "1:13"); // QA r2 (CAP-098): rounded, as everywhere else
+  assert.equal(V.clock(72.4), "1:12");
 });
