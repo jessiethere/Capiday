@@ -32635,3 +32635,30 @@ dialog.tap-focus:focus {
 .bs-sheet .bs-preview {
   top: 52px;
 }
+
+/* V10.114 · 今天怎么记？ 也可以 row (Founder device screenshot, English, a wide
+   iPhone): four equal buttons that could not wrap their names, so 'Take Photo'
+   and 'Free layout' ran out of their buttons (iOS draws the names wider than
+   desktop Chrome, so the old check passed there). A button is never narrower
+   than its icon and name; if the row is too narrow it wraps instead of
+   spilling. English names are long: there they sit two by two, with icons. */
+.quick-also button {
+  flex: 1 1 auto;
+  min-width: max-content;
+}
+html[lang^="en"] .quick-also {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+html[lang^="en"] .quick-also > span {
+  grid-column: 1 / -1;
+}
+html[lang^="en"] .quick-also button {
+  min-width: 0;
+}
+@media (max-width: 400px) {
+  html[lang^="en"] .quick-also button .ui-ic {
+    display: inline-block;
+  }
+}

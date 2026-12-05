@@ -4,6 +4,22 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.114",
+    date: "2026-12-04",
+    zh: {
+      title: "「今天怎么记？」英文界面的按钮不再挤出来",
+      items: [
+        "英文界面里「Or」下面的拍照、视频、声音、自由排版改成两列两行，名字和图标都完整地在按钮里；中文界面仍是一行。任何屏幕宽度下，放不下时会换行，不会再跑出按钮。",
+      ],
+    },
+    en: {
+      title: "The “Or” buttons in “How shall we keep today?” fit again",
+      items: [
+        "In English, Take Photo, Video, Sound and Free layout now sit two by two with their icons, each name whole inside its button (Chinese keeps one row). On any screen width they move to a new row rather than spilling out.",
+      ],
+    },
+  },
+  {
     version: "10.113",
     date: "2026-12-04",
     zh: {
