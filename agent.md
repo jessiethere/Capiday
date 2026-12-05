@@ -11,6 +11,7 @@
 
 ## 当前状态
 
+- **TestFlight 0.3.0 (14) 已上传（2026-12-05 11:49 EST，待验收测试版本 / Internal QA Build）**：Release 归档 c9977a1 通过；模拟器升级 (13) → (14) 数据逐字节一致；Upload succeeded，Apple 处理中（完成时间 TBD）。**不是 Release Ready**；真机全部 Pending，清单见 BETA_RELEASE_PLAN「0.3.0 (14) 真机人工验收清单」。
 - **Beta Stabilization 第 3 轮复验 + 第 4 / 5 轮（2026-12-05，V10.117，构建号 0.3.0 (14)）**：Founder 决定 CAP-132（首页先显示最近写过内容的那本）、CAP-105（「今天」默认保留）、CAP-120（独立复验，发现 N1 / N2 达到 P0 条件，已修）、E025（不自动接页，但四项保证）、CAP-126（行距技术债；PDF 漏字按数据完整性另修 → CAP-154）。修了 P1 4 条（CAP-154、157、158、159）、P2 / P3 十几条（CAP-155、156、160 – 171，继续 111、127、136）。全部 Browser Tested；CAP-158 另有 iOS Simulator Verified；**没有独立 QA 复验、没有真机**；不是 Release Ready，0.3.0 (14) 只作「待验收测试版本」。详见 BUG_BACKLOG「Beta Stabilization」小节、RELEASE_GATE 第 4 节、BETA_RELEASE_PLAN Gate (14)。
 - **QA 第 3 轮（2026-12-05，V10.116，CAP-118 – 153）**：长期用户 + 大量数据。修了新 P0 1 条（CAP-118 隐私）、P1 6 条（CAP-119 – 124）和重开 / 继续的 067、077 – 079、082；P2 修 15 条、部分 3 条；P3 只改 149 文案。CAP-132、105 默认值、120 是否 P0、E025、126 行距等 Founder。全部是开发自测（Browser Tested），等第 4 轮独立 QA 复验；没有模拟器运行或真机结果。详见 BUG_BACKLOG「第 3 轮」小节和 RELEASE_GATE。
 - **QA 第 2 轮（2026-12-04，V10.115，CAP-077 – 117）**：修了 P0 候选 1 条（CAP-080，要真机）和 P1 12 条（含重开的 065、067），P2 / P3 一批；Enhancement E014 – E022 等 Founder。全部是浏览器验证，没有真机结果；下一步是第 3 轮（独立 QA 复验 + 一年的数据）。详见 BUG_BACKLOG「第 2 轮」小节和 RELEASE_GATE。
@@ -97,6 +98,21 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-05 — TestFlight 0.3.0 (14) 已上传：待验收测试版本（Internal QA Build，V10.117，提交 c9977a1）
+
+- **需求**：Founder 要求（Beta Stabilization）：0.3.0 (14) 作为 Internal QA Build 上传，标为「待验收测试版本」，不能写成 Release Ready；权限允许就上传并确认实际结果；做 (13) → (14) 升级测试；准备 iPhone 人工验收清单；固定链接发布 V10.117。
+- **文件**：`BETA_RELEASE_PLAN.md`（Gate 0.3.0 (14)、「0.3.0 (14) 真机人工验收清单」21 项、发布记录 0.3.0 (14)）、`agent.md`、`README.md`。没有代码改动。
+- **做了什么**：
+  - Release 归档：`git archive` c9977a1 的干净副本，ARCHIVE SUCCEEDED（`~/Library/Developer/Xcode/Archives/2026-12-05/Capiday 0.3.0 (14).xcarchive`）。Info.plist：`com.capiday.app`、Capiday、0.3.0 (14)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`；包内网页和 `Public/` 一致（只少两个 `manifest.json`，和以前一样），网页 V10.117。
+  - 升级测试：`tools/mac/upgrade-check/run-upgrade.sh 79d32ad c9977a1`（(13) → (14)）。专用模拟器（iPhone 17，iOS 27.2），合成数据，测完已删除。旧版读到的内容和新版第一次、第二次启动读到的**逐字节相同**（md5 一致）：书架顺序、自定义顺序、页属于哪本书、版面哈希、最近删除、设置、7 页正文、日草稿、写一句草稿 + 2 个文件、计划、打卡、Captain、媒体 6/6、schemaVersion 1，没有救援页。
+  - 上传：2026-12-05 11:49 EST，`xcodebuild -exportArchive … ExportOptions-internal.plist -allowProvisioningUpdates` → Upload succeeded / EXPORT SUCCEEDED，「Uploaded package is processing」。只限内部测试。不需要 Apple 登录（Xcode 账号还在）。
+  - 固定链接：只发布和上一版不同的 13 个文件（app.js、styles.css、index.html、shared/i18n.json、js/canvas、export、media、model、page-ratio、pages、restore-safety、trash、whats-new），版本 1796489248-eae0，标签 V10.117；设置 → 更新记录里是 V10.117。publish_files 不能设 description，所以这次没有写「V10.117 · …」那句描述。
+- **决策与原因**：构建号 14，因为 (13) 已上传；Bundle ID、签名、存储键都没动。标「待验收测试版本」是因为 RELEASE_GATE G1、G2、G4 没达标（第 4 轮还有 P0 / P1，修复没有独立 QA 复验和真机）。
+- **运行 / 测试**：模拟器升级测试通过（见上）；归档 Info.plist 和包内网页核对通过。自动化回归结果见上一条 V10.117。**真机：没有任何结果，全部 Pending。**
+- **已知问题**：本机看不到 App Store Connect 的处理状态（处理完成时间 TBD）；真机全部 Pending Device Verification；没修的 P2 和延后项见 BUG_BACKLOG 第 4 轮。
+- **未完成**：Apple 处理完成、发给内部测试者、真机从 (13) 更新、真机清单 21 项、第 6 轮独立 QA 复验第 4 轮修复。
+- **下一步**：Founder 收到处理完成邮件后，从 TestFlight **更新**（不要删除旧 App），按 BETA_RELEASE_PLAN「0.3.0 (14) 真机人工验收清单」验收（先备份，A 节先做）；CAP-165 看截图再决定；然后第 6 轮独立 QA 复验 + 修核心路径 P2。
 
 ### 2026-12-05 — V10.117 Beta Stabilization：第 3 轮修复独立复验、第 4 轮跨模块、第 5 轮全量回归（CAP-120 P0、CAP-154 – 171），构建号 0.3.0 (14)
 
