@@ -62,6 +62,8 @@ export function refitScale(from, to) {
 export function refitSafe(page, to) {
   const from = ratioKey(page);
   if (from === to) return true;
+  // Back to the shape it had, with nothing moved since: it is given back as it was.
+  if (page.ratioOrigin?.ratio === to && samePlaces(page.layers || [], page.ratioOrigin.after)) return true;
   const s = refitScale(from, to);
   if (s >= SAFE_SCALE) return true;
   // Pages without words (photos / videos only) only get smaller, never unreadable.
@@ -75,8 +77,32 @@ export function refitSafe(page, to) {
 // is set. Returns { scale }.
 // `from` defaults to the page's own shape (a layout made for 4:5 is fitted
 // into a square page with from = "4:5").
+// QA r3 (CAP-120): changing a page's shape and changing it back gives the
+// page back exactly as it was. The first change keeps where every item was
+// (page.ratioOrigin: the shape, and each item's x / y / w / h / scale before
+// and after); going back to that shape puts them back — as long as nothing
+// on the page was moved, sized or added in between (then the page is
+// refitted as usual and the old places are let go). Optional field; nothing
+// else reads it.
+const FIT_KEYS = ["x", "y", "w", "h", "scale"];
+const placeOf = (l) => Object.fromEntries(FIT_KEYS.filter((k) => l[k] != null).map((k) => [k, l[k]]));
+const samePlaces = (layers, saved) =>
+  layers.length === Object.keys(saved || {}).length && layers.every((l) => saved[l.id] && FIT_KEYS.every((k) => (l[k] == null && saved[l.id][k] == null) || Math.abs(Number(l[k]) - Number(saved[l.id][k])) < 0.01));
 export function refitLayers(page, to, from = ratioKey(page)) {
   if (!validRatio(to) || from === to) return { scale: 1, changed: false };
+  const layers = page.layers || [];
+  const origin = page.ratioOrigin;
+  if (origin && origin.ratio === to && samePlaces(layers, origin.after)) {
+    for (const l of layers) {
+      for (const k of FIT_KEYS) delete l[k];
+      Object.assign(l, origin.before[l.id]);
+    }
+    delete page.ratioOrigin;
+    setPageRatio(page, to);
+    return { scale: 1, changed: true, restored: true };
+  }
+  const keepOrigin = origin && samePlaces(layers, origin.after) ? origin : null;
+  const before = keepOrigin ? keepOrigin.before : Object.fromEntries(layers.filter((l) => l.id).map((l) => [l.id, placeOf(l)]));
   const hA = 1 / aspectOf(from);
   const hB = 1 / aspectOf(to);
   const s = Math.min(1, hB / hA);
@@ -93,6 +119,8 @@ export function refitLayers(page, to, from = ratioKey(page)) {
       if (Number(l.w) && s < 1) l.w = round(Number(l.w) * s);
     } else if (s < 1) l.scale = round((Number(l.scale) || 1) * s);
   }
+  if (layers.every((l) => l.id)) page.ratioOrigin = { ratio: keepOrigin ? keepOrigin.ratio : from, before, after: Object.fromEntries(layers.map((l) => [l.id, placeOf(l)])) };
+  else delete page.ratioOrigin;
   setPageRatio(page, to);
   return { scale: s, changed: true };
 }

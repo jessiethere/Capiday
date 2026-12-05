@@ -3,6 +3,7 @@
 // words, tags, words placed on the paper, a book's own fields, plus the day's
 // list (habit notes and things done) and my books (name, description, tags).
 import { hasDayPageContent } from "./day.mjs";
+import { shortName } from "./page-label.mjs";
 
 const isPhoto = (ref) => /^(photo|media):/.test(String(ref || ""));
 
@@ -74,7 +75,7 @@ export function searchJournal(state, query, { limit = 60 } = {}) {
       const haystack = fold([...texts, book?.title || "", ...(book?.tags || []).map((t) => `#${t}`)].join("\n"));
       if (!matchesAll(haystack, words)) continue;
       const hit = texts.find((text) => words.some((w) => fold(text).includes(w))) || texts[0] || "";
-      pages.push({ kind: "page", date, momentId: page === day ? null : page.id, time: page === day ? "" : page.time || "", title: page.title || "", snippet: snippet(hit, words), photo: pagePhoto(page, day), bookId: page.bookId || day.bookId || "", ...(isDraft ? { draft: true } : {}) });
+      pages.push({ kind: "page", date, momentId: page === day ? null : page.id, time: page === day ? "" : page.time || "", title: shortName(page.title), snippet: snippet(hit, words), photo: pagePhoto(page, day), bookId: page.bookId || day.bookId || "", ...(isDraft ? { draft: true } : {}) });
     }
     // The day's list: habit notes and things done.
     const listTexts = [

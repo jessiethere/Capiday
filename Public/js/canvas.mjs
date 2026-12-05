@@ -24,10 +24,12 @@ const num = (value, fallback) =>
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 // Paper styles (ids come from shared features.json templates).
 export const PAPERS = ["minimal", "cute", "vintage", "grid", "lined", "kraft", "gingham", "berry", "watercolor"];
-export const formatDuration = (value) =>
-  Number.isFinite(Number(value)) && Number(value) > 0
-    ? `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, "0")}`
-    : "0:00";
+// QA r3 (CAP-098): rounded the same way as the player (voice-skin clock), so
+// one clip says one length everywhere (it was 0:06 here, 0:07 on the page).
+export const formatDuration = (value) => {
+  const s = Number.isFinite(Number(value)) && Number(value) > 0 ? Math.round(Number(value)) : 0;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
 
 export function textCSS(style, fontId, defaultSize, catalog, fallbackColor = "#2F2A26") {
   const size = clamp(Number(style.size) || defaultSize, 10, 60),
@@ -217,7 +219,11 @@ export function backdropOf(page, ctx) {
 // V10.113 (CAP-065): more words than the middle of the page holds (about
 // five lines) — the words then start near the top. CJK counts 1, Latin 0.55.
 const LONG_WORDS = 80;
-function longWords(page) {
+// A text page that only carries on the words of the page before it (接到下一页),
+// with no name of its own.
+const carriesOn = (page) => Boolean(page?.wordsFrom) && !String(page?.title || "").trim();
+export function longWords(page) {
+  if (carriesOn(page)) return true;
   const units = [...String(page?.body || "")].reduce((n, ch) => n + (/[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 1 : ch === "\n" ? 16 : 0.55), 0);
   return units > LONG_WORDS || [...String(page?.title || "")].length > 40;
 }
@@ -253,7 +259,8 @@ export function canvasHTML(page, ctx, options = {}) {
     fixed = `${showPhoto ? `<div class="canvas-photo"${readOnly && photo ? ` data-action="zoom-photo" data-src="${esc(photo)}" role="button" tabindex="0" aria-label="${t("day.zoomPhoto")}"` : ""}>${photo ? `<img src="${esc(photo)}" alt="${t("photo.alt")}">` : `<div class="photo-placeholder"${readOnly ? "" : ` data-action="photo-chooser" data-target="main" role="button" tabindex="0"`}>📷<span>${t(page.layers?.some((l) => l.kind === "photo") ? "photo.mainOptional" : "photo.add")}</span></div>`}</div><div class="canvas-tape"></div>` : ""}${veil}${titleText}<span class="canvas-mood">${esc(page.mood || "")}</span>`;
   } else if (page.layoutTemplate === "text")
     // Text-only Moment: the title and words are set on the paper itself.
-    fixed = `${veil}<div class="canvas-title" ${readOnly ? "" : inline("title", t("moment.titlePlaceholder"), 4000)} style="font-family:${esc(fontFamily(font, catalog))}${esc(styleExtra(page.textStyle))}">${rich(page.title || "", page.titleMarks)}</div><div class="canvas-body" ${readOnly ? "" : inline("body", t("note.bodyPlaceholder"), 4000)} style="font-family:${esc(fontFamily(page.bodyFont || font, catalog))}${esc(styleExtra(page.bodyStyle))}">${rich(page.body || "", page.bodyMarks)}</div>${page.mood ? `<span class="canvas-mood">${esc(page.mood)}</span>` : ""}`;
+    // QA r3 (CAP-089): a page that only carries on the words has no name line.
+    fixed = `${veil}${carriesOn(page) ? "" : `<div class="canvas-title" ${readOnly ? "" : inline("title", t("moment.titlePlaceholder"), 4000)} style="font-family:${esc(fontFamily(font, catalog))}${esc(styleExtra(page.textStyle))}">${rich(page.title || "", page.titleMarks)}</div>`}<div class="canvas-body" ${readOnly ? "" : inline("body", t("note.bodyPlaceholder"), 4000)} style="font-family:${esc(fontFamily(page.bodyFont || font, catalog))}${esc(styleExtra(page.bodyStyle))}">${rich(page.body || "", page.bodyMarks)}</div>${page.mood ? `<span class="canvas-mood">${esc(page.mood)}</span>` : ""}`;
   else if (!dayPage && page.layoutTemplate === "smart")
     // Photos in their own shapes, one line underneath (on a frosted label).
     fixed = readOnly && !page.title ? "" : `<div class="line-strip smart-caption ${page.title ? "" : "empty"}"><div class="line-title ${captionClass(page.title)}" ${readOnly ? "" : inline("title", t("line.placeholder"), 4000)} style="font-family:${esc(fontFamily(font, catalog))}${esc(styleExtra(page.textStyle))}">${rich(page.title || "", page.titleMarks)}</div></div>`;
@@ -278,7 +285,7 @@ export function canvasHTML(page, ctx, options = {}) {
     // V10.113 (CAP-065): a page of many words sets them from the top, so
     // more of them fit (the title smaller, the words below it, not halfway down).
     page.layoutTemplate === "text" && longWords(page) ? "long-words" : "",
-    page.layoutTemplate === "text" && longWords(page) && readOnly && !String(page.title || "").trim() ? "no-title" : "",
+    page.layoutTemplate === "text" && longWords(page) && (readOnly || carriesOn(page)) && !String(page.title || "").trim() ? "no-title" : "",
     !dayPage && page.layoutTemplate === "line" ? "line-page" : "",
     !dayPage && page.layoutTemplate === "smart" ? "smart-page" : "",
     backdrop ? "has-backdrop" : "",

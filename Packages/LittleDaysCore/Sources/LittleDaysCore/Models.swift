@@ -587,6 +587,18 @@ public struct JournalMoment: Codable, Identifiable, Equatable {
     public var dateUncertain: Bool?
     public var importedAt: String?
     public var dateFixedAt: String?
+    /// V10.116 (QA r3, CAP-120): after Book Style changed this page's shape,
+    /// the shape it had and where each item was before and after, so changing
+    /// back gives the page back exactly. Optional; nothing else reads it.
+    public var ratioOrigin: PageRatioOrigin?
+}
+
+/// V10.116 · a page's shape before a Book Style ratio change, with each
+/// item's place (x / y / w / h / scale) before and after, by layer id.
+public struct PageRatioOrigin: Codable, Equatable {
+    public var ratio: String
+    public var before: [String: [String: Double]]
+    public var after: [String: [String: Double]]
 }
 
 /// V10.80 · 每日一问 / Daily prompt: the question's id in the app's question

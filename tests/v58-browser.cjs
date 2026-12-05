@@ -58,7 +58,7 @@ const shots = process.env.SHOTS_DIR || "";
       }
       if (/第一次做蛋糕/.test(await page.locator(".flip-canvas").innerText())) break;
     }
-    const at = await page.locator(".flip-nav span").innerText();
+    const at = await page.locator(".flip-nav .reader-count").innerText();
     if (shots) {
       await page.waitForTimeout(800);
       await page.screenshot({ path: `${shots}/v58-flip.png` });
@@ -69,7 +69,7 @@ const shots = process.env.SHOTS_DIR || "";
     await retitle("第一次做的草莓蛋糕");
     await page.locator('[data-action="save-entry"]').tap();
     await page.waitForSelector(".flip-page:not(.is-cover)");
-    assert.equal(await page.locator(".flip-nav span").innerText(), at, "back on the same page of the book");
+    assert.equal(await page.locator(".flip-nav .reader-count").innerText(), at, "back on the same page of the book");
     assert.match(await page.locator(".flip-canvas").innerText(), /第一次做的草莓蛋糕/, "showing the change");
     assert.equal(await stored(d1), "第一次做的草莓蛋糕");
     // ‹ without saving also comes back to the same page.
@@ -77,7 +77,7 @@ const shots = process.env.SHOTS_DIR || "";
     await page.waitForSelector("#journal-canvas");
     await page.locator('[data-action="studio-back"]').tap();
     await page.waitForSelector(".flip-page:not(.is-cover)");
-    assert.equal(await page.locator(".flip-nav span").innerText(), at);
+    assert.equal(await page.locator(".flip-nav .reader-count").innerText(), at);
     // Later pages: samples have no ✎, my own pages do.
     while (!(await page.locator('[data-action="flip"][data-dir="1"]').isDisabled())) {
       await page.locator('[data-action="flip"][data-dir="1"]').tap();

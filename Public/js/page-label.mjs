@@ -42,6 +42,16 @@ export function clip(text, max = 18) {
   return chars.length > max ? chars.slice(0, max - 1).join("").trimEnd() + "…" : chars.join("");
 }
 
+// QA r3 (CAP-126): the words of a 写一句 / 自己写 page are kept as its title
+// (they are placed on the paper). A title that long is not a name: as a name
+// it shows its first sentence, at most `max` characters.
+export function shortName(title, max = 20) {
+  const text = clean(title);
+  if ([...text].length <= max + 4) return text;
+  const first = text.split(/(?<=[。！？!?…；;])\s*/)[0];
+  return clip(first, max);
+}
+
 const partOfDayKey = (time) => {
   const match = /^(\d{1,2}):\d{2}/.exec(String(time || ""));
   if (!match) return "";
@@ -56,7 +66,7 @@ const partOfDayKey = (time) => {
 // words: false when the words are already shown next to the label.
 export function pageLabel(page, { t, index = null, max = 18, dayPage = false, words: useWords = true } = {}) {
   const title = clean(page?.title);
-  if (title) return { title, label: title, source: "title" };
+  if (title) return { title, label: shortName(title, Math.max(max, 20)), source: "title" };
   const words = useWords ? pageWords(page) : "";
   if (words) return { title: "", label: clip(words, max), source: "words" };
   const { photos, videos, audios } = pageMedia(page, { dayPage });
@@ -85,7 +95,7 @@ export function dayLabel(entry, { t, max = 18 } = {}) {
   if (title) return title;
   const pages = entry?.moments || [];
   const titled = pages.map((page) => clean(page?.title)).find(Boolean);
-  if (titled) return titled;
+  if (titled) return shortName(titled, Math.max(max, 20));
   const words = [entry, ...pages].map((page) => pageWords(page)).find(Boolean);
   if (words) return clip(words, max);
   const photos = [entry, ...pages].reduce((sum, page, i) => sum + pageMedia(page, { dayPage: i === 0 }).photos, 0);

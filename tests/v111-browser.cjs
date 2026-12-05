@@ -249,6 +249,10 @@ const LONG = Array.from({ length: 14 }, (_, i) => `第 ${i + 1} 行：今天的�
     await page.evaluate(() => document.activeElement?.blur?.());
     await page.waitForFunction(() => document.querySelector("#draft-status")?.dataset.state === "saved", null, { timeout: 15000 });
     await page.locator('.sv-top [data-action="save-entry"]').tap();
+    // V10.116 (CAP-082): words still run past the page — 完成 asks first; 直接完成 keeps them (全文 in the reader).
+    await page.waitForSelector("#confirm-dialog[open]");
+    assert.match(await page.locator("#confirm-message").innerText(), /接到下一页/);
+    await page.locator("#confirm-cancel").tap();
     await page.waitForSelector(".reader");
     assert.equal(await label(), `第 ${total - 1} / ${total} 页`, "back where I was");
     assert.match(await page.locator(".reader-page").innerText(), /很长的一页（改）/, "drawn again with what was saved");

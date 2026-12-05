@@ -206,6 +206,12 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(phonePage.pageRatio, "9:16")
         let paperPage = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"m2","title":"","body":""}"#.utf8))
         XCTAssertNil(paperPage.pageRatio)
+        // V10.116 (CAP-120): a page's shape before a Book Style ratio change — optional.
+        XCTAssertNil(paperPage.ratioOrigin)
+        let refitted = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"m3","title":"","body":"","pageRatio":"9:16","ratioOrigin":{"ratio":"4:5","before":{"p1":{"x":35,"y":30,"w":55,"h":36,"scale":1}},"after":{"p1":{"x":35,"y":38.4,"w":55,"h":20.3,"scale":1}}}}"#.utf8))
+        XCTAssertEqual(refitted.ratioOrigin?.ratio, "4:5")
+        XCTAssertEqual(refitted.ratioOrigin?.before["p1"]?["w"], 55)
+        XCTAssertEqual(try JSONDecoder().decode(JournalMoment.self, from: JSONEncoder().encode(refitted)).ratioOrigin, refitted.ratioOrigin)
         // V10.101: Date Tag and Book Style — optional; older books and pages decode with nil.
         let styled = try JSONDecoder().decode(JournalBook.self, from: Data(#"{"id":"b","title":"t","category":"c","color":"sage","cover":"x","bookStyle":{"dateTag":{"show":false,"lang":"en","format":"long","year":true},"frame":"border","folio":"off"}}"#.utf8))
         XCTAssertEqual(styled.bookStyle?.dateTag?.lang, "en")

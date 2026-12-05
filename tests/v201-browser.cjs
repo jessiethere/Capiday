@@ -86,9 +86,10 @@ const check = (name, ok, detail = "") => {
       check("F 其他页面一点没变", JSON.stringify(after[0].pages.filter((_, i) => i !== 1).map((p) => p.json)) === JSON.stringify(others));
       // D · save without any other words; read cover to back.
       await page.locator('[data-action="memory-save"]').tap();
-      await page.waitForSelector('#navigation [data-page="books"]');
+      // V10.116 (CAP-142): a made book opens straight in the reader.
+      await page.waitForSelector("#phone.in-reader");
       const saved = await H.readBooks(page);
-      check("D 不写任何字也能直接保存（保存后在书架上）", saved[0].memory.state === "saved" && (await page.evaluate(() => document.querySelector("#app").textContent)).length > 0);
+      check("D 不写任何字也能直接保存（保存后直接打开这本书）", saved[0].memory.state === "saved" && (await page.evaluate(() => document.querySelector("#app").textContent)).length > 0);
       await page.evaluate((id) => {
         const b = document.createElement("button");
         b.dataset.action = "memory-resume";

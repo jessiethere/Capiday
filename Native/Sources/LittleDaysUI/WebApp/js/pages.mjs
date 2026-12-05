@@ -70,17 +70,27 @@ export function orderPages(pages, book) {
   // page made with 单独成一页, a page moved to another date) goes after the
   // last page of its own day — or before the first later day — not to the
   // very end of the book. Pages already placed never move.
+  // V10.116 (QA r3, Z1/Z2): a custom order need not run by date (e.g. the
+  // newest month first): the page goes right after the page with the
+  // nearest date on or before its own (the last of them), so it lands
+  // among its neighbours in time — not at the top because the first page of
+  // the order happens to be later. A page earlier than every other page goes
+  // just before the earliest one.
   const out = [...placed];
   for (const item of rest) {
     let spot = -1;
-    for (let i = out.length - 1; i >= 0; i--)
-      if (out[i].date === item.date) {
+    let best = "";
+    for (let i = 0; i < out.length; i++) {
+      const d = out[i].date;
+      if (d <= item.date && d >= best) {
+        best = d;
         spot = i + 1;
-        break;
       }
+    }
     if (spot < 0) {
-      const later = out.findIndex((other) => other.date > item.date);
-      spot = later < 0 ? out.length : later;
+      let first = -1;
+      for (let i = 0; i < out.length; i++) if (first < 0 || out[i].date < out[first].date) first = i;
+      spot = first < 0 ? out.length : first;
     }
     out.splice(spot, 0, item);
   }

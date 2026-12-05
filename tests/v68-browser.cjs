@@ -44,7 +44,7 @@ const shots = process.env.SHOTS_DIR || "";
     await page.locator('#choose-dialog [data-bk="yes"]').click(); // V10.40 (C3): say the file was kept
     await page.waitForSelector(".backup-nudge", { state: "detached" });
     await page.locator(".settings-gear").click();
-    assert.match(await page.locator(".backup-when").innerText(), /上次备份[\s\S]*0 天前/);
+    assert.match(await page.locator(".backup-when").innerText(), /上次备份[\s\S]*(0 天前|今天)/);
     passed.push("backup reminder: only once there are 3 days of my own; “Back up” saves the file and the reminder goes; Settings shows the last backup");
 
     // 2. Two weeks later it comes back; × waits a week.

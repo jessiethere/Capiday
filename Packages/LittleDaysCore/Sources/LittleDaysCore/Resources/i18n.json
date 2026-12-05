@@ -7462,12 +7462,12 @@
     "en": "Journals and photos live only on this device. Back up to a file before changing phones or deleting the app."
   },
   "s2.hideTodayShort": {
-    "zh": "可以让首页「今天」只显示页数、不显示照片和文字（在隐私设置里打开，默认关闭）。",
-    "en": "Home’s “Today” can show only the page count — no photos or words (turn it on in Privacy; off by default)."
+    "zh": "打开后，首页「今天」只显示记了几页，不显示照片和文字。",
+    "en": "When on, Home’s “Today” shows only how many pages — no photos or words."
   },
   "s2.shareListShort": {
-    "zh": "默认关闭。打开后，导出的图片和 PDF 会带上当天清单。",
-    "en": "Off by default. When on, exported pictures and PDFs include the day’s list."
+    "zh": "打开后，导出的图片和 PDF 会带上当天清单。",
+    "en": "When on, exported pictures and PDFs include the day’s list."
   },
   "s2.aiShort": {
     "zh": "现在没有 AI，不会发送你的手帐。",
@@ -8276,8 +8276,8 @@
     "en": "Embedded in another page"
   },
   "check.persisted": {
-    "zh": "长期保存（不被自动清理）",
-    "en": "Kept long-term (not auto-cleared)"
+    "zh": "这台设备承诺不自动清理手帐",
+    "en": "This device promises not to clear the journal by itself"
   },
   "check.space": {
     "zh": "已用 / 可用空间",
@@ -9252,16 +9252,16 @@
     "en": "The drawing could not be saved on this device. Try again? (Cancel discards this drawing.)"
   },
   "day.clearLast": {
-    "zh": "删除这一页后，这一天将没有记录。",
-    "en": "After deleting this page, this day will have no record."
+    "zh": "删除这一页后，这一天将没有记录。这一页会放进「最近删除」，30 天内可以恢复。",
+    "en": "After deleting this page, this day will have no record. The page goes to Recently Deleted and can be restored for 30 days."
   },
   "day.clearCoverLast": {
-    "zh": "清空封面后，这一天将没有记录。",
-    "en": "After clearing the cover, this day will have no record."
+    "zh": "清空封面后，这一天将没有记录。它会放进「最近删除」，30 天内可以恢复。",
+    "en": "After clearing the cover, this day will have no record. It goes to Recently Deleted and can be restored for 30 days."
   },
   "day.clearEmpty": {
-    "zh": "这一天的页面都已经删掉了。确定后，这一天将没有记录。",
-    "en": "Every page of this day has been deleted. This day will then have no record."
+    "zh": "这一天的页面都已经删掉了。确定后，这一天将没有记录；删掉的页在「最近删除」里，30 天内可以恢复。",
+    "en": "Every page of this day has been deleted. This day will then have no record; the deleted pages are in Recently Deleted for 30 days."
   },
   "day.cleared": {
     "zh": "这一天已经清空。",
@@ -10470,8 +10470,8 @@
     "en": "{books} journals · {days} days · {pages} pages, drafts, plans, habits and Captain"
   },
   "bk2.media": {
-    "zh": "照片 {photos} · 视频 {videos} · 声音 {sounds}",
-    "en": "Photos {photos} · videos {videos} · sounds {sounds}"
+    "zh": "你自己的照片 {photos} 张 · 视频 {videos} 段 · 声音 {sounds} 段（App 自带的示例图片不用备份）",
+    "en": "Your own photos {photos} · videos {videos} · sounds {sounds} (the app's own sample pictures don't need a backup)"
   },
   "bk2.sizeWorking": {
     "zh": "正在估算大小…",
@@ -10486,8 +10486,8 @@
     "en": "Not included: "
   },
   "bk2.notList": {
-    "zh": "外观和语言、每日提醒、App 锁、个人资料（名字和头像）。手帐数据快照只留在这台设备上。",
-    "en": "appearance and language, the daily reminder, App Lock, your profile (name and picture). Journal snapshots stay on this device only."
+    "zh": "外观和语言、每日提醒、App 锁、个人资料（名字和头像）。App 自动留的旧副本只留在这台设备上。",
+    "en": "appearance and language, the daily reminder, App Lock, your profile (name and picture). The older copies the app keeps by itself stay on this device only."
   },
   "bk2.missingNote": {
     "zh": "有 {count} 个照片或声音文件在这台设备上找不到，备份时会先告诉你是哪几个。",
@@ -11632,8 +11632,8 @@
     "en": "Done"
   },
   "ms.saved": {
-    "zh": "回忆书已经放进我的手帐",
-    "en": "Your memory book is in My Books"
+    "zh": "回忆书做好了，已经放上书架",
+    "en": "Your memory book is made — it's on the shelf"
   },
   "ms.keptDraft": {
     "zh": "回忆书留在书架上了，可以随时回来继续整理",
@@ -12017,8 +12017,8 @@
   "bs.scopeKeep": { "zh": "保留个人调整（推荐）", "en": "Keep my own changes (recommended)" },
   "bs.scopeUnify": { "zh": "统一所有页", "en": "Match every page" },
   "bs.scopeUnifyNote": { "zh": "你单独设置过的纸张、边框、字体也换成整本书的风格；照片、文字、视频、录音和位置都不变。应用前会再问一次，之后可以撤销。", "en": "Paper, frames and fonts you set on single pages change too; photos, words, videos, sounds and where things are stay. You'll be asked first and can undo." },
-  "bs.scopeKeepNote": { "zh": "{count} 页里有你单独设置的纸张、边框或字体，会保留。", "en": "{count} pages have paper, frames or fonts you set yourself; they stay." },
-  "bs.scopeKeepNote1": { "zh": "1 页里有你单独设置的纸张、边框或字体，会保留。", "en": "1 page has paper, frames or fonts you set yourself; they stay." },
+  "bs.scopeKeepNote": { "zh": "有 {count} 页上你自己设置过的纸张、边框或字体不会被改（这些页上你选的其他几项照样更新）。", "en": "On {count} pages, the paper, frames or fonts you set yourself stay (the other choices still apply there)." },
+  "bs.scopeKeepNote1": { "zh": "有 1 页上你自己设置过的纸张、边框或字体不会被改（这一页上你选的其他几项照样更新）。", "en": "On 1 page, the paper, frames or fonts you set yourself stay (the other choices still apply there)." },
   "bs.summaryReal": { "zh": "将更新 {count} 页（共 {total} 页）。之后每一页仍然可以在编辑里单独修改。", "en": "{count} of {total} pages will change. You can still change any page on its own afterwards." },
   "bs.summaryReal1": { "zh": "将更新 1 页（共 {total} 页）。之后每一页仍然可以在编辑里单独修改。", "en": "1 of {total} pages will change. You can still change any page on its own afterwards." },
   "bs.summaryNone": { "zh": "这些选择不会改变任何一页。", "en": "These choices won't change any page." },
@@ -12057,7 +12057,7 @@
   "words.full": { "zh": "全文 ›", "en": "All words ›" },
   "words.fullTitle": { "zh": "这一页的全部文字", "en": "Every word on this page" },
   "words.close": { "zh": "好的", "en": "Done" },
-  "words.over": { "zh": "字放不下了 · 接到下一页 ›", "en": "More words than fit · Continue on the next page ›" },
+  "words.over": { "zh": "后面还有字 · 接到下一页 ›", "en": "More words · Continue on the next page ›" },
   "words.cannotSplit": { "zh": "这一页的字已经放得下", "en": "The words already fit this page" },
   "words.continuedN": { "zh": "放不下的字接到了后面 {count} 页，一个字都没少", "en": "The words that did not fit continue on {count} new pages — every word kept" },
   "words.continuedN1": { "zh": "放不下的字接到了新的一页，一个字都没少", "en": "The words that did not fit continue on a new page — every word kept" },
@@ -12075,5 +12075,26 @@
   "bs.coverKept1": { "zh": "1 个封面保持原样", "en": "1 cover stays as it is" },
   "paste.cut": { "zh": "这里最多放 {max} 个字，还有 {count} 个字没放进来。可以分成两次写。", "en": "This holds up to {max} characters: {count} more didn't fit. You can write the rest separately." },
   "photo.videosSkipped": { "zh": "{count} 段视频没有加入：这里只放照片，视频请用「视频」加入。", "en": "{count} videos weren't added: this takes photos. Add videos with Video." },
-  "photo.videosSkipped1": { "zh": "1 段视频没有加入：这里只放照片，视频请用「视频」加入。", "en": "1 video wasn't added: this takes photos. Add videos with Video." }
+  "photo.videosSkipped1": { "zh": "1 段视频没有加入：这里只放照片，视频请用「视频」加入。", "en": "1 video wasn't added: this takes photos. Add videos with Video." },
+  "drafts.hiddenCount": { "zh": "有 {count} 份草稿", "en": "{count} drafts" },
+  "drafts.hiddenCount1": { "zh": "有 1 份草稿", "en": "1 draft" },
+  "search.more": { "zh": "再看 {count} 条（还有 {left} 条）", "en": "Show {count} more ({left} left)" },
+  "share.pdfParts": { "zh": "一个 PDF 最多 {max} 页。这里有 {count} 页，按书里的顺序分成 {parts} 份，一份一个文件：", "en": "A PDF holds up to {max} pages. These {count} pages come as {parts} files, in the book's order:" },
+  "share.pdfPart": { "zh": "导出第 {n} 份（共 {total} 份）· {count} 页", "en": "Export part {n} of {total} · {count} pages" },
+  "bookShare.made": { "zh": "已做好《{name}》· {count} 页", "en": "Made “{name}” · {count} pages" },
+  "bookShare.made1": { "zh": "已做好《{name}》· 1 页", "en": "Made “{name}” · 1 page" },
+  "pinfo.moveDayAsk": { "zh": "把这一天（封面和 {count} 页）移到 {date}？照片、文字和其他内容都会一起移过去。", "en": "Move this day (its cover and {count} pages) to {date}? Photos, words and everything else go with it." },
+  "pinfo.moveDayAsk1": { "zh": "把这一天（封面和 1 页）移到 {date}？照片、文字和其他内容都会一起移过去。", "en": "Move this day (its cover and 1 page) to {date}? Photos, words and everything else go with it." },
+  "pinfo.dayTaken": { "zh": "{date} 已经有记录了，这一天不能整天移过去。可以选中某一页，在页面信息里把那一页移过去。", "en": "{date} already has pages, so this whole day can't move there. Choose a page and move that page in Page info instead." },
+  "pinfo.dayMoved": { "zh": "这一天已移到 {date}", "en": "This day is now on {date}" },
+  "words.continuedOn": { "zh": "放不下的字接到了后面的页上，一个字都没少", "en": "The words that did not fit carry on into the pages after — every word kept" },
+  "words.overAsk": { "zh": "这一页还有字超出纸面。先把放不下的字接到下一页吗？", "en": "Some words on this page run past the paper. Continue them on the next page first?" },
+  "words.overGo": { "zh": "接到下一页", "en": "Continue on next page" },
+  "words.overDone": { "zh": "直接完成", "en": "Finish anyway" },
+  "status.changed": { "zh": "有修改，还没点完成", "en": "Changed · not finished" },
+  "quick.continueDay": { "zh": "继续看 {date} 的 {count} 页", "en": "Open the {count} pages of {date}" },
+  "share.pickAll": { "zh": "全选", "en": "Select all" },
+  "share.pickNone": { "zh": "全不选", "en": "Select none" },
+  "backup.whenToday": { "zh": "上次备份：{date}（今天）", "en": "Last backup: {date} (today)" },
+  "chip.clips": { "zh": "{count} 段", "en": "{count} clips" }
 }

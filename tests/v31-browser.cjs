@@ -126,8 +126,17 @@ async function openStudioDate(page, nav, date) {
   // The date sits in 页面信息 (More → Page details).
   await studioDetails(page);
   await page.locator("#editor-date").fill(date);
-  await page.waitForFunction((d) => document.querySelector("#editor-date")?.value === d, date);
+  const opened = await page.waitForFunction((d) => document.querySelector("#editor-date")?.value === d, date, { timeout: 3000 }).then(() => true, () => false);
   await studioClose(page);
+  if (opened) return;
+  // V10.116 (CAP-079): on a day that has pages, 页面信息's date moves the day
+  // (after asking). To open another day, go there from the calendar.
+  await page.evaluate(() => document.querySelector("#confirm-dialog[open]")?.close("cancel"));
+  await nav("calendar");
+  await monthOf(page, date);
+  await page.locator(`[data-action="select-date"][data-date="${date}"]`).first().click();
+  await page.locator('.day-detail-top [data-action="edit-date"]').first().click();
+  await page.waitForSelector("#phone.in-studio #journal-canvas");
 }
 const photoGeometry = (layers) =>
   layers

@@ -91,10 +91,10 @@ async function seed(page) {
       await page.waitForFunction(() => /约/.test(document.querySelector("#choose-dialog .bk2-size")?.textContent || ""));
       const intro = await page.locator('#choose-dialog [data-bk2="intro"]').innerText();
       assert.match(intro, /2 天 · 2 页/);
-      assert.match(intro, /照片 2 · 视频 1 · 声音 1/);
-      assert.match(intro, /文件约 [\d.]+ MB/);
+      assert.match(intro, /照片 2 张 · 视频 1 段 · 声音 1 段/); // V10.116 wording
+      assert.match(intro, /文件约 (< )?[\d.]+ MB/);
       assert.match(intro, /不会备份：外观和语言、每日提醒、App 锁/);
-      assert.match(intro, /快照只留在这台设备上/);
+      assert.match(intro, /旧副本只留在这台设备上/);
       assert.doesNotMatch(intro, /JSON/i, "no file-format words");
       assert.match(await page.locator('#choose-dialog [data-action="backup-go"]').innerText(), shell ? /选择保存位置/ : /把备份存成文件/); // V10.113: no 下载 wording
       await page.locator('#choose-dialog [data-action="choose-close"]').click();
@@ -104,7 +104,7 @@ async function seed(page) {
       if (!shell) {
         // B · browser
         let [download] = await Promise.all([page.waitForEvent("download"), SS.backupGo(page)]);
-        assert.match(download.suggestedFilename(), /^Capiday-Backup-\d{4}-\d{2}-\d{2}\.json$/);
+        assert.match(download.suggestedFilename(), /^Capiday-Backup-\d{4}-\d{2}-\d{2}-\d{4}\.json$/);
         const file = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
         assert.equal(file.complete, true);
         assert.equal(file.media.length, 4, "the 2 photos, the sound and the video themselves are in the file");

@@ -431,8 +431,9 @@ export async function renderJournalCanvas(editor, options = {}) {
     if (layer.kind === "video" || layer.kind === "audio") {
       const clip = (editor.media || []).find((item) => item.id === layer.clipId);
       if (clip && layer.kind === "audio") drawAudioTicket(ctx, layer, clip.name, font);
-      // Video frames are drawn live by the video export.
-      if (clip && layer.kind === "video" && !options.skipVideo)
+      // Video frames are drawn live by the video export. QA r3 (CAP-125): a
+      // PDF or a still of a page (videoPoster) shows the video's cover frame.
+      if (clip && layer.kind === "video" && (!options.skipVideo || options.videoPoster))
         drawVideoLayer(ctx, await videoStill(resolvePhoto(clip.source), resolvePhoto(clip.poster || "")), layer);
       ctx.restore();
       continue;

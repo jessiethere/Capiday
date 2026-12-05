@@ -4,6 +4,34 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.116",
+    date: "2026-12-05",
+    zh: {
+      title: "长文字一次排好；隐私开关也藏住草稿；日历按书筛选更彻底",
+      items: [
+        "打开「首页隐藏今天的内容」后，首页的草稿卡片也只写有几份草稿，不再露出正文。",
+        "长文字点一次「接到下一页」，整篇从第一页往后都排好，每一页都在纸面里；A+、A− 对整篇一起生效；撤销一步退一步。「完成」前还有字超出纸面会先问你。",
+        "随手写 200 字以内不再提示放不下；空的标题只占一小行；接续页不再出现「起个名字」。「自己写」的长文在顶栏和搜索里只显示第一句。",
+        "日历选了某本手帐后，当天的页、页数和「这个月留下了几天」都只算这本；从日历补记默认放进这本（或你最近写的那本）。补记完点「完成」，从这一天的第 1 页开始看。",
+        "改了已完成的一天还没点「完成」时，工作室会写「有修改，还没点完成」，草稿卡片写对所在的书。PDF 超过上限可以分成几份导出，打开日期时每页都印日期，视频页带封面。",
+        "删除时「删除」是红色、和「取消」一样大，写明 30 天内可以恢复；阅读器顶部和底部点一下只显示工具条，不翻页，并显示这一页的日期；不是今年的日期会写上年份。",
+        "回忆书做好后直接打开这本书；贴纸默认是添加（「换一个」才替换），新贴纸不会叠在旧的上面；回忆卡片可以全选 / 全不选；备份文件名带上时间，说明更好懂。",
+      ],
+    },
+    en: {
+      title: "Long writing flows in one tap; the privacy switch hides drafts too; the calendar filter goes all the way",
+      items: [
+        "With Hide today on Home switched on, Home's drafts card only says how many drafts there are — no words.",
+        "One tap of Continue on next page re-flows the whole piece from its first page, so every page fits the paper; A+ and A− change the whole piece; each Undo takes back one step. Done asks first if words still run past the paper.",
+        "A quick note of up to 200 characters no longer says it doesn't fit; an empty name takes one small line; continued pages have no name line. Long Write your own text shows only its first sentence in the top bar and search.",
+        "With a journal chosen on the Calendar, the day's pages, page counts and “days kept this month” count only that journal, and a page added there goes into it (or the one you wrote in last). After Done, a backfilled day opens on its first page.",
+        "A finished day with changes not yet done says “Changed · not finished”, and the drafts card names the right journal. A PDF over the limit can be exported in parts; with Dates on, every page carries its date; video pages show their cover.",
+        "Delete is red and as large as Cancel, and says it can be restored for 30 days. In the reader, a tap at the top or bottom shows the controls instead of turning the page, and the page's date is shown; dates of other years show the year.",
+        "A finished memory book opens right away; stickers are added by default (Swap replaces) and land apart; memory cards have Select all / none; backup files carry the time and plainer notes.",
+      ],
+    },
+  },
+  {
     version: "10.115",
     date: "2026-12-04",
     zh: {
