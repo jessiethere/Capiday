@@ -136,3 +136,82 @@ test("round 3: the fixes are wired in the App (code checks)", () => {
   assert.match(app, /if \(bookCounts\(state\(\), bookId\)\.pages\) openReader\(bookId\)/);
   assert.doesNotMatch(i18n["ms.saved"].zh, /我的手帐/);
 });
+
+test("CAP-120 (QA r4 N1): an edit while 9:16 does not shrink the page on the way back, round after round", async () => {
+  const { contentScale } = await import("../Public/js/page-ratio.mjs");
+  const page = () => ({ layers: [{ id: "p", kind: "photo", x: 30, y: 20, w: 40, h: 30 }, { id: "t", kind: "text", x: 50, y: 80, scale: 1 }, { id: "s", kind: "sticker", x: 80, y: 90, scale: 1 }] });
+  const a = page();
+  for (let i = 0; i < 4; i++) {
+    refitLayers(a, "9:16");
+    a.layers[2].x += 1; // moved while 9:16
+    refitLayers(a, "4:5", "9:16");
+  }
+  assert.equal(a.layers[0].w, 40, "the photo keeps its size");
+  assert.equal(a.layers[1].scale, 1, "the words keep their size");
+  assert.ok(Math.abs(a.layers[0].y - 20) < 0.05 && Math.abs(a.layers[1].y - 80) < 0.05);
+  // A 9:16 page that really fills its height still fits 4:5 by shrinking.
+  const tall = { pageRatio: "9:16", layers: [{ id: "a", kind: "photo", x: 50, y: 5, w: 40, h: 8 }, { id: "b", kind: "photo", x: 50, y: 95, w: 40, h: 8 }] };
+  assert.ok(contentScale(tall, "9:16", "4:5") < 0.75);
+});
+
+test("CAP-120 (QA r4 N2): a page the App laid out keeps its layout for the way back (code checks)", () => {
+  assert.match(app, /m\.ratioRelaid\?\.ratio === shape && m\.ratioRelaid\.look === lookHash\(m\)/);
+  assert.match(app, /if \(relaidFrom\) m\.ratioRelaid = \{ \.\.\.relaidFrom, look: lookHash\(m\) \}/);
+  assert.match(app, /const RELAID_KEYS = \["layers"/);
+});
+
+test("CAP-156 / CAP-155 (QA r4): a break before the cut is kept; words past a name line go on in the words (code checks)", () => {
+  assert.match(app, /const join = \/\\n\/\.test\(\(\/\\s\*\$\/\.exec\(text\.slice\(0, cut\)\)/);
+  assert.match(app, /if \(key === "title" && !placed\) \{/);
+});
+
+test("QA r4 Z4-3: a newest-first custom order takes a new or moved-in page among its neighbours", () => {
+  const pages = [item("2026-11-26", "a"), item("2026-11-20", "b"), item("2026-11-09", "c"), item("2026-11-07", "d"), item("2026-10-27", "e")];
+  const book = { pageOrder: "custom", customOrder: ["2026-11-26|a", "2026-11-20|b", "2026-11-09|c", "2026-11-07|d", "2026-10-27|e"] };
+  const out = orderPages([...pages, item("2026-12-05", "today"), item("2026-11-08", "back"), item("2026-11-20", "same")].sort((x, y) => x.date.localeCompare(y.date)), book).map((p) => p.moment.id);
+  assert.deepEqual(out, ["today", "a", "b", "same", "c", "back", "d", "e"]);
+  // Placed pages never move.
+  assert.deepEqual(orderPages(pages, book).map((p) => p.moment.id), ["a", "b", "c", "d", "e"]);
+});
+
+test("QA r4 X3: a page back from 最近删除 returns to its place in a custom order", async () => {
+  const Trash = await import("../Public/js/trash.mjs");
+  let n = 0;
+  const makeId = () => `id${++n}`;
+  const m = (id) => ({ id, title: id, body: "words " + id, bookId: "kid", layers: [], media: [] });
+  const state = {
+    books: [{ id: "kid", title: "孩子成长", pageOrder: "custom", customOrder: ["2026-11-26|p1", "2026-11-20|p2", "2026-11-14|p3", "2026-11-01|p4"] }],
+    entries: [
+      { id: "e1", date: "2026-11-26", bookId: "kid", moments: [m("p1")], layers: [], media: [] },
+      { id: "e2", date: "2026-11-20", bookId: "kid", moments: [m("p2")], layers: [], media: [] },
+      { id: "e3", date: "2026-11-14", bookId: "kid", moments: [m("p3")], layers: [], media: [] },
+      { id: "e4", date: "2026-11-01", bookId: "kid", moments: [m("p4")], layers: [], media: [] },
+    ],
+    drafts: {},
+    trash: [],
+  };
+  const [gone] = Trash.trashPages(state, ["2026-11-20|p2"], { makeId });
+  // The order was saved again without it (as 管理页面 does).
+  state.books[0].customOrder = state.books[0].customOrder.filter((k) => k !== "2026-11-20|p2");
+  const r = Trash.restoreItem(state, gone.id, { makeId });
+  assert.equal(r.ok, true);
+  assert.deepEqual(state.books[0].customOrder, ["2026-11-26|p1", "2026-11-20|p2", "2026-11-14|p3", "2026-11-01|p4"]);
+});
+
+test("QA r4 L1 / C1 / CAP-157: code checks", () => {
+  assert.doesNotMatch(app, /text\.slice\(0, 500\)/, "a text box keeps up to WORDS_MAX, never only 500");
+  assert.match(app, /words-full-studio/);
+  assert.match(app, /Array\.isArray\(page\.tags\) \? page\.tags : \[\]/);
+  assert.match(app, /function backupState\(\)/);
+  assert.equal(i18n["words.overLayer"].zh.includes("字都在"), true);
+});
+
+test("QA r4 X5 / C1: a page added to a day has its own time and the plain page fields", async () => {
+  const { addPageToDay } = await import("../Public/js/model.mjs");
+  const s = { entries: [{ id: "e", date: "2026-12-05", bookId: "daily", updatedAt: "2020-01-01T08:00:00.000Z", moments: [{ id: "a", bookId: "daily", updatedAt: "2020-01-01T08:00:00.000Z" }] }], drafts: {} };
+  const page = addPageToDay(s, "2026-12-05", { id: "b", title: "读书", bookId: "reading", layers: [], media: [] });
+  assert.ok(page.updatedAt > "2020-01-01T08:00:00.000Z", "newer than the other journal's page that day");
+  assert.deepEqual(page.tags, []);
+  assert.equal(page.mood, "");
+  assert.equal(page.bookId, "reading");
+});

@@ -121,17 +121,21 @@ const helpers = (page) => {
       ),
   };
 };
-async function openStudioDate(page, nav, date) {
-  await nav("studio");
-  // The date sits in 页面信息 (More → Page details).
-  await studioDetails(page);
-  await page.locator("#editor-date").fill(date);
-  const opened = await page.waitForFunction((d) => document.querySelector("#editor-date")?.value === d, date, { timeout: 3000 }).then(() => true, () => false);
-  await studioClose(page);
-  if (opened) return;
-  // V10.116 (CAP-079): on a day that has pages, 页面信息's date moves the day
-  // (after asking). To open another day, go there from the calendar.
-  await page.evaluate(() => document.querySelector("#confirm-dialog[open]")?.close("cancel"));
+// QA r4 (test audit): one path per call, no silent fallback.
+// "field": a blank day — 页面信息's date opens that day (CAP-079 keeps this).
+// "calendar": today has pages, so that date field would move the whole day
+// (CAP-079, asked first; tested in v222); another day is opened from the calendar.
+async function openStudioDate(page, nav, date, via = "field") {
+  if (via === "field") {
+    await nav("studio");
+    // The date sits in 页面信息 (More → Page details).
+    await studioDetails(page);
+    await page.locator("#editor-date").fill(date);
+    await page.waitForFunction((d) => document.querySelector("#editor-date")?.value === d, date);
+    assert.equal(await page.locator("#confirm-dialog[open]").count(), 0, "a blank day is opened, never moved");
+    await studioClose(page);
+    return;
+  }
   await nav("calendar");
   await monthOf(page, date);
   await page.locator(`[data-action="select-date"][data-date="${date}"]`).first().click();
@@ -311,7 +315,7 @@ async function noOverflow(page, label) {
     entry = (await read()).entries.find((e) => e.date === D1);
     assert.deepEqual(photoGeometry(entry.layers), geometry);
     assert.deepEqual(entry.layers.map((l) => l.id), order);
-    await openStudioDate(page, nav, D1);
+    await openStudioDate(page, nav, D1, "calendar");
     await page.waitForFunction(() => document.querySelectorAll('.photo-layer img[src^="blob:"]').length === 5);
     const domOrder = await page.$$eval("#journal-canvas [data-layer]", (els) => els.map((el) => el.dataset.layer));
     assert.deepEqual(domOrder, order);
@@ -609,7 +613,7 @@ async function noOverflow(page, label) {
       await page.waitForSelector(".day-detail");
       await noOverflow(page, `day detail ${width}`);
       await page.locator('[data-action="day-back"]').click();
-      await openStudioDate(page, nav, D1);
+      await openStudioDate(page, nav, D1, "calendar");
       await page.locator(`[data-action="select-moment"][data-moment="${gymId}"]`).first().click();
       await noOverflow(page, `studio moment ${width}`);
       await nav("growth");

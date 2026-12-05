@@ -11,6 +11,7 @@
 
 ## 当前状态
 
+- **Beta Stabilization 第 3 轮复验 + 第 4 / 5 轮（2026-12-05，V10.117，构建号 0.3.0 (14)）**：Founder 决定 CAP-132（首页先显示最近写过内容的那本）、CAP-105（「今天」默认保留）、CAP-120（独立复验，发现 N1 / N2 达到 P0 条件，已修）、E025（不自动接页，但四项保证）、CAP-126（行距技术债；PDF 漏字按数据完整性另修 → CAP-154）。修了 P1 4 条（CAP-154、157、158、159）、P2 / P3 十几条（CAP-155、156、160 – 171，继续 111、127、136）。全部 Browser Tested；CAP-158 另有 iOS Simulator Verified；**没有独立 QA 复验、没有真机**；不是 Release Ready，0.3.0 (14) 只作「待验收测试版本」。详见 BUG_BACKLOG「Beta Stabilization」小节、RELEASE_GATE 第 4 节、BETA_RELEASE_PLAN Gate (14)。
 - **QA 第 3 轮（2026-12-05，V10.116，CAP-118 – 153）**：长期用户 + 大量数据。修了新 P0 1 条（CAP-118 隐私）、P1 6 条（CAP-119 – 124）和重开 / 继续的 067、077 – 079、082；P2 修 15 条、部分 3 条；P3 只改 149 文案。CAP-132、105 默认值、120 是否 P0、E025、126 行距等 Founder。全部是开发自测（Browser Tested），等第 4 轮独立 QA 复验；没有模拟器运行或真机结果。详见 BUG_BACKLOG「第 3 轮」小节和 RELEASE_GATE。
 - **QA 第 2 轮（2026-12-04，V10.115，CAP-077 – 117）**：修了 P0 候选 1 条（CAP-080，要真机）和 P1 12 条（含重开的 065、067），P2 / P3 一批；Enhancement E014 – E022 等 Founder。全部是浏览器验证，没有真机结果；下一步是第 3 轮（独立 QA 复验 + 一年的数据）。详见 BUG_BACKLOG「第 2 轮」小节和 RELEASE_GATE。
 - **V10.113 四位模拟用户试用（2026-12-04，CAP-065 – CAP-073）**：长字分页 / 看全文 / 接到下一页；空白页自动去掉；标题回车跳正文；自定义顺序外的页按日期插入、按拍摄时间整理按天；回忆书没有时间的照片单独成页「待确认」、封面用旅行月份；整本书风格保持滚动；阅读器点照片先出工具栏；写一句照片立即登记。提案 CAP-E007 – E013 等 Founder 决定。真机未验证。
@@ -96,6 +97,60 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-05 — V10.117 Beta Stabilization：第 3 轮修复独立复验、第 4 轮跨模块、第 5 轮全量回归（CAP-120 P0、CAP-154 – 171），构建号 0.3.0 (14)
+
+- **需求**：Founder 2026-12-05「Beta Stabilization」：按决定实施 CAP-132 / 105 / 120 / E025 / 126；独立 QA 复验第 3 轮修复（含审查改过的测试）；第 4 轮跨模块；第 5 轮 15 条核心路径全量回归；iOS 模拟器验证；升级 (13) → (14)；准备 TestFlight 0.3.0 (14)（待验收测试版本）。不加新功能，不碰账户 / 服务器 / 云端。
+- **Founder 决定的实施**：
+  - CAP-132：`homeLibraryHTML` 用 `writtenAt`（精确到时间）找最近写过真实内容的那本作为「正在记录」；都没写时是书架第一本 + 空状态；只读，不改 `state.books` 顺序。替换 CAP-021。
+  - CAP-105：「今天」默认显示，关掉的设置保留；没有加打卡压力或提醒。
+  - CAP-120：独立复验发现 N1（手排的页在 9:16 被挪过，每次回 4:5 都整体缩小）和 N2（自动排的页三次来回回不到原样）→ 按 P0 修：`page-ratio.mjs` 新 `contentScale`（按内容实际占的范围缩）；`styleOnePage` 改比例前存 `ratioRelaid = { ratio, keep, look }`（版面快照 + 指纹），回来时指纹一致就原样放回，不再重跑整本书风格。新可选字段 `ratioRelaid`（`Models.swift` + Core 测试）。
+  - E025：不自动接页；CAP-158 补上文字框的四项保证。
+  - CAP-126：行距不统一，记技术债；检查 PDF 时发现真的漏字 → CAP-154 按数据完整性修。
+- **改了什么（文件）**：
+  - `Public/js/export.mjs`：CAP-154（`wrapText` / `wrapRich` 每行都画、新 `fitRich`、文字框按行数缩字而不是截掉、一句话条 / 说明条 / 习惯卡往上长）；文字框在页面靠下时挪回纸内（L5）；读不出来的图用空白框（`pagePicture`，CAP-162）。
+  - `Public/app.js`：CAP-155 / 156（标题多出的字接进正文；接页保留换行）；CAP-120 N2；CAP-157（`backupState()`、`runRestore` 合并草稿和隐私开关、预览数草稿）；CAP-158（文字框和转成自由排版都按 `WORDS_MAX` 4000，超出纸面的提示 `words.overLayer`，「完成」不对文字框问接页）；CAP-159（`writeCardHTML` 的 tags 保护）；CAP-161（打开草稿先读照片）；CAP-163（`unfinishedMemoryIds` / `homeState`，书架「还没做完」）；CAP-164（`unsavedDraftPages` + `quick.leftAsk`）；CAP-166（短句略缩字号留在照片下）；P2 / P3 一批（红色危险按钮、`day.clearLastN`、`hideToast` / `hideToastOnPageChange`、`changeSig`、月份天数、草稿选择框的隐私、阅读器提示淡出后移除、恢复这一天按钮）。
+  - `Public/js/model.mjs`：`addPageToDay` 给新页补齐普通字段（`normalizeMoment`）并写 `updatedAt`（C1、X5）。
+  - `Public/js/pages.mjs`：明显「最新在前」的自定义顺序按倒序插入（Z4-3）。
+  - `Public/js/trash.mjs`：删除时记下 `orderAround`，恢复时放回原处（X3）；`movePages` 不再把移进来的页放到最后。
+  - `Public/js/media.mjs`、`Public/js/restore-safety.mjs`：备份里的草稿媒体和数量。
+  - `Public/js/page-ratio.mjs`：`contentScale`。
+  - `Public/styles.css`：还没做完的回忆书说明、恢复这一天按钮、管理页面卡片（CAP-133）等。
+  - `Public/js/whats-new.mjs`：V10.117。
+  - i18n：`words.overLayer`、`bookShare.missingPics`、`shelf.memoryMaking`、`quick.leftAsk(1)`、`quick.leftOpen`、`quick.leftNew`、`day.clearLastN`、`discard.ok`、`bs.scopeKeepNote(1)` 改写、`pinfo.moveDayAsk0`。
+  - `Packages/LittleDaysCore`：`ratioRelaid`（可选）、`TrashItem.pages` 注释加 `orderAround`；Core 测试。
+  - `Native/LittleDays.xcodeproj`：`CURRENT_PROJECT_VERSION` 13 → 14（Bundle ID、签名、存储键不变）。
+  - 测试：新 `tests/v222-browser.cjs`、`v223-browser.cjs`、`v224-browser.cjs`（A – J）、`v225-browser.cjs`；`tests/v221.test.mjs` 加 5 项；第 3 轮审查收紧 v68 / v163 / v201 / v31 / v174 / v102；本轮行为变化改了 v111、v121、v217（及 `v217-seed.cjs`），断言没有放宽（理由见 BUG_BACKLOG「第 4 轮修复的验证」）。
+  - `tools/mac/upgrade-check/seed.js`、`read.js`：(13) → (14) 多查书架顺序、自定义顺序、每页所在的书、手排图层、最近删除、设置。
+- **第 3 轮复验**：24 条 Browser Verified；CAP-097、127、130、135、136、137、139、081、089、063、107、111、096 部分 / 没修好（本轮修了 111、127、136、063，其余延后）；改过的测试审查发现 4 处断言太宽（已收紧），没有被掩盖的回归。
+- **第 4 轮**：四位模拟用户（升级、离线、强退、备份恢复、两本书不串都正常）；新问题按 PM 分级进 BUG_BACKLOG（CAP-154 – 193）。
+- **第 5 轮 · 15 条核心路径**（B = Browser Tested / 自动化，S = iOS Simulator，D = 要真机）：
+  1. 安装与第一本手帐：B 通过；D 待。
+  2. 多本手帐与书架顺序：B 通过（v174、v102、v224 H）。
+  3. 首页快速记录：B 通过（v224 I、v111）。
+  4. 照片 / 视频 / 声音 / 文字编辑：B 通过；S 文字框 754 字；录音、播放 D 待。
+  5. 回忆工坊与多日回忆书：B 通过（v201、v224 H）。
+  6. 日期、页面顺序、自定义排列：B 通过（v220、v222、v217、v218、v221.test）。
+  7. 全屏阅读与翻页：B 通过；S 656 页翻页；边缘点按 D 待。
+  8. PDF 导出与分享：B 通过（v223、v224 F、v53 / 61 / 106 / 180 / 208 / 217 / 220）；分享面板 D 待。
+  9. 草稿、删除与恢复：B 通过（v224 D / G / I、v225）。
+  10. 离线：四人在浏览器里离线写页 / 导出正常；CAP-172（离线选照片网页崩溃）D 待。
+  11. 强退和重开：S 通过（完成后 0.25 秒强退，页已存、不是草稿、没有救援页）；D 待。
+  12. 备份与恢复：B 通过（v163、v121、v68、v224 D）；真实媒体 D 待。
+  13. 从旧版本升级：浏览器（V10.116 资料在新版打开一致）；模拟器 (13) → (14) 见下一条日志。
+  14. 中英文切换：B 通过（v225 Ben 等英文测试）。
+  15. 大量数据性能：S 656 页：首页约 1.5 秒，日历 / 书架 / 阅读器 / 管理页面约 0.5 秒，翻 10 页 27 ms，搜索 11 ms。
+- **运行 / 测试**：
+  - 浏览器 158 个脚本（4 并发）：155 个第一次通过；v195、v203 负载超时，单独重跑通过；v217 C6 是测试按旧缩放规则（整页高度比例）写的，加了一页真正占满 9:16 的页后通过（C4 对这页另查它保持 9:16）。改动 whats-new 后重跑相关的 v52 / 104 / 106 / 111 / 163 / 201 / 221 全部通过。
+  - `node --test tests/*.test.mjs` 471/471；Python 外壳 25/25；`sync_native_web.py --check` 一致；`swift test` 9/9。
+  - iOS 模拟器（Capiday QA r4，Debug BUILD SUCCEEDED）：文字框 754 字存下、提示出现、PDF 754 字 0 个在纸外；强退；656 页性能。
+- **已知问题 / 未完成**：
+  - 没有独立 QA 复验第 4 轮修复；没有真机。
+  - 核心路径 P2 未修：CAP-185、186、189、191、173；第 3 轮部分修好的 130 / 139 / 097 / 135 / 081 / 089。
+  - CAP-165（9:16 时改过的页回 4:5 整体缩小）交 Founder 判断是否算「无法恢复的版面损坏」。
+  - CAP-172（离线选照片崩溃）、CAP-181（PDF 英文断词）要真机看。
+  - 一批 P3 延后（BUG_BACKLOG 有理由）。
+- **下一步**：Release 归档 + 升级测试 + 上传 0.3.0 (14)（下一条日志）；Founder 真机验收；第 6 轮独立 QA 复验第 4 轮修复 + 修核心路径 P2。
 
 ### 2026-12-05 — V10.116 QA 第 3 轮：长期用户 + 大量数据（CAP-118 – CAP-153，重开 / 继续 063、067、077 – 079、082、089、094、097、098、105）
 

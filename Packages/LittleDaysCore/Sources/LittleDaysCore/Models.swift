@@ -209,7 +209,8 @@ public struct TrashItem: Codable, Equatable {
     /// kind "book": the book as it was, and its place on the shelf.
     public var book: JSONValue?
     public var shelfIndex: Int?
-    /// [{ date, momentId, at, entry, draft }]: momentId "" = the day's own page.
+    /// [{ date, momentId, at, entry, draft, orderAround? }]: momentId "" = the day's own page;
+    /// orderAround (QA r4 X3): the keys around it in its book's custom order.
     public var pages: [JSONValue]?
     /// [{ role, day }]: days that held nothing but these pages.
     public var shells: [JSONValue]?
@@ -591,6 +592,11 @@ public struct JournalMoment: Codable, Identifiable, Equatable {
     /// the shape it had and where each item was before and after, so changing
     /// back gives the page back exactly. Optional; nothing else reads it.
     public var ratioOrigin: PageRatioOrigin?
+    /// V10.117 (QA r4, CAP-120): a page the App laid out again for a new
+    /// shape keeps its shape and layout before (`ratio`, `look`, `keep`:
+    /// layers and look fields), so changing back gives it back exactly.
+    /// Optional; free-form JSON.
+    public var ratioRelaid: JSONValue?
 }
 
 /// V10.116 · a page's shape before a Book Style ratio change, with each

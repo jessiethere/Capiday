@@ -89,6 +89,9 @@ const check = (name, ok, detail = "") => {
       // V10.116 (CAP-142): a made book opens straight in the reader.
       await page.waitForSelector("#phone.in-reader");
       const saved = await H.readBooks(page);
+      const readerText = await page.locator("#app").innerText();
+      check("D CAP-142 打开的就是刚做好的这本（封面写着它的书名）", readerText.includes(saved[0].title), JSON.stringify({ title: saved[0].title, text: readerText.slice(0, 120) }));
+      check("D CAP-142 提示里不出现「我的手帐」", !/我的手帐/.test(await page.locator("#toast").innerText().catch(() => "")));
       check("D 不写任何字也能直接保存（保存后直接打开这本书）", saved[0].memory.state === "saved" && (await page.evaluate(() => document.querySelector("#app").textContent)).length > 0);
       await page.evaluate((id) => {
         const b = document.createElement("button");

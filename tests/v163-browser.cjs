@@ -92,7 +92,9 @@ async function seed(page) {
       const intro = await page.locator('#choose-dialog [data-bk2="intro"]').innerText();
       assert.match(intro, /2 天 · 2 页/);
       assert.match(intro, /照片 2 张 · 视频 1 段 · 声音 1 段/); // V10.116 wording
-      assert.match(intro, /文件约 (< )?[\d.]+ MB/);
+      assert.match(intro, /你自己的照片 2 张 · 视频 1 段 · 声音 1 段/);
+      assert.match(intro, /文件约 < 0\.1 MB/, "this tiny synthetic journal is under 0.1 MB, never 0 MB");
+      global.__est = Number(await page.locator('#choose-dialog [data-bk2="intro"]').getAttribute("data-est"));
       assert.match(intro, /不会备份：外观和语言、每日提醒、App 锁/);
       assert.match(intro, /旧副本只留在这台设备上/);
       assert.doesNotMatch(intro, /JSON/i, "no file-format words");
@@ -104,8 +106,10 @@ async function seed(page) {
       if (!shell) {
         // B · browser
         let [download] = await Promise.all([page.waitForEvent("download"), SS.backupGo(page)]);
-        assert.match(download.suggestedFilename(), /^Capiday-Backup-\d{4}-\d{2}-\d{2}-\d{4}\.json$/);
-        const file = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+        assert.match(download.suggestedFilename(), /^Capiday-Backup-\d{4}-\d{2}-\d{2}-\d{6}\.json$/);
+        const raw = fs.readFileSync(await download.path());
+        if (global.__est) assert.ok(Math.abs(global.__est - raw.length) / raw.length < 0.15, `estimate ${global.__est} vs file ${raw.length}`);
+        const file = JSON.parse(raw.toString("utf8"));
         assert.equal(file.complete, true);
         assert.equal(file.media.length, 4, "the 2 photos, the sound and the video themselves are in the file");
         await page.waitForSelector('#choose-dialog[open] [data-bk2="downloaded"]');

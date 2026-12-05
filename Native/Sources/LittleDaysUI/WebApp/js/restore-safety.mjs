@@ -66,7 +66,8 @@ export function summarize(state) {
     days: own.length,
     dates: own.map((e) => e.date).sort(),
     pages,
-    drafts: Object.keys(state.drafts || {}).length,
+    // QA r4 (CAP-157): with the 自己写 drafts a backup carries.
+    drafts: Object.keys(state.drafts || {}).length + (Array.isArray(state.jotDrafts) ? state.jotDrafts.length : 0),
     plans,
     habits: (state.habits || []).length,
     checks: (state.checks || []).length,

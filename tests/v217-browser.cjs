@@ -1,5 +1,5 @@
 // V10.112 · CAP-063 / CAP-064 / CAP-E005 / CAP-E006 (Founder decisions,
-// 2026-12-04). Chromium, synthetic data only (tests/v217-seed.cjs: a 22-page
+// 2026-12-04). Chromium, synthetic data only (tests/v217-seed.cjs: a 23-page
 // journal with auto-layout pages, pages arranged by hand, a photo
 // background, a white text card, fonts and frames chosen by hand).
 //  A · 管理页面与顺序 (CAP-E005 / CAP-064)
@@ -310,7 +310,9 @@ async function ratio(browser) {
   await page.waitForSelector(".hero");
   let mix = await mixPages(page);
   s = await read(page);
-  check("C4 旧手帐升级后仍是 4:5（不自动改比例）", !s.books.find((b) => b.id === "mix").pageRatio && mix.every((m) => !m.pageRatio));
+  // The one page made in 9:16 (seed "tall", V10.117) keeps its own shape.
+  const isTall = (m) => (m.layers || []).some((l) => l.text === "最上面的一行字");
+  check("C4 旧手帐升级后仍是 4:5（不自动改比例）", !s.books.find((b) => b.id === "mix").pageRatio && mix.filter((m) => !isTall(m)).every((m) => !m.pageRatio) && mix.filter(isTall).every((m) => m.pageRatio === "9:16"));
   // C5 4:5 → 9:16.
   const before = mix;
   await fire(page, "book-style-open", { book: "mix" });

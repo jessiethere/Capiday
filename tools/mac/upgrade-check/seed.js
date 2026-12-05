@@ -56,6 +56,20 @@ const work = (async () => {
   // into little-days.jot-drafts; its words and files must come through whole.
   ids.jotVoice = await m.put(new Blob([new Uint8Array(4000).map((_, i) => (i * 7) & 255)], { type: "audio/mp4" }), { kind: "audio", name: "synthetic jot voice", duration: 2 }, null);
   localStorage.setItem("little-days.jot", JSON.stringify({ from: "prompt", date: "2026-11-13", prompt: { id: "q-up", text: "合成问题" }, text: "合成草稿：还没写完的一句", voice: { mediaId: ids.jotVoice, name: "声音", mime: "audio/mp4", size: 4000, duration: 2 }, photos: [{ reference: "media:" + ids.p3, name: "synthetic p3" }], book: "up-book", at: "2026-11-13T09:30:00.000Z" }));
+  // (13) → (14), Founder 2026-12-05: a second journal with its own custom
+  // page order, put first on the shelf; hand-placed (rotated) layers to check
+  // no old page is laid out again; a page in Recently Deleted; settings.
+  s.books = [{ ...base, id: "up-book2", title: "升级测试二", category: base.category || "daily", pageOrder: "custom", customOrder: ["2026-11-09|u8", "2026-11-08|u7"] }, ...s.books.filter((b) => b.id !== "up-book2")];
+  const free = (id, x, y, r) => ({ ...photo(id, ids.p3), x, y, w: 37.5, h: 28.25, rotation: r, scale: 1.13, z: 3 });
+  const pg2 = (id, title, layers) => ({ ...pg(id, title, "第二本正文 " + id, layers), bookId: "up-book2", layoutEdited: true });
+  s.entries.push({ ...day("2026-11-08", [pg2("u7", "自由排版", [free("f1", 31.5, 22.25, -7), { id: "t1", kind: "text", text: "手写的字", x: 61.25, y: 70.5, scale: 1.37, rotation: 4, z: 4 }])]), id: "up-2026-11-08", bookId: "up-book2" });
+  s.entries.push({ ...day("2026-11-09", [pg2("u8", "第二本另一页", [free("f2", 44.5, 55.75, 11)])]), id: "up-2026-11-09", bookId: "up-book2" });
+  s.entries.push({ ...day("2026-11-07", [pg("u9", "要删除的页", "这一页在最近删除里", [photo("l9", ids.p2)])]), id: "up-2026-11-07" });
+  try {
+    const Trash = await import("./js/trash.mjs");
+    Trash.trashPages(s, ["2026-11-07|u9"], { makeId: () => "up-trash-1" });
+  } catch (e) { stage = "trash: " + e.message; }
+  for (const [k, v] of [["little-days.hide-today", "1"], ["little-days.reader-controls", "always"], ["little-days.language", "zh-CN"]]) localStorage.setItem(k, v);
   stage = "journal built";
   const raw = JSON.stringify(s);
   localStorage.setItem("little-days.v1", raw);

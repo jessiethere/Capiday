@@ -158,7 +158,9 @@ export function layerHTML(layer, ctx, options = {}) {
         ? `<span class="layer-play still" aria-hidden="true"><span class="ld-play-icon"></span></span>`
         : `<span class="layer-loading">${t("media.loading")}</span>`;
     const secs = Number(clip.duration) || 0;
-    const length = layer.kind === "video" && secs > 0 ? `<i class="video-length" aria-hidden="true">${Math.floor(secs / 60)}:${String(Math.round(secs % 60) % 60).padStart(2, "0")}</i>` : "";
+    // QA r4 (CAP-098): the same rounding as every other place (it used its
+    // own: 0:03 here, 0:02 elsewhere, and 59.6 s showed as 0:00).
+    const length = layer.kind === "video" && secs > 0 ? `<i class="video-length${src && readOnly ? " with-full" : ""}" aria-hidden="true">${formatDuration(secs)}</i>` : "";
     inner =
       layer.kind === "video"
         ? // V10.99: when reading, a video also has its own full-screen button.

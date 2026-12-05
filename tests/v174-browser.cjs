@@ -1,4 +1,5 @@
-// V10.77 · CAP-021 (P1) Home's 「我的手帐」 follows the shelf's order, and
+// V10.77 · CAP-021 (P1) Home's 「我的手帐」 (rule replaced by CAP-132 in V10.117:
+// Home leads with the journal last written in with real content), and
 // CAP-022 (P1) its 「X 月 X 日更新」 is the day on this phone's calendar.
 // Founder: Home led with the journal written in most recently, not the
 // shelf's first; and at 23:37 on 14 Nov (iPhone, evening) the card said
@@ -42,7 +43,7 @@ async function newBook(page, title) {
 async function openBook(page, id) {
   await SS.goTab(page, "books");
   if (await page.locator('[data-action="all-books"]').count()) await page.locator('[data-action="all-books"]').first().click();
-  await page.locator(`.bookshelf .spine[data-book="${id}"]`).click();
+  if (!(await page.locator(`.pulled-book [data-action="book"][data-book="${id}"]`).count())) await page.locator(`.bookshelf .spine[data-book="${id}"]`).click();
   await page.locator(`.pulled-book [data-action="book"][data-book="${id}"]`).click();
   await page.waitForSelector(`[data-action="edit-book"][data-book="${id}"]`);
 }
@@ -113,13 +114,18 @@ const AT = Date.parse("2026-11-15T04:37:00.000Z");
     const B = await newBook(page, "测试B");
     const order = await shelfOrder(page);
     let card = await homeCard(page);
-    check("1. 首页第一本 = 书架第一本", card.lead === order[0], JSON.stringify({ order, lead: card.lead }));
+    // V10.117 · CAP-132 (Founder decision 2026-12-05) replaces the CAP-021
+    // rule: Home leads with the journal last written in with real content; an
+    // empty journal never leads one that has pages; with nothing written
+    // anywhere the shelf's first journal leads; the shelf's order never moves.
+    check("1. 还没有任何内容：首页是书架第一本（从这本开始）", card.lead === order[0] && /0 天/.test(card.meta), JSON.stringify({ order, lead: card.lead, meta: card.meta }));
 
-    // Writing in another journal does not move it to the front on Home.
+    // Writing in B: Home leads with B; the shelf's order is untouched.
     await writeIn(page, B, "B的一页");
     card = await homeCard(page);
-    check("2. 在别的手帐写一页：首页仍然是书架第一本", card.lead === order[0], JSON.stringify({ order, lead: card.lead, others: card.others }));
-    check("2. 其他手帐按书架顺序排在旁边", JSON.stringify(card.others) === JSON.stringify(order.slice(1, 3)), JSON.stringify(card.others));
+    check("2. 在「测试B」写一页：首页先显示它（最近写过）", card.lead === "测试B", JSON.stringify({ order, lead: card.lead, others: card.others }));
+    check("2. 书架顺序没有被首页改动", JSON.stringify(await shelfOrder(page)) === JSON.stringify(order), JSON.stringify(await shelfOrder(page)));
+    check("2. 其他手帐按书架顺序排在旁边", JSON.stringify(card.others) === JSON.stringify(order.filter((t) => t !== "测试B").slice(0, 2)), JSON.stringify(card.others));
 
     // CAP-022: the page written at 23:37 belongs to 14 Nov; Home says 「今天」, never 15 Nov.
     const s1 = await read(page);
@@ -127,35 +133,40 @@ const AT = Date.parse("2026-11-15T04:37:00.000Z");
     const bPage = (bDay.moments || []).find((m) => m.bookId === B) || bDay;
     check("CAP-022 · 记录日期是本地的 11 月 14 日", bDay.date === "2026-11-14", bDay.date);
     check("CAP-022 · 保存的修改时间是 UTC（04:37Z），没有改格式", String(bPage.updatedAt || "").startsWith("2026-11-15T04:37"), String(bPage.updatedAt));
-
-    // Put B first on the shelf: Home follows; after reopening the App too.
-    for (let i = 0; i < 6; i++) await step(page, B, -1);
-    const order2 = await shelfOrder(page);
-    check("3. 书架上把「测试B」移到第一本", order2[0] === "测试B", JSON.stringify(order2));
-    card = await homeCard(page);
-    check("3. 首页跟着变成「测试B」", card.lead === "测试B", card.lead);
     check("CAP-022 · 首页写「今天」，不是「11月15日」", /今天/.test(card.meta) && !/15/.test(card.meta), card.meta);
+
+    // Reordering the shelf moves the shelf only; Home still follows writing.
+    for (let i = 0; i < 6; i++) await step(page, A, -1);
+    const order2 = await shelfOrder(page);
+    check("3. 书架上把「测试A」移到第一本", order2[0] === "测试A", JSON.stringify(order2));
+    card = await homeCard(page);
+    check("3. 首页不跟书架顺序走：仍然是最近写过的「测试B」", card.lead === "测试B", card.lead);
+    await writeIn(page, A, "A的一页");
+    card = await homeCard(page);
+    check("3. 再在「测试A」写一页：首页换成「测试A」", card.lead === "测试A", card.lead);
+    check("3. 写页没有改书架顺序", JSON.stringify(await shelfOrder(page)) === JSON.stringify(order2), JSON.stringify(await shelfOrder(page)));
     await page.reload();
     await page.waitForSelector(".hero");
     card = await homeCard(page);
-    check("4. 重新打开 App：书架顺序和首页都不变", card.lead === "测试B" && JSON.stringify(await shelfOrder(page)) === JSON.stringify(order2), JSON.stringify({ lead: card.lead }));
+    check("4. 重新打开 App：书架顺序和首页都不变", card.lead === "测试A" && JSON.stringify(await shelfOrder(page)) === JSON.stringify(order2), JSON.stringify({ lead: card.lead }));
 
-    // Editing the cover of another journal does not move it.
-    await openBook(page, A);
-    await page.locator(`[data-action="edit-book"][data-book="${A}"]`).click();
+    // Editing the name / cover of another journal is not writing in it.
+    await openBook(page, B);
+    await page.locator(`[data-action="edit-book"][data-book="${B}"]`).click();
     await page.waitForSelector("#form-dialog[open]");
-    await page.locator('#form-dialog input[name="title"]').fill("测试A改名");
+    await page.locator('#form-dialog input[name="title"]').fill("测试B改名");
     await page.locator('#form-dialog button[type="submit"]').first().click();
     await page.waitForFunction(() => !document.querySelector("#form-dialog[open]"), null, { timeout: 10000 });
     await page.waitForTimeout(400);
     card = await homeCard(page);
-    check("5. 改另一本的名字 / 封面：首页仍然是「测试B」", card.lead === "测试B", card.lead);
+    check("5. 改另一本的名字 / 封面：首页仍然是「测试A」", card.lead === "测试A", card.lead);
 
-    // An empty journal first, then deleted: the next one on the shelf leads.
+    // An empty journal put first on the shelf never leads Home; deleting it changes nothing there.
     const C = await newBook(page, "测试C");
     for (let i = 0; i < 7; i++) await step(page, C, -1);
+    check("6. 空手帐「测试C」在书架第一本", (await shelfOrder(page))[0] === "测试C");
     card = await homeCard(page);
-    check("6. 空手帐「测试C」在第一本：首页是它（0 天 · 0 页，从这本开始）", card.lead === "测试C" && /0 天/.test(card.meta), JSON.stringify(card));
+    check("6. 空手帐排在书架第一，首页仍然先显示有内容的「测试A」", card.lead === "测试A" && !/0 天/.test(card.meta), JSON.stringify(card));
     await SS.goTab(page, "books");
     if (!(await page.locator(`.pulled-book [data-action="shelf-menu"][data-book="${C}"]`).count())) await page.locator(`.bookshelf .spine[data-book="${C}"]`).click();
     await page.locator(`.pulled-book [data-action="shelf-menu"][data-book="${C}"]`).click();
@@ -164,12 +175,13 @@ const AT = Date.parse("2026-11-15T04:37:00.000Z");
     await page.waitForTimeout(500);
     card = await homeCard(page);
     const order3 = await shelfOrder(page);
-    check("7. 删除第一本：首页自动换成新的第一本", !order3.includes("测试C") && card.lead === order3[0], JSON.stringify({ order3, lead: card.lead }));
+    check("7. 删除空手帐：首页仍是「测试A」，书架其余顺序不变", !order3.includes("测试C") && card.lead === "测试A" && JSON.stringify(order3) === JSON.stringify(order2.map((t) => (t === "测试B" ? "测试B改名" : t))), JSON.stringify({ order3, lead: card.lead }));
 
     // Nothing about any page changed: dates, books, words.
     const s2 = await read(page);
     const pages = (s) => s.entries.flatMap((e) => (e.moments || []).map((m) => `${e.date}|${m.bookId || e.bookId}|${m.id}`)).sort();
-    check("8. 排序和首页的变化没有改动任何一页的日期和归属", JSON.stringify(pages(s2)) === JSON.stringify(pages(s1)), `${pages(s2).length}`);
+    const added = pages(s2).filter((k) => !pages(s1).includes(k));
+    check("8. 排序和首页的变化没有改动任何一页的日期和归属（只多了 A 的那一页）", pages(s1).every((k) => pages(s2).includes(k)) && added.length === 1 && added[0].includes(`|${A}|`), JSON.stringify(added));
     check("8. 「我的手帐」还在", s2.books.some((b) => b.id === mine.id));
     check("没有页面错误", errors.length === 0, errors.join(" | "));
 

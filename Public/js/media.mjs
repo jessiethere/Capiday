@@ -607,6 +607,20 @@ export function visitMediaReferences(state, visit, { memo = true } = {}) {
       page(day);
     }
   }
+  // QA r4 (CAP-157): the unfinished 自己写 / 写一句 drafts a backup carries
+  // (state.jotDrafts, only in a backup): their photos and voice notes are
+  // backed up and renamed on restore like the rest.
+  for (const jot of Array.isArray(state.jotDrafts) ? state.jotDrafts : []) {
+    if (!jot || typeof jot !== "object") continue;
+    for (const photo of Array.isArray(jot.photos) ? jot.photos : []) {
+      reference(photo, "reference");
+      if (photo?.live && typeof photo.live === "object") reference(photo.live, "video", "clip");
+    }
+    if (jot.voice && typeof jot.voice.mediaId === "string" && jot.voice.mediaId) {
+      const next = visit(`media:${jot.voice.mediaId}`, "clip");
+      if (typeof next === "string" && next.startsWith("media:")) jot.voice.mediaId = next.slice(6);
+    }
+  }
   for (const entry of [
     ...(state.entries || []),
     ...Object.values(state.drafts || {}),

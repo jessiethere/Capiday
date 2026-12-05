@@ -252,8 +252,17 @@ const LONG = Array.from({ length: 14 }, (_, i) => `第 ${i + 1} 行：今天的�
     // V10.116 (CAP-082): words still run past the page — 完成 asks first; 直接完成 keeps them (全文 in the reader).
     await page.waitForSelector("#confirm-dialog[open]");
     assert.match(await page.locator("#confirm-message").innerText(), /接到下一页/);
+    // QA audit (QA-T7): the two answers are what they say, and 直接完成 keeps every word (E025).
+    assert.equal((await page.locator("#confirm-ok").innerText()).trim(), "接到下一页");
+    assert.equal((await page.locator("#confirm-cancel").innerText()).trim(), "直接完成");
     await page.locator("#confirm-cancel").tap();
     await page.waitForSelector(".reader");
+    {
+      const after = await stored();
+      const all = JSON.stringify(after);
+      const lines = LONG.split("\n");
+      assert.ok(lines.every((l) => all.includes(l)), "直接完成: all 14 lines are still in the journal");
+    }
     assert.equal(await label(), `第 ${total - 1} / ${total} 页`, "back where I was");
     assert.match(await page.locator(".reader-page").innerText(), /很长的一页（改）/, "drawn again with what was saved");
     assert.equal((await stored()).entries.find((e) => e.date === today).status, "completed");

@@ -132,7 +132,8 @@ const shots = process.env.SHOTS || "";
     assert.equal(((await stored()).plans[today] || []).length, 2, "kept, nothing cleaned up");
     passed.push("plans: not on Home; plans from before stay in the journal");
 
-    // 5. My Library: the shelf's first journal leads (V10.77 · CAP-021, the Founder: not the one written in most recently); one write link; covers open the real journal; no My / Shared switch on Home.
+    const shelfBefore = (await stored()).books.map((b) => b.id).filter((id) => ["daily", "travel", "food"].includes(id));
+    // 5. My Library: V10.117 · CAP-132 (Founder decision 2026-12-05, replaces CAP-021): the journal last written in with real content leads, the others follow in the shelf's order, and the shelf's own order is not changed; one write link; covers open the real journal; no My / Shared switch on Home.
     await setDays((s, today, earlier, photo) => {
       s.entries.push({ id: "e-" + today, date: today, title: "", body: "", photo: "", bookId: "food", mood: "", layers: [], media: [], isDemo: false, moments: [{ id: "m-food", time: "12:30", title: "午饭", body: "", tags: [], bookId: "food", updatedAt: new Date().toISOString(), layers: [photo("f1", "photo:brunch")], media: [], layoutTemplate: "scrapbook" }] });
     });
@@ -140,10 +141,11 @@ const shots = process.env.SHOTS || "";
     assert.match(await page.locator(".hs-collect .hs-title").innerText(), /我的手帐/);
     const shelf = await page.$$eval(".hs-collect .home-book-cover", (els) => els.map((el) => el.dataset.book));
     const shelfOrder = (await stored()).books.map((b) => b.id).filter((id) => ["daily", "travel", "food"].includes(id));
-    assert.deepEqual(shelf, shelfOrder, "the shelf's order (writing in 好好吃饭 today does not move it first)");
+    assert.deepEqual(shelf, ["food", ...shelfOrder.filter((id) => id !== "food")], "好好吃饭 (written in today) leads; the others in the shelf's order");
+    assert.deepEqual(shelfOrder, shelfBefore, "the shelf's own order is unchanged by writing and by Home's order");
     assert.equal(await page.locator(".hs-collect .lib-feature .book-cover").count(), 1, "the user's own cover");
-    const leadTitle = (await stored()).books.find((b) => b.id === shelfOrder[0]).title;
-    assert.ok((await page.locator(".lib-now").innerText()).includes(leadTitle), "the card names the shelf's first journal");
+    const leadTitle = (await stored()).books.find((b) => b.id === "food").title;
+    assert.ok((await page.locator(".lib-now").innerText()).includes(leadTitle), "the card names the journal written in last");
     assert.equal(await page.locator(".hs-collect .home-book-write").count(), 1, "one write link, not one per book");
     assert.equal(await page.locator(".hs-collect .home-book-tabs, .hs-collect [data-action='home-books']").count(), 0, "no My / Shared switch on Home");
     const sizes = await page.evaluate(() => { const w = (sel) => document.querySelector(sel).getBoundingClientRect().width; return { feature: w(".lib-feature"), small: w(".lib-others .lib-mini"), row: document.querySelector(".lib-compact").getBoundingClientRect().height }; });
@@ -155,13 +157,15 @@ const shots = process.env.SHOTS || "";
     await page.waitForFunction(() => /去看更大的世界/.test(document.querySelector("#app")?.innerText || "") && !document.querySelector(".hs-collect"));
     await page.locator('#navigation [data-page="home"]').tap();
     // V10.56: the journal in use opens in the reader.
-    await page.locator(`.hs-collect .lib-feature[data-book="${shelfOrder[0]}"]`).tap();
+    await page.locator(`.hs-collect .lib-feature[data-book="food"]`).tap();
     // (an empty journal opens its own page instead of the reader)
-    await page.waitForSelector(`.flip-page, [data-action="edit-book"][data-book="${shelfOrder[0]}"]`);
+    await page.waitForSelector(`.flip-page, [data-action="edit-book"][data-book="food"]`);
     if (await page.locator(".flip-page").count()) await page.locator('[data-action="reader-back"]').tap();
     await page.locator('#navigation [data-page="home"]').tap();
     await page.locator(".hs-collect .home-book-write").tap();
-    await page.waitForSelector(`#choose-dialog[open] [data-action="quick-book"][data-book="${shelfOrder[0]}"][aria-pressed="true"]`);
+    await page.waitForSelector(`#choose-dialog[open] [data-action="quick-book"][data-book="food"][aria-pressed="true"]`); // CAP-132: the lead journal is suggested
+    await page.locator('#choose-dialog[open] [data-action="quick-book"][data-book="travel"]').first().click();
+    await page.waitForSelector('#choose-dialog[open] [data-action="quick-book"][data-book="travel"][aria-pressed="true"]'); // …and the user can pick another
     await page.keyboard.press("Escape");
     await page.locator('.hs-collect .hs-aside[data-page="books"]').tap();
     await page.waitForSelector(".shelf-switch");

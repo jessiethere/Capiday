@@ -43,7 +43,9 @@ export function setPageBook(entry, pageId, bookId) {
 export function addPageToDay(state, date, moment, newDay = {}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) throw new Error("日期格式不正确");
   const now = new Date().toISOString();
-  const page = { ...structuredClone(moment), visibility: "private" };
+  // QA r4 (X5): the page carries when it was written, so Home can tell which
+  // journal was written in last even on a day shared by two journals.
+  const page = { ...structuredClone(moment), visibility: "private", updatedAt: moment.updatedAt || now };
   const at = state.entries.findIndex((e) => e.date === date);
   const existing = at >= 0 && state.entries[at].isDemo !== true ? state.entries[at] : null;
   if (existing) {
@@ -72,6 +74,11 @@ export function addPageToDay(state, date, moment, newDay = {}) {
     if (at >= 0) state.entries[at] = day;
     else state.entries.push(day);
   }
+  // QA r4 (C1): a page added here (自己写 / 写一句 / photos of the day) gets
+  // the same plain fields a page read back from storage has (tags, mood,
+  // font…), so the Studio can open it in the same sitting.
+  const day = existing || state.entries.find((e) => e.date === date && e.isDemo !== true) || {};
+  normalizeMoment(page, day);
   const draft = state.drafts?.[date];
   if (draft && !(draft.moments || []).some((m) => m.id === page.id)) draft.moments = [...(draft.moments || []), structuredClone(page)];
   return page;

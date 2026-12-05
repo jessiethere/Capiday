@@ -27,6 +27,10 @@ function seedMixedBook() {
   for (let i = 0; i < 2; i++) add("ownFrame", { layers: [photo(`p${n + 1}g`, pics[(i + 8) % pics.length], { frame: "polaroid", w: 60, h: 45 }), words(`w${n + 1}`, "拍立得是我选的 " + (i + 1))] });
   add("marked", { layers: [photo(`p${n + 1}h`, pics[10]), words(`w${n + 1}`, "标记过的宋体", { fontId: "song", styleOwn: { font: true } })] });
   add("textOnly", { layoutTemplate: "text", title: "只有字的一页", body: "今天走了很远的路。", layers: [] });
+  // V10.117 (CAP-120 N1): a page whose words really run from the top to the
+  // bottom of a 9:16 page — the one that still needs too much shrinking for
+  // 1:1 (pages that came from 4:5 sit in the middle band and now shrink less).
+  add("tall", { layoutTemplate: "scrapbook", layoutEdited: true, pageRatio: "9:16", layers: [words(`w${n + 1}a`, "最上面的一行字", { y: 4 }), words(`w${n + 1}b`, "最下面的一行字", { y: 96 })] });
   s.entries = s.entries.filter((e) => !String(e.id).startsWith("mixday-"));
   pages.forEach((p, i) => {
     const date = day(i);

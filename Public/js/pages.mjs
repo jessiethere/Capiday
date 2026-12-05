@@ -77,6 +77,25 @@ export function orderPages(pages, book) {
   // the order happens to be later. A page earlier than every other page goes
   // just before the earliest one.
   const out = [...placed];
+  // QA r4 (Z4-3): a custom order that runs newest first (most neighbours go
+  // back in time) takes a page in front of the nearest earlier date, after
+  // the pages of its own day — a new page of today goes first, not second.
+  let up = 0,
+    down = 0;
+  for (let i = 1; i < placed.length; i++) {
+    if (placed[i].date > placed[i - 1].date) up++;
+    else if (placed[i].date < placed[i - 1].date) down++;
+  }
+  // Only a clearly newest-first order (a mixed hand order keeps the rule below).
+  if (down >= 3 && down > up * 3) {
+    for (const item of rest) {
+      let spot = -1;
+      for (let i = 0; i < out.length; i++) if (out[i].date === item.date) spot = i + 1;
+      if (spot < 0) spot = out.findIndex((x) => x.date < item.date);
+      out.splice(spot < 0 ? out.length : spot, 0, item);
+    }
+    return out;
+  }
   for (const item of rest) {
     let spot = -1;
     let best = "";

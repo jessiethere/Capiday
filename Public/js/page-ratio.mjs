@@ -58,13 +58,36 @@ export function refitScale(from, to) {
   const hB = 1 / aspectOf(to);
   return Math.min(1, hB / hA);
 }
+// QA r4 (CAP-120 N1): how much the composition really has to shrink — from
+// where its items sit, not from the full height of the old page. A 4:5 page
+// that went to 9:16 sits in the middle band of the tall page, so it goes
+// back to 4:5 at full size (it used to shrink to 0.70 each round trip once
+// anything on it had been moved). Heights are in widths of the page.
+const halfOf = (l, hA) => {
+  if ((l.kind === "photo" || l.kind === "video") && Number(l.h)) return ((Number(l.h) / 100) * hA) / 2;
+  if (l.kind === "text") return 0.05 * (Number(l.scale) || 1);
+  if ((l.kind === "audio" || l.kind === "growth") && Number(l.w)) return 0.06;
+  return 0.06 * (Number(l.scale) || 1);
+};
+export function contentScale(page, from, to) {
+  const hA = 1 / aspectOf(from);
+  const hB = 1 / aspectOf(to);
+  const full = Math.min(1, hB / hA);
+  if (full >= 1) return 1;
+  const layers = (page?.layers || []).filter((l) => Number.isFinite(Number(l.y)));
+  if (!layers.length) return full;
+  const need = Math.max(...layers.map((l) => Math.abs((Number(l.y) / 100) * hA - hA / 2) + halfOf(l, hA)));
+  // Room on the new page: its half height, less a small margin.
+  const room = hB / 2 - 0.02;
+  return Math.max(full, Math.min(1, need > 0 ? room / need : 1));
+}
 // Would the page still read well in the new shape?
 export function refitSafe(page, to) {
   const from = ratioKey(page);
   if (from === to) return true;
   // Back to the shape it had, with nothing moved since: it is given back as it was.
   if (page.ratioOrigin?.ratio === to && samePlaces(page.layers || [], page.ratioOrigin.after)) return true;
-  const s = refitScale(from, to);
+  const s = contentScale(page, from, to);
   if (s >= SAFE_SCALE) return true;
   // Pages without words (photos / videos only) only get smaller, never unreadable.
   return !(page.layers || []).some((l) => l.kind === "text" && !l.gen && String(l.text || "").trim());
@@ -105,7 +128,7 @@ export function refitLayers(page, to, from = ratioKey(page)) {
   const before = keepOrigin ? keepOrigin.before : Object.fromEntries(layers.filter((l) => l.id).map((l) => [l.id, placeOf(l)]));
   const hA = 1 / aspectOf(from);
   const hB = 1 / aspectOf(to);
-  const s = Math.min(1, hB / hA);
+  const s = contentScale(page, from, to);
   const fitY = (y) => ((hB / 2 + ((Number(y) / 100) * hA - hA / 2) * s) / hB) * 100;
   for (const l of page.layers || []) {
     if (Number.isFinite(Number(l.x))) l.x = round(50 + (Number(l.x) - 50) * s);

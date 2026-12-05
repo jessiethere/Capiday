@@ -20,6 +20,38 @@ export function loadImage(source) {
     image.src = source;
   });
 }
+// QA r4 (Z4-4): one picture that cannot be read (a file not on this device,
+// a sticker or sample picture the browser cannot reach offline) no longer
+// stops a whole PDF: a plain frame stands in for it, and the App is told
+// (options.onMissingPicture) so it can say how many.
+async function pagePicture(source, options = {}) {
+  try {
+    return await loadImage(source);
+  } catch (error) {
+    options.onMissingPicture?.(source);
+    return missingPicture();
+  }
+}
+function missingPicture() {
+  const c = document.createElement("canvas");
+  c.width = 400;
+  c.height = 300;
+  const g = c.getContext("2d");
+  g.fillStyle = "#EFE9E1";
+  g.fillRect(0, 0, 400, 300);
+  g.strokeStyle = "#B8AE9F";
+  g.lineWidth = 8;
+  g.lineJoin = "round";
+  g.strokeRect(140, 100, 120, 100);
+  g.beginPath();
+  g.moveTo(150, 190);
+  g.lineTo(190, 145);
+  g.lineTo(215, 170);
+  g.lineTo(230, 155);
+  g.lineTo(250, 190);
+  g.stroke();
+  return c;
+}
 // V10.103 · The Capiday logo pictures (Public/brand, from the official
 // artwork) for exported covers and film cards. Loaded once; if one cannot be
 // read the export goes on with the old text instead — never fails for it.
@@ -38,19 +70,21 @@ function alignIn(ctx, style, left, width, fallbackX) {
   ctx.textAlign = align;
   return align === "left" ? left : align === "right" ? left + width : left + width / 2;
 }
-function wrapText(ctx, text, x, y, width, lineHeight, maxLines) {
+// Returns how many lines the words need (all of them, drawn or not), so a
+// caller can check nothing was left out. `measureOnly` draws nothing.
+function wrapText(ctx, text, x, y, width, lineHeight, maxLines, measureOnly = false) {
   let line = "",
     row = 0;
-  for (const char of text) {
+  for (const char of String(text ?? "")) {
     if (char === "\n" || ctx.measureText(line + char).width > width) {
-      ctx.fillText(line, x, y + row * lineHeight);
+      if (!measureOnly && row < maxLines) ctx.fillText(line, x, y + row * lineHeight);
       line = "";
       row++;
-      if (row >= maxLines) return;
     }
     if (char !== "\n") line += char;
   }
-  if (row < maxLines) ctx.fillText(line, x, y + row * lineHeight);
+  if (!measureOnly && row < maxLines) ctx.fillText(line, x, y + row * lineHeight);
+  return row + 1;
 }
 // V2 · Titles on the cover / closing card: English breaks between words
 // (Chinese anywhere); returns the number of lines drawn, so what comes under
@@ -78,11 +112,11 @@ function wrapWords(ctx, text, x, y, width, lineHeight, maxLines) {
 // The same wrapping for words with bold / italic / underline / strikethrough
 // on parts of them (V10.6). Without marks it is exactly wrapText. Each piece
 // is measured and drawn in its own face; lines are placed by ctx.textAlign.
-function wrapRich(ctx, text, marks, x, y, width, lineHeight, maxLines) {
-  if (!Array.isArray(marks) || !marks.length) return wrapText(ctx, text, x, y, width, lineHeight, maxLines);
+function wrapRich(ctx, text, marks, x, y, width, lineHeight, maxLines, measureOnly = false) {
+  if (!Array.isArray(marks) || !marks.length) return wrapText(ctx, text, x, y, width, lineHeight, maxLines, measureOnly);
   const base = ctx.font;
   const match = /^(?:(italic|oblique)\s+)?(?:(\d{3}|bold|normal)\s+)?(\d+(?:\.\d+)?)px\s+(.+)$/.exec(base.trim());
-  if (!match) return wrapText(ctx, text, x, y, width, lineHeight, maxLines);
+  if (!match) return wrapText(ctx, text, x, y, width, lineHeight, maxLines, measureOnly);
   const size = Number(match[3]);
   const fontOf = (run) => `${run.italic || match[1] ? "italic " : ""}${run.bold ? 700 : match[2] || 400} ${size}px ${match[4]}`;
   // Characters with their look, cut into lines.
@@ -102,6 +136,8 @@ function wrapRich(ctx, text, marks, x, y, width, lineHeight, maxLines) {
       }
     }
   }
+  ctx.font = base;
+  if (measureOnly) return lines.length;
   const align = ctx.textAlign;
   const baseline = ctx.textBaseline;
   // Where the underline / strike sit, from the text's baseline setting.
@@ -129,6 +165,34 @@ function wrapRich(ctx, text, marks, x, y, width, lineHeight, maxLines) {
   });
   ctx.font = base;
   ctx.textAlign = align;
+  return lines.length;
+}
+// V10.117 (CAP-154, data integrity): words are never left out of a PDF or
+// picture. Where they fit in `maxLines` lines, nothing changes (the page
+// looks as before). Where there are more, every line is drawn: first using
+// the room down to `bottom`, then — only if that is not enough — a smaller
+// size. Returns { lines, drawn, factor } so a check can see nothing was cut.
+function fitRich(ctx, text, marks, x, y, width, lineHeight, maxLines, bottom) {
+  const need = wrapRich(ctx, text, marks, x, y, width, lineHeight, Infinity, true);
+  if (need <= maxLines || need * lineHeight <= Math.max(lineHeight, bottom - y)) {
+    const drawn = wrapRich(ctx, text, marks, x, y, width, lineHeight, Infinity);
+    return { lines: drawn, drawn, factor: 1 };
+  }
+  const base = ctx.font;
+  const match = /(\d+(?:\.\d+)?)px/.exec(base);
+  const size = match ? Number(match[1]) : 16;
+  let factor = 1;
+  let lines = need;
+  // Smaller in small steps until every line fits; a floor of 1px so even
+  // thousands of characters end up on the page rather than off it.
+  while (factor > 0.06 && lines * lineHeight * factor > Math.max(lineHeight * factor, bottom - y)) {
+    factor -= 0.04;
+    ctx.font = base.replace(/(\d+(?:\.\d+)?)px/, `${Math.max(1, size * factor).toFixed(2)}px`);
+    lines = wrapRich(ctx, text, marks, x, y, width, lineHeight * factor, Infinity, true);
+  }
+  const drawn = wrapRich(ctx, text, marks, x, y, width, lineHeight * factor, Infinity);
+  ctx.font = base;
+  return { lines: drawn, drawn, factor };
 }
 // Draws a photo layer with its relative size, crop (object-position + zoom)
 // and frame, matching the DOM canvas closely.
@@ -352,7 +416,7 @@ export async function renderJournalCanvas(editor, options = {}) {
     ctx.rotate((-4 * Math.PI) / 180);
     ctx.fillStyle = "#FFFDFB";
     ctx.fillRect(-400, -310, 800, 635);
-    const image = await loadImage(resolvePhoto(editor.photo));
+    const image = await pagePicture(resolvePhoto(editor.photo), options);
     const ratio = Math.max(760 / image.width, 560 / image.height);
     ctx.save();
     ctx.beginPath();
@@ -380,23 +444,42 @@ export async function renderJournalCanvas(editor, options = {}) {
   await document.fonts.ready;
   if (!dayPage && editor.layoutTemplate === "line") {
     // Photo + one line: one sentence on a frosted strip at the bottom.
+    const lineTitleFont = `500 ${Number(editor.textStyle?.size) >= 10 ? Math.min(60, Number(editor.textStyle.size)) * 3.375 * 0.8 : 54}px ${font}`;
+    const lineBodyFont = `34px ${options.fontFamily ? options.fontFamily(editor.bodyFont || editor.font, options.catalog) : font}`;
+    // CAP-154: the strip grows upward (as on screen) when the words need
+    // more lines than the usual one or two; nothing is left out.
+    ctx.font = lineTitleFont;
+    const titleNeed = wrapRich(ctx, editor.title || "", editor.titleMarks, 0, 0, 860, 66, Infinity, true);
+    ctx.font = lineBodyFont;
+    const bodyNeed = editor.body ? wrapRich(ctx, editor.body, editor.bodyMarks, 0, 0, 860, 44, Infinity, true) : 0;
+    const usual = titleNeed <= (editor.body ? 1 : 2) && bodyNeed <= 1;
+    const stripBottom = 1294;
+    const stripTop = usual ? 1112 : Math.max(60, stripBottom - (28 + titleNeed * 66 + (bodyNeed ? 12 + bodyNeed * 44 : 0) + 32));
     ctx.fillStyle = darkBackdrop ? "rgba(18,16,30,.55)" : "rgba(255,255,255,.8)";
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(65, 1112, 950, 182, 38);
-    else ctx.rect(65, 1112, 950, 182);
+    if (ctx.roundRect) ctx.roundRect(65, stripTop, 950, stripBottom - stripTop, 38);
+    else ctx.rect(65, stripTop, 950, stripBottom - stripTop);
     ctx.fill();
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     const lineColor = /^#[0-9a-f]{6}$/i.test(editor.textStyle?.color || "") ? editor.textStyle.color : null;
     ctx.fillStyle = darkBackdrop ? "#FFFFFF" : lineColor || "#2F2A26";
-    ctx.font = `500 ${Number(editor.textStyle?.size) >= 10 ? Math.min(60, Number(editor.textStyle.size)) * 3.375 * 0.8 : 54}px ${font}`;
-    wrapRich(ctx, editor.title || "", editor.titleMarks, alignIn(ctx, editor.textStyle, 110, 860, 540), editor.body ? 1140 : 1165, 860, 66, editor.body ? 1 : 2);
+    ctx.font = lineTitleFont;
+    let bodyTop = 1218;
+    if (usual) wrapRich(ctx, editor.title || "", editor.titleMarks, alignIn(ctx, editor.textStyle, 110, 860, 540), editor.body ? 1140 : 1165, 860, 66, editor.body ? 1 : 2);
+    else {
+      const room = stripBottom - 32 - (stripTop + 28);
+      const titleRoom = bodyNeed ? Math.max(66, (room * titleNeed * 66) / (titleNeed * 66 + 12 + bodyNeed * 44)) : room;
+      const fit = fitRich(ctx, editor.title || "", editor.titleMarks, alignIn(ctx, editor.textStyle, 110, 860, 540), stripTop + 28, 860, 66, 0, stripTop + 28 + titleRoom);
+      bodyTop = stripTop + 28 + Math.min(titleRoom, fit.drawn * 66 * fit.factor) + 12;
+    }
     if (editor.body) {
       ctx.fillStyle = darkBackdrop ? "#E9E4F5" : "#8D857B";
-      ctx.font = `34px ${options.fontFamily ? options.fontFamily(editor.bodyFont || editor.font, options.catalog) : font}`;
+      ctx.font = lineBodyFont;
       ctx.textAlign = "center";
-      wrapRich(ctx, editor.body, editor.bodyMarks, alignIn(ctx, editor.bodyStyle, 110, 860, 540), 1218, 860, 44, 1);
+      if (usual) wrapRich(ctx, editor.body, editor.bodyMarks, alignIn(ctx, editor.bodyStyle, 110, 860, 540), 1218, 860, 44, 1);
+      else fitRich(ctx, editor.body, editor.bodyMarks, alignIn(ctx, editor.bodyStyle, 110, 860, 540), bodyTop, 860, 44, 0, stripBottom - 32);
     }
     ctx.restore();
   }
@@ -405,19 +488,50 @@ export async function renderJournalCanvas(editor, options = {}) {
     const titleColor = editor.textStyle?.color || "#2F2A26";
     ctx.fillStyle = darkBackdrop && /^#2f2a26$/i.test(titleColor) ? "#FFFFFF" : titleColor;
     ctx.font = `${editor.textStyle?.weight || 400} ${(editor.textStyle?.size || 16) * 3.375}px ${font}`;
-    ctx.save();
-    wrapRich(ctx, editor.title || "今天的小美好", editor.title ? editor.titleMarks : null, alignIn(ctx, editor.textStyle, 129, 820, 129), 910, 820, 78, 2);
-    ctx.restore();
+    // CAP-154: a text page that is only words (not a day cover) prints no
+    // placeholder name the writer never typed.
+    const shownTitle = editor.title || (dayPage ? "今天的小美好" : "");
+    const titleFontNow = ctx.font;
     const bodyColor = /^#[0-9a-f]{6}$/i.test(editor.bodyStyle?.color || "") ? editor.bodyStyle.color : null;
-    ctx.fillStyle = bodyColor || (darkBackdrop ? "#E9E4F5" : "#998C7A");
     const bodyFont = options.fontFamily
       ? options.fontFamily(editor.bodyFont || editor.font, options.catalog)
       : font;
     const bodySize = Number(editor.bodyStyle?.size) >= 10 ? Math.min(60, Number(editor.bodyStyle.size)) * 3.375 : 34;
+    // How many lines the words really need at the usual size.
+    const titleNeed = wrapRich(ctx, shownTitle, editor.title ? editor.titleMarks : null, 0, 0, 820, 78, Infinity, true);
     ctx.font = `${bodySize}px ${bodyFont}`;
-    ctx.save();
-    wrapRich(ctx, editor.body || "", editor.bodyMarks, alignIn(ctx, editor.bodyStyle, 129, 820, 129), 1110, 820, 58, 3);
-    ctx.restore();
+    const bodyNeed = editor.body ? wrapRich(ctx, editor.body, editor.bodyMarks, 0, 0, 820, 58, Infinity, true) : 0;
+    ctx.font = titleFontNow;
+    if (titleNeed <= 2 && bodyNeed <= 3) {
+      // Fits the usual places: drawn exactly as before.
+      ctx.save();
+      wrapRich(ctx, shownTitle, editor.title ? editor.titleMarks : null, alignIn(ctx, editor.textStyle, 129, 820, 129), 910, 820, 78, 2);
+      ctx.restore();
+      ctx.fillStyle = bodyColor || (darkBackdrop ? "#E9E4F5" : "#998C7A");
+      ctx.font = `${bodySize}px ${bodyFont}`;
+      ctx.save();
+      wrapRich(ctx, editor.body || "", editor.bodyMarks, alignIn(ctx, editor.bodyStyle, 129, 820, 129), 1110, 820, 58, 3);
+      ctx.restore();
+    } else {
+      // CAP-154 · more words than the usual 2 + 3 lines (a long text page,
+      // or a long day note): set from near the top, like the long-words page
+      // on screen, and every line printed — smaller only if the page is full.
+      const top = dayPage ? 910 : Math.round(PH * 0.07);
+      const bottom = PH - 50;
+      ctx.save();
+      let y = top;
+      if (shownTitle) {
+        const titleRoom = bodyNeed ? Math.max(78, Math.min(titleNeed * 78, (bottom - top) * 0.35)) : bottom - top;
+        const fit = fitRich(ctx, shownTitle, editor.title ? editor.titleMarks : null, alignIn(ctx, editor.textStyle, 129, 820, 129), top, 820, 78, 0, top + titleRoom);
+        y = top + Math.min(titleRoom, fit.drawn * 78 * fit.factor) + 40;
+      }
+      ctx.restore();
+      ctx.fillStyle = bodyColor || (darkBackdrop ? "#E9E4F5" : "#998C7A");
+      ctx.font = `${bodySize}px ${bodyFont}`;
+      ctx.save();
+      if (editor.body) fitRich(ctx, editor.body, editor.bodyMarks, alignIn(ctx, editor.bodyStyle, 129, 820, 129), dayPage ? Math.max(y, 1110) : y, 820, 58, 0, bottom);
+      ctx.restore();
+    }
     ctx.font = "125px sans-serif";
     ctx.fillText(editor.mood || "", 875, 820);
   }
@@ -447,14 +561,18 @@ export async function renderJournalCanvas(editor, options = {}) {
         ? resolvePhoto(layer.mediaRef)
         : "";
     if (source && layer.kind === "photo" && layer.w != null) {
-      drawPhotoLayer(ctx, await loadImage(source), layer);
+      drawPhotoLayer(ctx, await pagePicture(source, options), layer);
       ctx.restore();
       continue;
     }
     if (layer.kind === "growth") {
       const card = options.growthCard?.(layer);
       const width = ((Number(layer.w) || 62) / 100) * 1080;
-      const height = card?.note ? 200 : 140;
+      // CAP-154: the card grows with a note of more than two lines (as on
+      // screen) so the note is printed whole.
+      ctx.font = `30px ${font}`;
+      const noteLines = card?.note ? wrapText(ctx, card.note, 0, 0, width - 68, 40, Infinity, true) : 0;
+      const height = card?.note ? 200 + Math.max(0, noteLines - 2) * 40 : 140;
       // A soft label with a check (like the page): tint, rounded, no border.
       ctx.fillStyle = "rgba(232,237,222,.92)";
       ctx.beginPath();
@@ -482,12 +600,12 @@ export async function renderJournalCanvas(editor, options = {}) {
       ctx.font = `30px ${font}`;
       wrapText(ctx, card?.facts || "", -width / 2 + 88, -height / 2 + 78, width - 120, 40, 1);
       ctx.fillStyle = "#2F2A26";
-      wrapText(ctx, card?.note || "", -width / 2 + 34, -height / 2 + 124, width - 68, 40, 2);
+      wrapText(ctx, card?.note || "", -width / 2 + 34, -height / 2 + 124, width - 68, 40, Infinity);
       ctx.restore();
       continue;
     }
     if (source) {
-      const image = await loadImage(source);
+      const image = await pagePicture(source, options);
       const size = layer.kind === "photo" ? 450 : 184;
       if (layer.kind === "photo") {
         ctx.fillStyle = "#FFFDF8";
@@ -527,7 +645,18 @@ export async function renderJournalCanvas(editor, options = {}) {
       ctx.textAlign = align;
       // Centred on the layer's point like on screen, whatever the line count.
       const lineHeight = size * 1.4;
-      const lines = Math.min(6, Math.max(1, Math.ceil(ctx.measureText(String(words)).width / width)));
+      const layerMarks = layer.bind ? boundMarks(layer, editor, words) : layer.marks;
+      // CAP-154 (data integrity): every line is drawn. It used to stop at 6
+      // lines, so a long text box lost the rest of its words in the PDF.
+      // Only when the words are taller than the page do they get smaller.
+      let lines = Math.max(1, wrapRich(ctx, words, layerMarks, 0, 0, width, lineHeight, Infinity, true));
+      let shrink = 1;
+      const roomH = (PH * 0.96) / Math.max(0.2, Number(layer.scale) || 1);
+      while (lines * lineHeight * shrink > roomH && shrink > 0.08) {
+        shrink -= 0.04;
+        ctx.font = `${layer.weight || 400} ${size * shrink}px ${family}`;
+        lines = Math.max(1, wrapRich(ctx, words, layerMarks, 0, 0, width, lineHeight * shrink, Infinity, true));
+      }
       ctx.textBaseline = "middle";
       if (/^#[0-9a-f]{6}$/i.test(layer.chip || "")) {
         // A small coloured label behind the words (playful time chips).
@@ -541,7 +670,27 @@ export async function renderJournalCanvas(editor, options = {}) {
         ctx.fill();
         ctx.fillStyle = color;
       }
-      wrapRich(ctx, words, layer.bind ? boundMarks(layer, editor, words) : layer.marks, align === "left" ? -width / 2 : align === "right" ? width / 2 : 0, layer.w != null ? -((lines - 1) * lineHeight) / 2 : -40, width, lineHeight, 6);
+      const lh = lineHeight * shrink;
+      // QA r4 (L5): a long box whose point sits low (or high) on the page
+      // ran off the paper's edge in the PDF. Only then is the block moved in
+      // (in the page's own up/down), just enough to stay on the paper; a box
+      // that fits is drawn exactly where it always was.
+      let nx = 0;
+      let ny = 0;
+      if (layer.w != null) {
+        const k = Math.max(0.2, Number(layer.scale) || 1);
+        const half = (lines * lh * k) / 2;
+        const cy = (layer.y / 100) * PH;
+        const edge = PH * 0.02;
+        const want = half * 2 > PH - edge * 2 ? PH / 2 : Math.min(PH - edge - half, Math.max(edge + half, cy));
+        const dy = want - cy;
+        if (Math.abs(dy) > 0.5) {
+          const a = ((Number(layer.rotation) || 0) * Math.PI) / 180;
+          nx = (dy * Math.sin(a)) / k;
+          ny = (dy * Math.cos(a)) / k;
+        }
+      }
+      wrapRich(ctx, words, layerMarks, (align === "left" ? -width / 2 : align === "right" ? width / 2 : 0) + nx, layer.w != null ? -((lines - 1) * lh) / 2 + ny : -40, width, lh, Infinity);
       ctx.restore();
       continue;
     }
@@ -553,22 +702,32 @@ export async function renderJournalCanvas(editor, options = {}) {
   }
   if (!dayPage && editor.layoutTemplate === "smart" && editor.title) {
     ctx.save();
+    // Same fit as on screen: long lines get smaller and may use two lines.
+    const fit = captionFit(editor.title);
+    const base = Number(editor.textStyle?.size) >= 10 ? Math.min(60, Number(editor.textStyle.size)) * 3.375 * 0.8 : 52;
+    const captionFont = `500 ${Math.round(base * fit.factor)}px ${font}`;
+    const captionLH = Math.round(64 * fit.factor);
+    ctx.font = captionFont;
+    // CAP-154: a caption longer than two lines grows the label upward (as
+    // on screen) instead of losing its end.
+    const need = wrapRich(ctx, editor.title, editor.titleMarks, 0, 0, 860, captionLH, Infinity, true);
+    const usualCaption = need <= fit.lines;
+    const capBottom = 1300;
+    const capTop = usualCaption ? 1150 : Math.max(60, capBottom - (need * captionLH + 46));
     ctx.fillStyle = "rgba(255,255,255,.82)";
     ctx.shadowColor = "rgba(40,30,60,.12)";
     ctx.shadowBlur = 14;
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(65, 1150, 950, 150, 38);
-    else ctx.rect(65, 1150, 950, 150);
+    if (ctx.roundRect) ctx.roundRect(65, capTop, 950, capBottom - capTop, 38);
+    else ctx.rect(65, capTop, 950, capBottom - capTop);
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillStyle = /^#[0-9a-f]{6}$/i.test(editor.textStyle?.color || "") ? editor.textStyle.color : "#2F2A26";
-    // Same fit as on screen: long lines get smaller and may use two lines.
-    const fit = captionFit(editor.title);
-    const base = Number(editor.textStyle?.size) >= 10 ? Math.min(60, Number(editor.textStyle.size)) * 3.375 * 0.8 : 52;
-    ctx.font = `500 ${Math.round(base * fit.factor)}px ${font}`;
-    wrapRich(ctx, editor.title, editor.titleMarks, alignIn(ctx, editor.textStyle, 110, 860, 540), fit.lines > 1 ? 1172 : 1196, 860, Math.round(64 * fit.factor), fit.lines);
+    ctx.font = captionFont;
+    if (usualCaption) wrapRich(ctx, editor.title, editor.titleMarks, alignIn(ctx, editor.textStyle, 110, 860, 540), fit.lines > 1 ? 1172 : 1196, 860, captionLH, fit.lines);
+    else fitRich(ctx, editor.title, editor.titleMarks, alignIn(ctx, editor.textStyle, 110, 860, 540), capTop + 22, 860, captionLH, 0, capBottom - 22);
     ctx.restore();
   }
   return options.dayList?.length ? withDayList(canvas, options.dayList, options.dayListTitle) : canvas;

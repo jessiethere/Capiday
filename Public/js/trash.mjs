@@ -131,6 +131,15 @@ export function trashPages(state, keys, { now = new Date().toISOString(), makeId
     for (const m of day.moments || []) if (wanted.has(`${day.date}|${m.id}`)) bookOf.set(`${day.date}|${m.id}`, m.bookId || day.bookId);
   }
   const { pages, shells } = takePages(state, ({ day, moment }) => wanted.has(`${day.date}|${moment ? moment.id : ""}`));
+  // QA r4 (X3): where the page stood in its book's custom order (the pages
+  // around it), so 恢复 puts it back there even if the order was saved again
+  // without it in the meantime.
+  for (const rec of pages) {
+    const key = `${rec.date}|${rec.momentId}`;
+    const order = (state.books || []).find((b) => b.id === bookOf.get(key))?.customOrder;
+    const at = Array.isArray(order) ? order.indexOf(key) : -1;
+    if (at >= 0) rec.orderAround = { before: order.slice(Math.max(0, at - 3), at), after: order.slice(at + 1, at + 4) };
+  }
   const items = pages.map((rec) => ({ id: makeId(), kind: "page", deletedAt: now, bookId: bookOf.get(`${rec.date}|${rec.momentId}`) || "", pages: [rec], shells: shells.filter((s) => s.day.date === rec.date) }));
   (state.trash ||= []).unshift(...items);
   return items;
@@ -206,10 +215,10 @@ export function movePages(state, keys, toId) {
         if (!seen.has(m.id)) (seen.add(m.id), moved++);
       }
   }
-  if (to.pageOrder === "custom" && Array.isArray(to.customOrder)) {
-    const have = new Set(to.customOrder);
-    to.customOrder = [...to.customOrder, ...keys.filter((k) => !have.has(k))];
-  }
+  // QA r4 (Z4-3): chosen pages moved into a custom order are not put at the
+  // very end any more: like a new page, each takes its place among its
+  // neighbours in time (pages/orderPages); a page that was in this order
+  // before (moved out and back) still has its old place there.
   return moved;
 }
 
@@ -250,6 +259,20 @@ export function itemIsBack(state, item) {
   return (item.pages || []).every((rec) => (rec.momentId ? momentInJournal(state, rec.momentId) : dayPageBack(state, rec)));
 }
 
+// QA r4 (X3): a page back from 最近删除 into a book kept in its own order
+// goes back to its old place there (next to the pages that were around it).
+function putBackInOrder(state, rec, bookId) {
+  const book = (state.books || []).find((b) => b.id === bookId);
+  if (!book || book.pageOrder !== "custom" || !Array.isArray(book.customOrder) || !rec.orderAround) return;
+  const key = `${rec.date}|${rec.momentId}`;
+  if (book.customOrder.includes(key)) return;
+  const order = book.customOrder;
+  const prev = [...(rec.orderAround.before || [])].reverse().map((k) => order.indexOf(k)).find((i) => i >= 0);
+  const next = (rec.orderAround.after || []).map((k) => order.indexOf(k)).find((i) => i >= 0);
+  const at = prev != null ? prev + 1 : next != null ? next : -1;
+  if (at >= 0) order.splice(at, 0, key);
+}
+
 function putPages(state, item, bookId, makeId) {
   let restored = 0,
     skipped = 0;
@@ -287,6 +310,7 @@ function putPages(state, item, bookId, makeId) {
       day.updatedAt = new Date().toISOString();
       placed = true;
     }
+    if (placed) putBackInOrder(state, rec, bookId);
     if (placed) restored++;
     else skipped++;
   }

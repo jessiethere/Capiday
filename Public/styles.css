@@ -5774,6 +5774,12 @@ details.check-history[open] > summary > span:first-child::after {
   gap: 6px;
   margin-top: 4px;
 }
+.pulled-actions .pulled-making {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
 .pulled-actions button {
   min-height: 38px;
   padding: 0 12px;
@@ -32858,4 +32864,121 @@ html[lang^="en"] .quick-also button {
 .lib-c-copy small,
 .lib-c-others .lib-count {
   font-size: 12px;
+}
+
+/* QA r4 (CAP-133): manage-page cards keep their column. A video page, an
+   English date or 「待确认」 wraps or is cut inside its own card instead of
+   widening it over the next one; ↑ ↓ stay inside the card. */
+.pm-card,
+.pm-open,
+.pm-thumb,
+.pm-meta,
+.pm-title,
+.pm-kinds {
+  min-width: 0;
+  max-width: 100%;
+}
+.pm-card {
+  grid-template-rows: auto 1fr;
+}
+.pm-moves.pm-moves-mini {
+  align-self: end;
+}
+.pm-meta {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.pm-meta small {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pm-unsure {
+  margin-left: 0;
+}
+.pm-kinds {
+  flex-wrap: wrap;
+  overflow: hidden;
+}
+.pm-thumb.video-nocover .vnc-name {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* ↑ ↓ and the card's buttons: 44 pt to tap (CAP-094); the video page's
+   「视频封面」 sits at the other corner instead of under the pen. */
+.pm-moves.pm-moves-mini button {
+  flex: 0 0 44px;
+  min-height: 40px;
+}
+.pm-edit.pm-cover {
+  right: auto;
+  left: 6px;
+}
+.pm-thumb.video-nocover,
+.day-toc-thumb.video-nocover {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0 6px;
+}
+
+/* QA r4 (CAP-098): when reading, the length sits at the top right so it
+   never covers the full-screen button at the bottom right. */
+.video-length.with-full {
+  top: 4%;
+  bottom: auto;
+}
+
+/* QA r4 (CAP-094, continued): the core buttons still under 44 pt — search
+   and 回到今天 on the calendar, 上个月 / 下个月, 按日子 / 成长轨迹 / 照片墙,
+   the journal chips above the calendar, 创建手帐本, 编辑 on a journal, and
+   the two-way switches on the shelf and in Settings. Where a taller button
+   would move the layout, an invisible tap area makes up the 44 pt. */
+.calendar-page .icon-button,
+button.icon-button[data-action="new-book"],
+button[data-action="month"],
+button[data-action="open-search"],
+button[data-action="calendar-today"] {
+  min-width: 44px;
+  min-height: 44px;
+}
+button[data-action="calendar-mode"],
+button[data-action="edit-book"].secondary,
+button[data-action="books-view"],
+button[data-action="language"],
+button[data-action="live-import"],
+.memory-pill[data-action="memory-new"] {
+  min-height: 44px;
+}
+button[data-action="calendar-book"],
+button[data-action="greeting-name"] {
+  position: relative;
+}
+button[data-action="calendar-book"]::after,
+button[data-action="greeting-name"]::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+button[data-action="greeting-name"]::after {
+  inset: -11px 0;
+}
+
+/* QA r4 (C13): 恢复刚删除的这一天 under a deleted day is a real button (it
+   was a faint grey line, like the small links beside a day's title). */
+.date-summary .summary-actions .day-restore-btn {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--c-fffdf8, #fffdf8);
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+/* Too long beside the date (English, a small phone): on its own line. */
+.date-summary .section-heading:has(.day-restore-btn) {
+  flex-wrap: wrap;
+  row-gap: 8px;
 }

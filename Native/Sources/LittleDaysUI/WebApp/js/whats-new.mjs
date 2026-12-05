@@ -4,6 +4,34 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.117",
+    date: "2026-12-05",
+    zh: {
+      title: "待验收测试版：写下的字、备份和恢复更稳，首页先看到你最近写的那本",
+      items: [
+        "首页「我的手帐」先显示最近写过内容的那本，空的默认本不再排在前面；书架顺序不变。还没做完的回忆书不算「正在记录」，书架上会写「还没做完」，点「继续整理」接着做。",
+        "工作室「文字」框写很长的字也一个不少（以前超过 500 字会被截掉）；超出纸面时纸下面会提示「字都在 · 看全文」。整本 PDF 和分享图片里，长文字每个字都印出来。",
+        "备份会带上没写完的「自己写」草稿（连照片）和「首页隐藏今天的内容」；在新手机上恢复后它们都回来。",
+        "比例来回改（4:5 ↔ 9:16）时，没改过的页回到原来的样子，自己排的页不会越改越小。同一天两本手帐的页，编辑哪一页就打开哪一页。",
+        "从最近删除恢复的页回到原来的位置；草稿里的照片重开 App 后正常显示；导出 PDF 时有一张图读不出来，用空白框代替，不再整份失败；一句话加一张竖照片不再分成两页。",
+        "新写一页前，如果这一天还有上次没写完的页，会先告诉你；删除和永久删除的按钮是红色，删几页就写几页；提示条到时间就消失；没改东西不再显示「有修改」。",
+        "这是待验收的测试版本，不是稳定版；请先备份，再从 TestFlight 更新（不要删除旧 App）。",
+      ],
+    },
+    en: {
+      title: "Build for checking: your words, backups and restores are safer; Home shows the journal you wrote in last",
+      items: [
+        "Home's My journals now leads with the journal you last wrote in, not an empty default one; the shelf order doesn't change. A memory book you haven't finished isn't shown as the one in use; on the shelf it says it isn't finished, with Pick up where you left off.",
+        "A Text box keeps every word however long (it used to cut at 500 characters); when it runs past the paper, a note under the page says all words are kept, with See all. Whole-book PDFs and shared images print every word of long writing.",
+        "A backup now carries your unfinished Write your own drafts (with their photos) and Hide today on Home; both come back after restoring on a new phone.",
+        "Changing a book between 4:5 and 9:16 and back returns untouched pages exactly as they were, and pages you arranged yourself no longer shrink each time. On a day with pages in two journals, Edit opens the page you tapped.",
+        "A page restored from Recently Deleted goes back to its place; draft photos show after reopening the App; a PDF with one unreadable picture uses a blank frame instead of failing; one line with one portrait photo stays one page.",
+        "Before a new page, you're told if the day still has pages you didn't finish; delete buttons are red and name how many pages; notices go away on time; Changes not done no longer shows when nothing changed.",
+        "This is a build for checking, not a stable release: back up first, then update from TestFlight (don't delete the old App).",
+      ],
+    },
+  },
+  {
     version: "10.116",
     date: "2026-12-05",
     zh: {

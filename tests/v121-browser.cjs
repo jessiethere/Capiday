@@ -66,6 +66,10 @@ const PHOTOS = ["latte-art", "corner-cafe", "home-dinner", "coffee-cheers", "mor
     };
     const reopenStudio = async () => {
       await page.locator('[data-action="today-write"]').first().tap();
+      // V10.117 (QA r4 L3): a day with a page that was never finished asks
+      // first; 新写一页 goes on exactly as before (the Studio on that day).
+      await page.waitForSelector('#journal-canvas, #confirm-dialog[open]');
+      if (await page.locator("#confirm-dialog[open]").count()) await page.locator("#confirm-dialog[open] #confirm-cancel").tap();
       await page.waitForSelector("#journal-canvas");
     };
     const leaveStudio = async () => {
@@ -235,6 +239,13 @@ const PHOTOS = ["latte-art", "corner-cafe", "home-dinner", "coffee-cheers", "mor
     }, [goneId, today]);
     await page.reload();
     await page.waitForSelector(".hero");
+    // V10.117 (CAP-111): a toast now really goes when its time is up, so the
+    // words it showed are collected as they appear (not read afterwards).
+    await page.evaluate(() => {
+      window.__toasts = [];
+      const box = document.querySelector("#toast");
+      new MutationObserver(() => box.textContent && window.__toasts.push(box.textContent)).observe(box, { childList: true, characterData: true, subtree: true });
+    });
     await reopenStudio();
     await page.locator(".chapter-chip").filter({ hasText: "缺失" }).tap();
     await page.waitForSelector("#journal-canvas .photo-missing");
@@ -243,7 +254,8 @@ const PHOTOS = ["latte-art", "corner-cafe", "home-dinner", "coffee-cheers", "mor
     await page.locator('#journal-canvas [data-inline="title"]').click().catch(() => {});
     await page.keyboard.type("！");
     await page.waitForFunction(() => document.querySelector("#draft-status")?.dataset.state === "failed", null, { timeout: 8000 });
-    assert.match(await page.locator("#toast").innerText(), /没能存进这台设备/);
+    await page.waitForFunction(() => window.__toasts.some((x) => /没能存进这台设备/.test(x)), null, { timeout: 4000 }).catch(() => {});
+    assert.ok((await page.evaluate(() => window.__toasts)).some((x) => /没能存进这台设备/.test(x)), JSON.stringify(await page.evaluate(() => window.__toasts)));
     st = await store();
     assert.equal(st.missing, 1, "reported, not replaced");
     passed.push("a file that is really gone: the page says 照片读取不到 (no fake picture), and saving shows 保存失败 with a clear message instead of 已保存");
