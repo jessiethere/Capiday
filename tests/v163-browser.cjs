@@ -96,7 +96,7 @@ async function seed(page) {
       assert.match(intro, /不会备份：外观和语言、每日提醒、App 锁/);
       assert.match(intro, /快照只留在这台设备上/);
       assert.doesNotMatch(intro, /JSON/i, "no file-format words");
-      assert.match(await page.locator('#choose-dialog [data-action="backup-go"]').innerText(), shell ? /选择保存位置/ : /下载备份文件/);
+      assert.match(await page.locator('#choose-dialog [data-action="backup-go"]').innerText(), shell ? /选择保存位置/ : /把备份存成文件/); // V10.113: no 下载 wording
       await page.locator('#choose-dialog [data-action="choose-close"]').click();
       assert.deepEqual(await keys(), { at: null, how: null }, "以后再说 records nothing");
       passed.push(`${label} A · the sheet: 2 天 · 2 页, 照片 2 · 视频 1 · 声音 1, its size, and what is not in it; no "JSON"; 以后再说 records nothing`);

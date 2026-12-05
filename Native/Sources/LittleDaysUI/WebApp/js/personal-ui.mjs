@@ -109,11 +109,18 @@ function extraPhotoRefs(book, catalog, count) {
   const seed = [...photoKey(book)].reduce((sum, c) => (sum * 17 + c.charCodeAt(0)) >>> 0, 3);
   return [main, ...Array.from({ length: count }, (_, k) => list.length ? `photo:${list[(seed + k * 2) % list.length].id}` : "")];
 }
+// V10.113 (CAP-073): a memory book's cover carries the month of the trip
+// (it showed the month of today: DEC 2026 on a November trip). Other books
+// keep today's date, as before.
+function coverDateOf(book) {
+  const from = book?.memory?.from;
+  return /^\d{4}-\d{2}-\d{2}$/.test(from || "") ? new Date(`${from}T12:00:00`) : new Date();
+}
 function magazineCoverHTML(book, ctx, template) {
   const { tokens, media } = ctx;
   const photos = coverPhotos(book, ctx.catalog, template);
   const photo = media.resolve(photos[0] || "");
-  const now = new Date();
+  const now = coverDateOf(book);
   const issue = now.toLocaleDateString("en", { month: "short", year: "numeric" }).toUpperCase();
   const topic = String(book.category || "Journal").toUpperCase();
   const title = esc(book.title || "Capiday");
@@ -215,7 +222,7 @@ function themeCoverHTML(book, ctx, template) {
     const src = ref ? media.resolve(ref) : "";
     return src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy">` : `<span class="${cls} cv-photo-empty"></span>`;
   };
-  const now = new Date();
+  const now = coverDateOf(book);
   const title = esc(book.title || "Capiday");
   const topic = esc(String(book.category || "Journal").toUpperCase());
   const line = esc((book.description || "").trim());

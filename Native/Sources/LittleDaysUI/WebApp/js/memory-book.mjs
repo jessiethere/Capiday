@@ -281,13 +281,30 @@ export function planPages(items, dayIndex = 0, { phone = false } = {}) {
     }
     run = [];
   };
+  // V10.113 (CAP-066): photos with no time taken (reliable: false) are not
+  // put on a page with photos of that day: they get a page of their own (side
+  // by side when several follow each other), which is marked 待确认 and found
+  // by 检查日期, so the person decides which day they belong to.
+  let loose = [];
+  const flushLoose = () => {
+    for (let at = 0; at < loose.length; at += MAX_PER_PAGE) pages.push({ items: loose.slice(at, at + MAX_PER_PAGE), unsure: true });
+    if (loose.length) first = false;
+    loose = [];
+  };
   for (const item of items) {
+    if (item.reliable === false && item.kind !== "video") {
+      flush();
+      loose.push(item);
+      continue;
+    }
+    flushLoose();
     if (item.kind === "video") {
       flush();
       pages.push({ items: [item] });
       first = false;
     } else run.push(item);
   }
+  flushLoose();
   flush();
   return pages;
 }

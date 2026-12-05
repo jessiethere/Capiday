@@ -10,7 +10,7 @@
 //  M1. Manage Pages: long-press drag changes the order; saved; a reopen (reload)
 //      keeps it; the Reader / Auto Play / PDF list is that same order.
 //  M2. 复制 adds a page; 移到日期 moves a page to another day, its date tag still
-//      the capture day; 按拍摄时间 sorts by capture.
+//      the capture day; 按拍摄时间 sorts by day, then by time within the day (V10.113).
 //  B1. Book Style: a preview; 应用 changes the pages laid out automatically and
 //      keeps a hand-arranged page's content and places (V10.112: its look
 //      follows the book too); 统一所有页 asks first.
@@ -284,8 +284,14 @@ const shotOf = (ms) => JSON.stringify(ms.map((m) => [m.id, m.captureDate, m.laye
       await wait(page, 300);
       [book] = await H.readBooks(page);
       ms = await readPages(page, book.id);
-      const cap = sorted.map((k) => ms.find((m) => m.id === k.split("|")[1])?.captureDate || "");
-      check(`M2 ${L}: 按拍摄时间 · pages in capture order (${cap.join(",")})`, cap.every((d, i) => !i || cap[i - 1] <= d) && cap.length === n0 + 1);
+      // V10.113 (CAP-067): 按拍摄时间整理 keeps each page on its own day (the day is
+      // the person's choice) and sorts by time within the day; the page moved to
+      // 11-22 stays on 11-22, after the 11-21 pages, though it was taken on 11-20.
+      const rows = sorted.map((k) => ms.find((m) => m.id === k.split("|")[1]) || {});
+      const dates = rows.map((m) => m.date || "");
+      const sameDay = rows.filter((m) => m.captureDate === m.date);
+      const inDayOrder = sameDay.every((m, i) => !i || sameDay[i - 1].date !== m.date || (sameDay[i - 1].captureDate || "") <= (m.captureDate || ""));
+      check(`M2 ${L}: 按拍摄时间 · by day, then by time taken; the re-dated page stays on its day (${dates.join(",")})`, dates.every((d, i) => !i || dates[i - 1] <= d) && inDayOrder && dates.at(-1) === "2026-11-22" && rows.at(-1).id === movedId && rows.length === n0 + 1);
 
       // B1 · Book Style on a book with one page arranged by hand.
       const handId = ms[1].id;

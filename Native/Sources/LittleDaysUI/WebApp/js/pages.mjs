@@ -66,7 +66,25 @@ export function orderPages(pages, book) {
   const at = new Map(book.customOrder.map((key, i) => [String(key), i]));
   const placed = pages.filter((item) => at.has(pageKey(item))).sort((a, b) => at.get(pageKey(a)) - at.get(pageKey(b)));
   const rest = pages.filter((item) => !at.has(pageKey(item)));
-  return [...placed, ...rest];
+  // V10.113 (CAP-067): a page added after the order was set (a new page, a
+  // page made with 单独成一页, a page moved to another date) goes after the
+  // last page of its own day — or before the first later day — not to the
+  // very end of the book. Pages already placed never move.
+  const out = [...placed];
+  for (const item of rest) {
+    let spot = -1;
+    for (let i = out.length - 1; i >= 0; i--)
+      if (out[i].date === item.date) {
+        spot = i + 1;
+        break;
+      }
+    if (spot < 0) {
+      const later = out.findIndex((other) => other.date > item.date);
+      spot = later < 0 ? out.length : later;
+    }
+    out.splice(spot, 0, item);
+  }
+  return out;
 }
 // Move one key in an ordered list of keys (drag and drop, ↑ ↓).
 export function moveKey(keys, from, to) {

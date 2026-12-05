@@ -6993,8 +6993,8 @@
     "en": "On this device"
   },
   "s2.storageNote": {
-    "zh": "手帐、照片、视频和声音都只在这台设备上，不会上传。换手机或清理浏览器前请先备份。",
-    "en": "Journals, photos, video and sound stay on this device and are not uploaded. Back up before changing phones or clearing the browser."
+    "zh": "手帐、照片、视频和声音都只在这台设备上，不会上传。换手机或删除 App 前请先备份。",
+    "en": "Journals, photos, video and sound stay on this device and are not uploaded. Back up before changing phones or deleting the app."
   },
   "s2.backup": {
     "zh": "备份与恢复",
@@ -7458,8 +7458,8 @@
     "en": "Spend a moment with {name}"
   },
   "s2.backupShort": {
-    "zh": "手帐和照片只在这台设备上。换手机或清理浏览器前，先备份到文件。",
-    "en": "Journals and photos live only on this device. Back up to a file before changing phones or clearing the browser."
+    "zh": "手帐和照片只在这台设备上。换手机或删除 App 前，先备份到文件。",
+    "en": "Journals and photos live only on this device. Back up to a file before changing phones or deleting the app."
   },
   "s2.hideTodayShort": {
     "zh": "首页「今天」只显示页数，不显示照片和文字。",
@@ -7530,7 +7530,7 @@
     "en": "Edit book"
   },
   "reader.share": { "zh": "分享", "en": "Share" },
-  "reader.hint": { "zh": "轻点页面显示工具 · 下拉退出", "en": "Tap the page for controls · pull down to close" },
+  "reader.hint": { "zh": "轻点页面显示工具 · 再点照片看大图 · 下拉退出", "en": "Tap the page for controls · tap a photo again to see it large · pull down to close" },
   "reader.controlsAlways": { "zh": "打开书时显示工具栏", "en": "Show controls when a book opens" },
   "reader.controlsNote": { "zh": "关闭时只显示页面，轻点页面再显示", "en": "Off: only the page; tap it for the controls" },
   "reader.autoPlay": { "zh": "自动播放", "en": "Auto Play" },
@@ -10498,8 +10498,8 @@
     "en": "Choose where to save"
   },
   "bk2.download": {
-    "zh": "下载备份文件",
-    "en": "Download the backup file"
+    "zh": "把备份存成文件",
+    "en": "Save a backup file"
   },
   "bk2.later": {
     "zh": "以后再说",
@@ -11420,8 +11420,8 @@
     "en": "By time taken"
   },
   "pm.byCaptureDone": {
-    "zh": "已按拍摄时间排好（没有拍摄时间的页在那一天最后）。点「完成」保存，点「取消」不变。",
-    "en": "Arranged by time taken (pages with no time go at the end of their day). Tap Done to keep it, or Cancel to leave it."
+    "zh": "已按日期和拍摄时间排好（没有拍摄时间的页留在原来的位置）。点「完成」保存，点「取消」不变。",
+    "en": "Arranged by date and time taken (pages with no time stay where they were). Tap Done to keep it, or Cancel to leave it."
   },
   "pm.add": {
     "zh": "新页面",
@@ -11995,7 +11995,7 @@
   "day.editDay": { "zh": "编辑这一天", "en": "Edit day" },
   "pm.hintDate": { "zh": "按日期排列。想自己排顺序，选「自定义」后长按拖动。点一页打开阅读。", "en": "Arranged by date. To arrange pages yourself, choose Custom and long-press to drag. Tap a page to read it." },
   "pm.byCaptureAct": { "zh": "按拍摄时间整理", "en": "Arrange by time taken" },
-  "pm.byCaptureAsk": { "zh": "按照片的拍摄时间重新排列这 {count} 页？\n没有拍摄时间的页，按记录日期放在那一天的最后；同一时间的页保持现在的先后。\n排好后先看看，点「完成」才保存，点「取消」就不变。", "en": "Rearrange these {count} pages by when the photos were taken?\nPages with no time taken go at the end of their recorded day; pages with the same time keep their current order.\nYou can look first: nothing is kept until you tap Done, and Cancel leaves it as it was." },
+  "pm.byCaptureAsk": { "zh": "按日期和照片的拍摄时间重新排列这 {count} 页？\n先按每页的日期，同一天里再按拍摄时间；没有拍摄时间的页（例如只有文字的页）留在原来的位置。页面的日期不会改。\n排好后先看看，点「完成」才保存，点「取消」就不变。", "en": "Rearrange these {count} pages by date and by when the photos were taken?\nPages go by their date first, then by time taken within the day; pages with no time taken (such as pages of words) stay where they are. No page's date changes.\nYou can look first: nothing is kept until you tap Done, and Cancel leaves it as it was." },
   "pm.byCaptureGo": { "zh": "整理", "en": "Arrange" },
   "bs.prevPage": { "zh": "上一页", "en": "Previous page" },
   "bs.nextPage": { "zh": "下一页", "en": "Next page" },
@@ -12050,5 +12050,15 @@
   "bs.confirmRatio": { "zh": "把 {count} 页改为 {ratio}？\n自动排版页会按新比例重新排版；自由排版页整页等比缩放，照片不变形、文字不裁切、内容不移出页面。应用后可以撤销。", "en": "Change {count} pages to {ratio}?\nAuto-layout pages are laid out again; free-layout pages are scaled as a whole — photos keep their proportions, words are not cut and nothing leaves the page. You can undo afterwards." },
   "bs.confirmRatio1": { "zh": "把 1 页改为 {ratio}？\n自动排版页会按新比例重新排版；自由排版页整页等比缩放，照片不变形、文字不裁切、内容不移出页面。应用后可以撤销。", "en": "Change 1 page to {ratio}?\nAuto-layout pages are laid out again; free-layout pages are scaled as a whole — photos keep their proportions, words are not cut and nothing leaves the page. You can undo afterwards." },
   "bs.summaryBook": { "zh": "现在没有页面需要改动；整本书的设置会保存，之后的新页面会使用它。", "en": "No page needs to change now. The book's settings are saved and new pages will use them." },
-  "bs.savedBook": { "zh": "已保存整本书风格", "en": "Book style saved" }
+  "bs.savedBook": { "zh": "已保存整本书风格", "en": "Book style saved" },
+  "jot.savedPages": { "zh": "已收进《{name}》：写得比较长，接着写成了 {count} 页", "en": "Saved in “{name}” — the words continue over {count} pages" },
+  "jot.previewPages": { "zh": "字比一页多：会接着写成 {count} 页，一个字都不会少", "en": "More words than one page holds: they continue over {count} pages, every word kept" },
+  "layout.scrapbook": { "zh": "手帐排版", "en": "Journal layout" },
+  "words.full": { "zh": "全文 ›", "en": "All words ›" },
+  "words.fullTitle": { "zh": "这一页的全部文字", "en": "Every word on this page" },
+  "words.close": { "zh": "好的", "en": "Done" },
+  "words.over": { "zh": "字放不下了 · 接到下一页 ›", "en": "More words than fit · Continue on the next page ›" },
+  "words.cannotSplit": { "zh": "这一页的字已经放得下", "en": "The words already fit this page" },
+  "words.continuedN": { "zh": "放不下的字接到了后面 {count} 页，一个字都没少", "en": "The words that did not fit continue on {count} new pages — every word kept" },
+  "words.continuedN1": { "zh": "放不下的字接到了新的一页，一个字都没少", "en": "The words that did not fit continue on a new page — every word kept" }
 }

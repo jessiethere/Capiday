@@ -22,9 +22,14 @@ export function bookSharePages(state, bookId, { includeDemo = false } = {}) {
 export function limitPages(pages, max = MAX_SHARE_PAGES) {
   return pages.length > max ? { pages: pages.slice(-max), skipped: pages.length - max } : { pages, skipped: 0 };
 }
+// V10.113 (CAP-073): the earliest and the latest date, whatever order the
+// pages are read in (a book in its own order used to give the dates of its
+// first and last page — one day when that page was moved to the front).
 export function dateRange(pages) {
   if (!pages.length) return null;
-  return { from: pages[0].date, to: pages.at(-1).date };
+  const dates = pages.map((p) => p.date).filter(Boolean).sort();
+  if (!dates.length) return null;
+  return { from: dates[0], to: dates.at(-1) };
 }
 
 // ---------- A minimal PDF: one full-page JPEG per page ----------

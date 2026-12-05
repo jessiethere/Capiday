@@ -4,6 +4,36 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.113",
+    date: "2026-12-04",
+    zh: {
+      title: "长日记不再被藏起来；页面顺序、空白页、回忆书日期更可靠",
+      items: [
+        "写一句写得长时，会按句子分成几页一起存，预览里写着「会存成几页」；字不会再被藏在页面外面。",
+        "阅读时，被截断的文字页右下角有「看全文」，点开就是完整的文字；在工作室里字超出页面时，点「接到下一页」，放不下的部分会接到新的一页。",
+        "加了一页却什么都没写，点「完成」或返回时这页会自动去掉，不再留下空白页；以前存过的页不受影响。",
+        "标题里按回车会跳到正文，不再把标题变成两行。",
+        "自定义顺序时，新加的页或改了日期的页会放在同一天的后面，不再跑到最后；「按拍摄时间整理」只在同一天里按时间排，没有时间的页留在原处。",
+        "回忆书里没有拍摄时间的照片会单独放一页，标「待确认」，方便你检查日期；封面写的是旅行的月份，分享时的日期范围是最早到最晚的一天。",
+        "整本书风格：选一项后不再跳回顶部，预览小纸片一直在旁边；书本页上直接有「管理页面」和「整本书风格」。",
+        "阅读器里点照片先显示工具栏，再点一下才看大图。写一句加的照片保存后立即登记，再打开不会显示「读取不到」。",
+      ],
+    },
+    en: {
+      title: "Long entries are never hidden; steadier page order, no stray blank pages, trip dates on memory books",
+      items: [
+        "A long “Write a line” is saved as several pages, split between sentences, and the preview says how many — no words hidden off the page.",
+        "When reading, a page whose words are cut off shows “Read all” to open the whole text; in the Studio, “Continue on next page” moves what doesn't fit onto a new page.",
+        "A page you added but left empty is removed when you tap Done or go back; pages you saved before are never touched.",
+        "Return in a title moves to the body instead of making a two-line title.",
+        "In Custom order, a new page or one moved to another day goes after the last page of its day, not to the end; “Arrange by time taken” sorts within each day and leaves pages with no time where they are.",
+        "In memory books, photos with no time taken get their own page marked “To check”; the cover shows the trip's month, and sharing shows the earliest to the latest day.",
+        "Book Style no longer jumps back to the top after a choice, and its small preview stays beside the options. The book page has Manage pages and Book Style buttons.",
+        "In the Reader, tapping a photo shows the controls first; tap again to see it full screen. Photos added in “Write a line” are kept the moment you save, so they always load again.",
+      ],
+    },
+  },
+  {
     version: "10.112",
     date: "2026-12-04",
     zh: {

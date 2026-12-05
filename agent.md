@@ -11,6 +11,7 @@
 
 ## 当前状态
 
+- **V10.113 四位模拟用户试用（2026-12-04，CAP-065 – CAP-073）**：长字分页 / 看全文 / 接到下一页；空白页自动去掉；标题回车跳正文；自定义顺序外的页按日期插入、按拍摄时间整理按天；回忆书没有时间的照片单独成页「待确认」、封面用旅行月份；整本书风格保持滚动；阅读器点照片先出工具栏；写一句照片立即登记。提案 CAP-E007 – E013 等 Founder 决定。真机未验证。
 - **整本书风格、页面比例、管理页面（2026-12-04，V10.112，Founder 决定 CAP-063 / 064 / E005 / E006）**：
   - CAP-063（升为 P1）：整本书风格对自动排版页和自由排版页都生效，保留用户单独选的（`styleOwn` 标记；旧数据分不清就保护）；预览 = 应用（`styleOnePage`），逐页看、写原因、真实页数、可撤销；「统一所有页」先确认。
   - CAP-064：`showModal` 包装，轻点打开不在按钮上留焦点框，键盘照常。
@@ -93,6 +94,66 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-04 — V10.113 四位模拟用户试用 + 产品经理调整（CAP-065 – CAP-073，不单独发 TestFlight）
+
+- **需求**：Founder「找四个 agent 作为不同 profile 的客户来使用……看看有什么问题有什么 confused 的地方，你作为产品经理来根据用户需求调整 UI 还有 app」。
+- **做法**：四个子 agent 扮演用户，在 Chromium（iPhone 尺寸、触摸）里从首页开始用 localhost 的同一套界面，只用合成数据，截图在本机临时目录（没有提交）：
+  - 小鹿：24 岁，很会用手机，爱旅行和拍照；
+  - 陈阿姨：58 岁，不太会用手机，写日常和长日记；
+  - 周先生：42 岁，一般会用手机，旅行照片多，在意顺序和日期；
+  - 林夏：29 岁，每天写字，在意排版。
+  - 汇总后按影响排序：会让人以为「字丢了 / 顺序乱了 / 照片没了」的先修，审美和新功能记成提案等 Founder 决定。
+- **文件**：
+  - `Public/app.js`：
+    - 写一句长字分页（`jotWordsFit` / `jotPhoneTexts` / `jotMoments`，`saveJot` 一次存多页、预览写页数）；
+    - 被截断的字「看全文」（`markClippedWords` / `openFullWords`）和工作室「接到下一页」（`studioWordsOver` / `charsThatFit` / `continueWordsOnNextPage`）；
+    - 空白页（`pageIsBlank` / `dropNewBlankPages`）；
+    - 标题回车跳到正文；
+    - `pmByCapture` 按天整理；
+    - 整本书风格保持滚动、日期例子用书的日期；
+    - 写一句照片立即 `media.acquire`；
+    - 阅读器点照片先出工具栏；
+    - 书本页「管理页面」「整本书风格」入口。
+  - `Public/js/canvas.mjs`：`long-words`、`no-title`。
+  - `Public/js/phone-layout.mjs`：按段算行数。
+  - `Public/js/pages.mjs`：自定义顺序外的页按日期插入。
+  - `Public/js/memory-book.mjs`：没有可靠时间的照片单独成页（`unsure`）。
+  - `Public/js/book-share.mjs`：`dateRange` 取最早 / 最晚。
+  - `Public/js/personal-ui.mjs`：`coverDateOf`。
+  - `Public/js/whats-new.mjs`：V10.113。
+  - `Public/styles.css`：末尾 V10.113 几块。
+  - `i18n.json`：`jot.savedPages`、`jot.previewPages`、`words.*`、`layout.scrapbook`；改 `pm.byCaptureAsk/Done`、`reader.hint`、`s2.storageNote`、`s2.backupShort`、`bk2.download`。
+  - 测试：新 `tests/v218.test.mjs`、`tests/v218-browser.cjs`；`tests/v163-browser.cjs` 跟着改按钮文字。
+  - 文档：`BUG_BACKLOG.md`（CAP-065 – 075、CAP-E007 – E013）、`BETA_RELEASE_PLAN.md`（V10.113 真机清单）。
+- **决策与原因**：
+  - 长字不缩到看不清。分页或「看全文」，保证一个字都不藏；「接到下一页」由人点，不自动改已有页。
+  - 空白页只去掉这次新加、从没存过、完全空的页（有背景、照片、字的都不算空），不碰旧数据。
+  - 按拍摄时间整理只在同一天里排。拍摄日和页面日期不同（用户改过日期）或没有时间的页不动，因为页面日期是用户定的。
+  - 回忆书没有可靠时间的照片单独一页、标「待确认」，不猜日期。
+  - 阅读器点照片：工具栏隐藏时先出工具栏（不会用手机的人以为「点了跳走」）。
+  - 下面这些**没做**，记成提案或待复现：
+    - 大字模式、PDF 默认含文字页（隐私默认值）、回忆书拼贴版式、分享到小红书、写一句心情 / 天气 / 标签、字体一个列表 + 行距 → CAP-E007 – E013，要 Founder 决定；
+    - 格式条遮挡 → CAP-074，要真机复现；
+    - `reader.hint` 重复 key → CAP-075。
+- **运行 / 测试**（2026-12-04，Mac 本机 Chrome + Playwright，合成数据；**不是真机**）：
+  - `npm test` 451/451；Python 外壳 25/25；LittleDaysCore `swift test` 9/9；`sync_native_web.py` 已同步。
+  - 新 `tests/v218-browser.cjs` 32 项通过。
+  - 全部 150 个浏览器测试文件（4 个并行）：第一次 147 个通过。3 个没过的处理：
+    - v163：检查旧的按钮文字「下载备份文件」，这次改成「把备份存成文件」，测试跟着改；
+    - v205 M2：旧测试要求「按拍摄时间整理」把改过日期的页按拍摄日排，CAP-067 改成按天整理、改过日期的页留在它的那天，测试改为检查新规则；
+    - v203 R5：并行负载下等待超时，单独重跑通过（时序，不是代码问题）。
+    - 三个都单独重跑通过（v163 7 项、v205 62 项、v203 8 项）。
+  - 固定链接已更新到 V10.113（同一个链接，版本 1796436734-cd91，只传了改动的 10 个文件）。
+- **数据**：没有迁移、删除或重建已存数据；没有新数据字段（`Models.swift` 不改）；存储键不变。
+- **已知问题**：
+  - 真机全部未验证；
+  - 「看全文」只在阅读时按正常大小显示的页面上出现（缩略图、各种预览里不出现）；
+  - 「接到下一页」只用于纯文字页和日页正文，照片页上的文字图层还是靠拖大文字框。
+- **未完成 / 下一步**：
+  - Founder 看 CAP-E007 – E013 决定做哪些；
+  - 真机按 BETA_RELEASE_PLAN「V10.113 真机人工验收清单」检查；
+  - 决定是否和下一个构建一起上传 TestFlight。
 
 ### 2026-12-04 — V10.112 Founder 决定实施：整本书风格真正生效（CAP-063）、管理页面（CAP-064 / E005）、页面比例系统（CAP-E006），TestFlight 0.3.0 (13)
 

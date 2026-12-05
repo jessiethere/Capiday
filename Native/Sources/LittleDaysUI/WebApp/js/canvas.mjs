@@ -180,7 +180,7 @@ export function layerHTML(layer, ctx, options = {}) {
       extraStyle = `;${textCSS({ size: layer.fontSize, color: layer.color, weight: layer.weight, spacing: layer.spacing }, layer.fontId || defaultFont, 16, catalog)};text-align:${["left", "center", "right"].includes(layer.align) ? layer.align : "left"}${/^#[0-9a-f]{6}$/i.test(layer.chip || "") ? `;--chip:${layer.chip}` : ""}`;
       // V10.51: an empty box being written shows a soft hint (a new box starts empty).
       const hint = !words ? (layer.bind ? t("story.linePlaceholder") : readOnly ? "" : t("layer.placeholder")) : "";
-      inner = `<span class="layer-text" data-inline-layer="${esc(layer.id)}"${hint ? ` data-placeholder="${esc(hint)}"` : ""}>${rich(words, layer.bind ? boundMarks(layer, options.page, words) : layer.marks)}</span>`;
+      inner = `<span class="layer-text" data-inline-layer="${esc(layer.id)}"${layer.bind ? ` data-bind="${esc(layer.bind)}"` : ""}${hint ? ` data-placeholder="${esc(hint)}"` : ""}>${rich(words, layer.bind ? boundMarks(layer, options.page, words) : layer.marks)}</span>`;
     } else inner = esc(layer.text);
   }
   // The handles are drawn by the editor above the paper (V10.12, app.js
@@ -209,6 +209,13 @@ export function backdropOf(page, ctx) {
   return { id, kind, src: ctx.media.resolve(reference), dark: item.tone === "dark" };
 }
 
+// V10.113 (CAP-065): more words than the middle of the page holds (about
+// five lines) — the words then start near the top. CJK counts 1, Latin 0.55.
+const LONG_WORDS = 80;
+function longWords(page) {
+  const units = [...String(page?.body || "")].reduce((n, ch) => n + (/[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 1 : ch === "\n" ? 16 : 0.55), 0);
+  return units > LONG_WORDS || [...String(page?.title || "")].length > 40;
+}
 // page: an Entry (day page) or a Moment. Day pages keep the legacy fixed
 // main photo/title/body; Moments are a free canvas with the text outside.
 export function canvasHTML(page, ctx, options = {}) {
@@ -263,6 +270,10 @@ export function canvasHTML(page, ctx, options = {}) {
     // V10.101: the book's own CAPIDAY footer choice (Book Style).
     typeof ctx.folioOf === "function" && ctx.folioOf(page) ? `folio-${ctx.folioOf(page) === "on" ? "show" : "hide"}` : "",
     page.layoutTemplate === "text" ? "text-only" : "",
+    // V10.113 (CAP-065): a page of many words sets them from the top, so
+    // more of them fit (the title smaller, the words below it, not halfway down).
+    page.layoutTemplate === "text" && longWords(page) ? "long-words" : "",
+    page.layoutTemplate === "text" && longWords(page) && readOnly && !String(page.title || "").trim() ? "no-title" : "",
     !dayPage && page.layoutTemplate === "line" ? "line-page" : "",
     !dayPage && page.layoutTemplate === "smart" ? "smart-page" : "",
     backdrop ? "has-backdrop" : "",

@@ -113,7 +113,9 @@ export function layoutPhonePage(input = {}, styleId = "editorial", variant = 0) 
   // the page) and the words get smaller, down to a still readable size,
   // until they fit with room left for the photos.
   const wordsRoom = 100 - BOTTOM - boxTop - audioH - (visuals.length ? 34 : 2);
-  const linesAt = (size) => (title ? Math.max(1, Math.ceil(textUnits(title) / Math.max(1, (titleW * 3.2) / size))) : 0);
+  // V10.113 (CAP-065): every paragraph starts a new line (a long text with
+  // paragraphs used to be counted as one, so its end ran off the page).
+  const linesAt = (size) => (title ? title.split("\n").reduce((n, para) => n + Math.max(1, Math.ceil(textUnits(para) / Math.max(1, (titleW * 3.2) / size))), 0) : 0);
   const heightAt = (size) => (title ? (linesAt(size) * size * 0.3375 * 1.35 * PAGE_W * 1.25) / PAGE_H + 1.6 : 0); // % of the height
   let titleSize = 14;
   while (titleSize > 7 && heightAt(titleSize) > wordsRoom) titleSize -= 0.5;
