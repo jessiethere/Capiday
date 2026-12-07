@@ -430,16 +430,18 @@
 | # | 结果 |
 |---|---|
 | 1 | ✅ 没有 P0 |
-| 2 | ⚠️ 第 6 轮新 P1 CAP-194 – 198 都已修。CAP-194、197 新代理 QA-E 独立确认（Browser）；CAP-196、198 第二次修由 QA-F 复验（agent.md）；CAP-195 Simulator Tested。CAP-204（备份内存约为媒体的 3 倍）P1 候选，Open，要真机先测（冒烟测试第 7 项）。真机全部 Pending |
+| 2 | ⚠️ 第 6 轮新 P1 CAP-194 – 198 都已修。CAP-194、197 新代理 QA-E 独立确认（Browser）；CAP-196、198 第一次修不完整（QA-E），第二次修由新代理 QA-F 独立确认（Browser）；CAP-195 Simulator Tested。CAP-204（备份内存约为媒体的 3 倍）P1 候选，Open，要真机先测（冒烟测试第 7 项）。真机全部 Pending |
 | 3 | ✅ 浏览器 158 个脚本全部通过（v210、v212 卡在测试用 Live Photo 生成程序，单独重跑 83 / 83、71 / 71；v217 负载时序一次，单独 2 次通过） |
-| 4 | （进行中）`run-upgrade.sh c9977a1 <构建 15 的提交>` |
+| 4 | ✅ `run-upgrade.sh c9977a1 5d5e7c1`，即 0.3.0 (14) → (15)。专用模拟器，合成数据，测完已删除。旧版读到的和新版第一次、第二次启动读到的**逐字节相同**（md5 一致）：书架顺序、自定义顺序、每页所在的书、版面、媒体 6 / 6、schemaVersion 1，没有救援页 |
 | 5 | ✅ v226 A（4000 字）、D（离开工作室的去处）、v224 D（备份含草稿）通过。真机 Pending |
 | 6 | ✅ `npm test` 478 / 478；Python 外壳 25 / 25；`sync_native_web.py --check` 一致；`swift test` 9 / 9；v226 30 / 30（新测试在旧代码 / 改坏的副本上会失败） |
-| 7 | （进行中）从干净副本 Release 归档 |
+| 7 | ✅ 从干净副本（`git archive` 5d5e7c1）Release 归档：ARCHIVE SUCCEEDED，`~/Library/Developer/Xcode/Archives/2026-12-06/Capiday 0.3.0 (15).xcarchive`。`com.capiday.app`、Capiday、0.3.0 (15)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`；包内网页和 `Public/` 一致（只少两个 `manifest.json`，和以前一样），V10.118 |
 | 8 | ⚠️ 已知问题见发布记录和 BUG_BACKLOG 第 6 轮；真机先做「Critical Smoke Test」7 项，再做「0.3.0 (14) 真机人工验收清单」 |
 | 9 | ✅ 构建号 15 > 14。Bundle ID、签名、存储键不变；数据模型只多一个可选字段（`ratioOrigin.scale`）；已有数据不迁移 |
 
 **RELEASE_GATE.md**：G1、G2、G4 未达标 → **不是 Release Ready**。
+
+**上传** ✅ 2026-12-06 21:48 EST，`xcodebuild -exportArchive -archivePath "$HOME/Library/Developer/Xcode/Archives/2026-12-06/Capiday 0.3.0 (15).xcarchive" -exportOptionsPlist tools/mac/testflight/ExportOptions-internal.plist -exportPath /tmp/capiday-rel15/export -allowProvisioningUpdates` → Upload succeeded / EXPORT SUCCEEDED，「Uploaded package is processing」。只限内部测试；不需要 Apple 登录。
 
 ### Gate 检查：0.3.0 (14)（2026-12-05，V10.113 – V10.117，提交 c9977a1；**待验收测试版本 · Internal QA Build，不是 Release Ready**）
 
@@ -798,8 +800,11 @@ V10.113 是四位模拟用户试用后的修改（CAP-065 – CAP-073），还�
 
 - **Version / Build Number**：0.3.0 (15)
 - **性质**：**待验收测试版本**，给 Founder 真机验收用，**不是稳定版、不是 Release Ready**（RELEASE_GATE G1 / G2 / G4 未达标）。
-- **Release Date**：（进行中，上传后补）
-- **代码**：网页 V10.118（第 6 轮）。比 (14) 多了：
+- **Release Date**：
+  - 上传：2026-12-06 21:48 EST（Upload succeeded / EXPORT SUCCEEDED）；
+  - Apple 处理：上传时显示「processing」，完成时间 TBD；
+  - 发给测试者：内部测试，处理完后可用（TBD）。
+- **代码**：提交 5d5e7c1，网页 V10.118（第 6 轮）。比 (14) 多了：
   - 离线时字体读不到不再无限重排崩溃（CAP-194，CAP-172 的原因）；外壳网页进程被结束后每次都重新载入（CAP-195）；
   - 4000 字上限：不挤掉原文末尾、纸上 = 存下的、emoji 不切半、截过字后不说「都在」（CAP-197 – 199）；
   - 改比例时多行文字（中英文）不跑出纸面、1:1 会提示（CAP-196）；回原比例时没动过的完全恢复（CAP-165）；
@@ -807,10 +812,10 @@ V10.113 是四位模拟用户试用后的修改（CAP-065 – CAP-073），还�
   - 离开工作室说清去处、草稿卡的字、页条滑到最后（CAP-185、186、189、191）；书本页照片懒加载（CAP-205）。
 - **Known Issues**：
   - 真机全部 Pending Physical iPhone Verification；
-  - CAP-204 备份内存（P1 候选，要真机先测）；CAP-206 管理页面缩略图用原图；CAP-215 触控区小于 44 pt；CAP-207、208 等，理由见 BUG_BACKLOG 第 6 轮；
+  - CAP-204 备份内存（P1 候选，要真机先测）；CAP-224 分两步改比例到 1:1 不提示字太小（P2）；CAP-206 管理页面缩略图用原图；CAP-215 触控区小于 44 pt；CAP-207、208 等，理由见 BUG_BACKLOG 第 6 轮；
   - 等 Founder 决定：CAP-165 方案 B、CAP-204 方案、多窗口（CAP-219）。
 - **Regression Test Results**：见第 3 节 Gate 0.3.0 (15)。
-- **TestFlight Status**：（进行中，上传后补）
+- **TestFlight Status**：已上传，Apple 处理中（Internal Testing only）。模拟器升级测试 (14) → (15) 通过；真机更新 Pending。
 
 ### 0.3.0 (14) · 待验收测试版本（Internal QA Build）
 
