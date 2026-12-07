@@ -9738,7 +9738,9 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
     // shorter box keeps that top (its centre is moved; size and place stay).
     const top = Math.max(r.top, c.top + pad),
       fromTop = (c.bottom - pad - top) / (zoomOf(el) || 1);
-    if (fromTop > room && top < c.bottom - pad) {
+    // (Not on a page that only carries on the words: that one is laid out
+    // again for what it keeps, so where its top was says nothing.)
+    if (fromTop > room && top < c.bottom - pad && !(here !== editor && here.wordsFrom && !visualLayers(here).length)) {
       room = fromTop;
       keepTop = { top: top - c.top, height: c.height, scale: r.height / ((el.closest(".layer") || el).offsetHeight || 1), extra: ((el.closest(".layer") || el).offsetHeight || 0) - el.offsetHeight };
     }
@@ -16835,11 +16837,29 @@ async function runICloudBackup({ manual = false } = {}) {
   }
 }
 // When to try: the app opened or came back, and it is quiet (not in the editor).
+// Round 8 (QA-B N1 → CAP-257): a new install (a reinstalled App, a new
+// iPhone) backed its empty journal up to iCloud 15 s after the first start,
+// with nothing done. That empty backup was listed first in 从 iCloud 恢复 and
+// took one of the 3 newest places the App keeps, so a real backup could be
+// cleared one step sooner. An automatic backup now waits until the journal
+// holds something of the person's own (a page, a draft, a note, something in
+// 最近删除). 现在备份 (by hand) is unchanged.
+function journalHasOwnWork() {
+  const s = state();
+  return (s.entries || []).some((e) => !e.isDemo) || Object.keys(s.drafts || {}).length > 0 || trashShown().length > 0 || jotDrafts().some((d) => jotHasContent(d));
+}
 function maybeAutoBackup() {
   if (!icloudShell() || !icloudAutoOn() || document.hidden || page === "studio" || page === "story") return;
+  if (!journalHasOwnWork()) return;
   runICloudBackup().catch(() => {});
 }
 if (typeof window !== "undefined") {
+  // Round 8 (QA-B N2 → CAP-258): an App closed during an automatic backup
+  // kept 「正在备份到 iCloud…」 in Settings until the next one. Nothing is
+  // backing up when the page starts, so that one did not go through.
+  try {
+    if (readJSONKey(ICLOUD_STATE_KEY)?.state === "working") writeKey(ICLOUD_STATE_KEY, JSON.stringify({ state: "failed", err: "stopped", at: new Date().toISOString() }));
+  } catch {}
   setTimeout(maybeAutoBackup, 15000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) setTimeout(maybeAutoBackup, 8000);

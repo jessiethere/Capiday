@@ -14,8 +14,9 @@
 //      page on a finished day: 已收进《我的手帐》.
 //  E · QA-C QC-1 / QA-D R1: a 9:16 journal whose pages have a words box of
 //      7 lines near the top or the bottom → 整本书风格 → 4:5: every box stays
-//      on the paper in the reader; → 1:1 warns that the words get too small
-//      (both broke in 0.3.0 (14): every box was counted as one line).
+//      on the paper in the reader; → 1:1 says the words get smaller — warned,
+//      or since round 8 (CAP-228 tiers) a plain note when they still read
+//      well (both broke in 0.3.0 (14): every box was counted as one line).
 // (CAP-172, the font-failure loop, needs a memory story on a year of data:
 // checked on the synthetic 陈阿姨 profile and the simulator, see agent.md.)
 const { chromium } = require("playwright");
@@ -377,7 +378,11 @@ async function partE(browser, o = { tag: "E", lines: Array.from({ length: 7 }, (
     await page.waitForSelector("#choose-dialog[open] .bs-sheet");
     await page.locator(`.bs-ratio [data-value="${to}"]`).click();
     await wait(page, 400);
-    const unsafe = (await page.locator(".bs-unsafe").count()) ? await page.locator(".bs-unsafe").innerText() : "";
+    let unsafe = (await page.locator(".bs-unsafe").count()) ? await page.locator(".bs-unsafe").innerText() : "";
+    // Round 8 (CAP-228 tiers): words that get smaller but still read well
+    // are named in a plain note (bs-smaller) instead of the warning; both
+    // count as "these pages' words get smaller" (Build 14 named none).
+    if (!apply && (await page.locator(".bs-smaller").count())) unsafe += " | " + (await page.locator(".bs-smaller").innerText());
     if (!apply) {
       await page.evaluate(() => document.querySelector("#choose-dialog")?.close());
       return unsafe;
@@ -389,7 +394,8 @@ async function partE(browser, o = { tag: "E", lines: Array.from({ length: 7 }, (
     return unsafe;
   };
   const square = await toRatio("1:1", false);
-  check(`${o.tag}: 9:16 → 1:1 warns that the words of these pages get too small`, /(\d+) 页/.test(square) && Number(square.match(/(\d+) 页/)[1]) >= 3, square);
+  const named = [...square.matchAll(/(\d+) 页/g)].reduce((n, m) => n + Number(m[1]), 0);
+  check(`${o.tag}: 9:16 → 1:1 says the words of these pages get smaller (warned, or noted when they still read well)`, named >= 3, square);
   await toRatio("4:5", true);
   const after = await measure();
   check(`${o.tag}: 9:16 → 4:5: every words box of several lines stays on the paper`, after.seen >= 5 && !after.over.length, JSON.stringify(after.over));
