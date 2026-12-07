@@ -1144,6 +1144,12 @@ let weekView = null; // Monday (YYYY-MM-DD) of the week shown on the week page
 // Round 7 (CAP-208, after CAP-163): a memory book still being made (not yet
 // 完成，留下这本) does not make today "kept" either.
 const hasTodayContent = () => stampContentDays(homeState()).has(dateKey());
+// Round 8 (CAP-232): Home's heading once something is kept today says how
+// many little moments, and invites more (it used to read as "today is done").
+function doneTitle() {
+  const count = Math.max(1, dayCounts(homeState(), dateKey()).pages || 0);
+  return t(count === 1 ? "home.doneTitleOne" : "home.doneTitle", { count });
+}
 const monthLabel = (year, month, withYear = false) => new Date(year, month - 1, 1).toLocaleDateString(locale(), withYear ? { year: "numeric", month: "long" } : { month: "long" });
 const stampCount = (key, count) => t(count === 1 && languageCode() === "en" ? `${key}One` : key, { count });
 // One stamp's face. `photos: false` (首页不显示今天的内容) keeps pictures out.
@@ -1467,8 +1473,8 @@ function home() {
   // today is kept (its page first, then 再加一页).
   const done = hasTodayContent();
   return `<div class="home-mag"><header class="home-top"><div class="masthead"><div class="brand-title brand-lockup${languageCode() === "en" ? "" : " brand-zh"}" lang="${languageCode() === "en" ? "en" : "zh-Hans"}">${brandMark(30)}${languageCode() === "en" ? brandWordmark(24) : `<span class="brand-name">${t("brand.wordmark")}</span>`}</div></div><span class="home-actions"><button class="icon-button" data-action="open-search" aria-label="${t("search.open")}">${icon("search")}</button>${bell()}<button class="icon-button settings-gear" data-action="nav" data-page="settings" aria-label="${hasUnseen() ? t("news.dotLabel", { version: LATEST }) : t("settings")}">${icon("gear")}${hasUnseen() ? `<i class="news-dot" aria-hidden="true"></i>` : ""}</button></span></header>
- ${backupNudgeHTML()}<section class="hero today-card v9-home"><div class="story-start-card"><div class="v9-masthead">${homeDecorHTML()}<span class="v9-daynum" aria-hidden="true">${now.getDate()}</span><div class="v9-greet"><small class="v9-kicker">${esc(now.toLocaleDateString(locale(), { month: "long" }))} · ${now.getFullYear()}</small>${greetingHTML(weekday, day)}<h1 class="today-prompt">${t(done ? "home.doneTitle" : "story.prompt")}</h1></div></div>${memoryHeroHTML()}${done ? `<div class="v9-hero-wrap v84-done">${keeperPerchHTML()}${todayStoryHTML()}</div><div class="home-done-acts"><button class="primary home-more" data-action="today-photos">＋ ${t("home.addPage")}</button></div>` : `<div class="v9-hero-wrap">${keeperPerchHTML()}<div class="v9-hero"><div class="v9-hero-copy"><small class="v9-kicker v9-sage">Photo Journal</small><h2>${t("tile.photo")}</h2><p>${t("story.promptHint")}</p></div>${heroPolaroidsHTML(now)}<button class="story-photos v9-cta" data-action="today-photos">${t("v9.pickPhotos")}<span aria-hidden="true">→</span></button></div></div>`}${homeSmallActionsHTML(done)}</div></section>
- ${homeDraftsHTML()}${books}${done ? "" : `<section class="home-section home-prompt">${dailyPromptHTML()}</section>`}<section class="home-section home-review v9-home">${stampStripHTML()}${weekCardHTML()}${memoryHTML()}${keeperInviteHTML()}</section><p class="home-quote hs-colophon">Collect moments, grow gently.</p></div>`;
+ ${backupNudgeHTML()}<section class="hero today-card v9-home"><div class="story-start-card"><div class="v9-masthead">${homeDecorHTML()}<span class="v9-daynum" aria-hidden="true">${now.getDate()}</span><div class="v9-greet"><small class="v9-kicker">${esc(now.toLocaleDateString(locale(), { month: "long" }))} · ${now.getFullYear()}</small>${greetingHTML(weekday, day)}<h1 class="today-prompt">${done ? esc(doneTitle()) : t("story.prompt")}</h1></div></div>${memoryHeroHTML()}${done ? `<div class="v9-hero-wrap v84-done">${keeperPerchHTML()}${todayStoryHTML()}</div><div class="home-done-acts"><button class="primary home-more" data-action="today-photos">＋ ${t("home.addPage")}</button></div>` : `<div class="v9-hero-wrap">${keeperPerchHTML()}<div class="v9-hero"><div class="v9-hero-copy"><small class="v9-kicker v9-sage">Photo Journal</small><h2>${t("tile.photo")}</h2><p>${t("story.promptHint")}</p></div>${heroPolaroidsHTML(now)}<button class="story-photos v9-cta" data-action="today-photos">${t("v9.pickPhotos")}<span aria-hidden="true">→</span></button></div></div>`}${homeSmallActionsHTML(done)}</div></section>
+ ${homeDraftsHTML()}${books}<section class="home-section home-prompt">${dailyPromptHTML()}</section><section class="home-section home-review v9-home">${stampStripHTML()}${weekCardHTML()}${memoryHTML()}${keeperInviteHTML()}</section><p class="home-quote hs-colophon">Collect moments, grow gently.</p></div>`;
 }
 // ---------- Today: habits and (Labs) things to do, on Home ----------
 // Growth merged into the day (V6.6): check a habit with one tap here; what
@@ -9091,8 +9097,34 @@ function promptSkip(date = dateKey()) {
     return 0;
   }
 }
+// Round 8 (CAP-232): 今日灵感 is a way into writing, not a daily task. A
+// question already answered today (a saved page of today that carries it)
+// is passed over, so Home and 自己写 offer the next one; answers are never
+// limited, each is its own page, nothing is overwritten.
+function answeredPromptIds(date = dateKey()) {
+  const out = new Set();
+  for (const e of homeState().entries) if (e.date === date) for (const m of e.moments || []) if (m.prompt?.id) out.add(m.prompt.id);
+  return out;
+}
+// How far past today's starting point the question shown now is (answered
+// ones are passed over), so 换一题 moves on from the one on screen.
+function shownPromptAt() {
+  const date = dateKey(),
+    skip = promptSkip(),
+    done = answeredPromptIds(date);
+  for (let k = 0; k < Prompts.PROMPTS.length; k++) {
+    const item = Prompts.promptFor(date, skip + k);
+    if (item && !done.has(item.id)) return skip + k;
+  }
+  return skip;
+}
 function todayPromptItem() {
-  return Prompts.promptFor(dateKey(), promptSkip());
+  return Prompts.promptFor(dateKey(), shownPromptAt());
+}
+// 换一题: the question after the one shown (it was skip + 1, which with
+// answered questions passed over could show the same one again).
+function nextPrompt() {
+  writeKey(PROMPT_SKIP_KEY, JSON.stringify({ date: dateKey(), n: shownPromptAt() + 1 }));
 }
 function promptLine(item) {
   return item ? Prompts.promptText(item.id, languageCode()) : "";
@@ -9100,7 +9132,9 @@ function promptLine(item) {
 function dailyPromptHTML() {
   const item = todayPromptItem();
   if (!item) return "";
-  return `<div class="daily-prompt" data-prompt="${esc(item.id)}"><small class="v9-kicker">${t("prompt.kicker")}</small><p class="dp-q">${esc(promptLine(item))}</p><div class="dp-acts"><button class="dp-write" data-action="prompt-write">${t("prompt.write")}</button><button class="dp-say" data-action="prompt-say">${t("prompt.say")}</button><button class="text-button dp-next" data-action="prompt-next">${t("prompt.next")}</button></div></div>`;
+  const answered = answeredPromptIds().size;
+  const note = answered ? `<small class="dp-note">${esc(t(answered === 1 ? "prompt.answeredOne" : "prompt.answered", { count: answered }))}</small>` : "";
+  return `<div class="daily-prompt" data-prompt="${esc(item.id)}"><small class="v9-kicker">${t("prompt.kicker")}</small><p class="dp-q">${esc(promptLine(item))}</p>${note}<div class="dp-acts"><button class="dp-write" data-action="prompt-write">${t(answered ? "prompt.again" : "prompt.write")}</button><button class="dp-say" data-action="prompt-say">${t("prompt.say")}</button><button class="text-button dp-next" data-action="prompt-next">${t("prompt.next")}</button></div></div>`;
 }
 // from: "free" (自己写) / "prompt" (写一句) / "say" (说一句) / "reminder".
 // V10.109: with drafts on this device, every way in first asks — 开始新的记录
@@ -9944,7 +9978,7 @@ function jotPage() {
   const title = jot.prompt ? t("prompt.kicker") : t("jot.title");
   const head = jot.prompt
     ? `<div class="jot-head jot-prompt"><p class="jot-q">${esc(Prompts.pagePromptText(jot, languageCode()))}</p><div class="jot-head-acts"><button class="jot-link" data-action="jot-prompt-next">${jotIcon("shuffle")}<span>${t("prompt.next")}</span></button><button class="jot-link" data-action="jot-prompt-off">${jotIcon("pen")}<span>${t("jot.freeWrite")}</span></button></div></div>`
-    : `<div class="jot-head is-free"><button class="jot-suggest" data-action="jot-prompt-on">${jotIcon("ask")}<span><small>${t("jot.tryPrompt")}</small><b>${esc(promptLine(todayPromptItem()))}</b></span></button></div>`;
+    : `<div class="jot-head is-free"><button class="jot-suggest" data-action="jot-prompt-on">${jotIcon("ask")}<span><small>${t("jot.tryPrompt")}</small><b>${esc(promptLine(todayPromptItem()))}</b></span></button><button class="jot-link jot-suggest-next" data-action="jot-suggest-next">${jotIcon("shuffle")}<span>${t("prompt.next")}</span></button></div>`;
   const words = `<label class="jot-words"><span class="visually-hidden">${t("jot.words")}</span><textarea id="jot-text" data-jot-text rows="4" maxlength="${JOT_MAX}" placeholder="${esc(t(jot.prompt ? "jot.answerHint" : "jot.wordsHint"))}" lang="">${esc(jot.text)}</textarea></label>`;
   const photos = jot.photos.length
     ? `<div class="jot-photos" role="group" aria-label="${t("jot.photos")}">${jot.photos.map((p, i) => `<span class="jot-thumb"><img src="${esc(safePhoto(p.reference))}" alt=""><button data-action="jot-photo-remove" data-at="${i}" aria-label="${t("jot.photoRemove")}">×</button></span>`).join("")}</div>`
@@ -10264,13 +10298,22 @@ async function jotAction(actionName, target) {
   }
   if (actionName === "jot-prompt-next") {
     // 换一题: the next question of today (as on Home); the words stay.
-    writeKey(PROMPT_SKIP_KEY, JSON.stringify({ date: dateKey(), n: promptSkip() + 1 }));
+    nextPrompt();
     const item = todayPromptItem();
     if (item) jot.prompt = { id: item.id, text: promptLine(item) };
     keepJotDraft();
     logEvent("prompt_next", { where: "jot" });
     const q = $(".jot-q");
     if (q) q.textContent = Prompts.pagePromptText(jot, languageCode());
+    else render();
+    return;
+  }
+  if (actionName === "jot-suggest-next") {
+    // Round 8 (CAP-232): another question to look at; nothing is chosen yet.
+    nextPrompt();
+    logEvent("prompt_next", { where: "jot-free" });
+    const b = $(".jot-suggest b");
+    if (b) b.textContent = promptLine(todayPromptItem());
     else render();
     return;
   }
@@ -15523,7 +15566,7 @@ async function action(target) {
   if (actionName === "prompt-write") return openJot({ from: "prompt" });
   if (actionName === "prompt-say") return openJot({ from: "say" });
   if (actionName === "prompt-next") {
-    writeKey(PROMPT_SKIP_KEY, JSON.stringify({ date: dateKey(), n: promptSkip() + 1 }));
+    nextPrompt();
     logEvent("prompt_next", {});
     const card = $(".daily-prompt");
     if (card) card.outerHTML = dailyPromptHTML();

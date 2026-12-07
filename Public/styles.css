@@ -33304,3 +33304,28 @@ button[data-action="greeting-name"]::after {
   position: absolute;
   inset: -5px;
 }
+
+/* Round 8 (CAP-232) · 今日灵感 / Daily Reflection.
+   - Home's card stays after an answer: a quiet line says how many answers
+     were written today (information, not a streak or a "done" mark).
+   - 自己写: 换一题 under the suggested question (44 pt to touch), aligned
+     with its words; it steps aside with the suggestion while typing. */
+.daily-prompt .dp-note {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.jot-head.is-free {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.jot-head.is-free .jot-suggest-next {
+  min-height: 44px;
+  margin-left: 30px;
+}
+@media (pointer: coarse) {
+  html.kb-open body.typing:not(.typing-dialog) .jot-page .jot-suggest-next {
+    display: none;
+  }
+}

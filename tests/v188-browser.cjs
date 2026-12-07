@@ -132,7 +132,8 @@ async function writeJot(page, text) {
       let st = await read(page);
       check("A 第一次记录：今天盖上一枚章（第一个字）", s.stamps[TODAY].cls === "word" && s.stamps[TODAY].text === "第", JSON.stringify(s.stamps[TODAY]));
       check("A 第一次记录：这个月已集 1 枚，集章记录里有今天", s.count === "已集 1 枚" && Object.keys(st.recordedDays || {}).join() === TODAY, JSON.stringify(st.recordedDays));
-      check("O 已记录：标题变成今天已经记下来了", (await h1(page)) === "今天已经记下来了");
+      // Round 8 (CAP-232): the heading counts the little moments and invites more.
+      check("O 已记录：标题变成今天留下了 N 个小瞬间", /^今天留下了 \d+ 个小瞬间$/.test(await h1(page)), await h1(page));
       check("O 已记录：先看到今天这一页，再加一页是主按钮", (await page.locator(".hero .ts-card").count()) === 1 && (await page.locator('.home-done-acts .home-more[data-action="today-photos"]').count()) === 1 && (await page.locator(".v9-hero").count()) === 0);
       const ids1 = st.entries.map((e) => [e.id, ...(e.moments || []).map((m) => m.id)].join("/")).join();
       // B · a second page the same day: still one stamp.

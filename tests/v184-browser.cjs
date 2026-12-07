@@ -126,7 +126,8 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
       await page.evaluate(() => localStorage.setItem("little-days.language", "en"));
       await page.reload();
       await page.waitForSelector(".hero");
-      check("English: Write freely + Daily prompt", (await page.locator('[data-action="today-write"] b').innerText()) === "Write freely" && /Daily prompt/i.test(await page.locator(".daily-prompt .v9-kicker").innerText()));
+      // Round 8 (CAP-232): renamed Daily Reflection (今日灵感).
+      check("English: Write freely + Daily Reflection", (await page.locator('[data-action="today-write"] b').innerText()) === "Write freely" && /Daily Reflection/i.test(await page.locator(".daily-prompt .v9-kicker").innerText()));
       check("English: buttons", (await page.locator(".daily-prompt").innerText()).includes("Write a line") && (await page.locator(".daily-prompt").innerText()).includes("Say it") && (await page.locator(".daily-prompt").innerText()).includes("Another one"));
       await page.evaluate(() => localStorage.setItem("little-days.language", "zh-CN"));
       await page.reload();
@@ -199,8 +200,9 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
 
       // ------------------------------------------------ 1c. 每日一问 · 写一句
       await home(page);
-      // V10.84: once today is kept, 每日一问 is not on Home; 写一句 → 带上今天的题目.
-      check("今天已记：首页不再显示每日一问", (await page.locator(".daily-prompt").count()) === 0);
+      // V10.84 hid 每日一问 once today was kept; round 8 (CAP-232, Founder):
+      // 今日灵感 stays on Home after something is written (not a daily task).
+      check("今天已记：首页仍有今日灵感（CAP-232）", (await page.locator(".daily-prompt").count()) === 1);
       const asked = askedId;
       await page.locator('.home-small [data-action="today-write"]').tap();
       await page.waitForSelector(".jot-page");
@@ -328,7 +330,10 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
       check("点提醒通知：继续草稿，草稿还在，可以接着写", (await page.locator("#jot-text").inputValue()) === "还没写完的一句");
       check("提醒进来也可以答每日一问", (await page.locator('[data-action="jot-prompt-on"]').count()) === 1);
       await page.locator('[data-action="jot-prompt-on"]').tap();
-      check("……点一下就带上今天的题目", (await page.locator(".jot-page .jot-q").innerText()) === q2);
+      // Round 8 (CAP-232): q2 was answered above, so the question offered now
+      // is the next one (an answered question is passed over, not repeated).
+      const q3 = await page.locator(".jot-page .jot-q").innerText();
+      check("……点一下就带上今天的题目（已经答过的那题不再重复）", q3.length > 3 && q3 !== q2, q3);
       await jotLeave(page);
 
       // ------------------------------------------------ English

@@ -4,6 +4,30 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.121",
+    date: "2026-12-07",
+    zh: {
+      title: "「每日一问」改名「今日灵感」：答完还在，想写几题都可以",
+      items: [
+        "「每日一问」现在叫「今日灵感」。它是帮你想起要写什么的小入口，不是每天要完成的任务。",
+        "回答以后，首页的今日灵感不会消失：换成下一个问题，可以「再答一题」或「换一题」，次数不限；每次回答都是单独的一页，不会覆盖之前的回答，也不会自动打开下一题。",
+        "回答时照样先问放进哪本手帐。",
+        "首页标题从「今天已经记下来了」改为「今天留下了 N 个小瞬间」——今天还可以接着记。",
+        "「自己写」里推荐的问题旁边也有「换一题」，不会一直是同一题。",
+      ],
+    },
+    en: {
+      title: "Daily prompt is now Daily Reflection: it stays after you answer, and you can answer as many as you like",
+      items: [
+        "The daily prompt is now called Daily Reflection — a small way into writing, not a task to finish each day.",
+        "After you answer, Daily Reflection stays on Home with the next question: Answer another or Another one, as often as you like. Each answer is its own page, never overwriting an earlier one, and no editor opens by itself.",
+        "You are still asked which journal the answer goes into.",
+        "Home's heading now says how many little moments you kept today instead of \"You've already captured today\" — there is always room for more.",
+        "In Write freely, the suggested question has Another one beside it too.",
+      ],
+    },
+  },
+  {
     version: "10.120",
     date: "2026-12-07",
     zh: {

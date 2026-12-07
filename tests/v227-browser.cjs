@@ -327,7 +327,7 @@ async function partD(browser) {
   const { context, page, errors } = await boot(browser, { seed });
   const home = () => page.evaluate(() => ({ title: document.querySelector(".today-prompt")?.textContent || "", story: document.querySelector(".v9-today")?.innerText || "", week: document.querySelector(".week-card")?.innerText || "", stamps: document.querySelector(".stamp-strip .ss-count")?.textContent || "" }));
   const h = await home();
-  check("D: Home does not say 今天已经记下来了 for a memory book still being made", !/今天已经记下来了/.test(h.title), h.title);
+  check("D: Home does not say today is kept for a memory book still being made", !/今天已经记下来了|今天留下了/.test(h.title), h.title);
   check("D: 今天的故事 does not show its page", !/MEMORY-TEST/.test(h.story), h.story.slice(0, 80));
   check("D: this month's stamps do not count its day", !/1\s*天/.test(h.stamps), h.stamps);
   check("D: 这一周 does not count its day", !/1\s*个小日子|1 天/.test(h.week), h.week.slice(0, 80));
@@ -348,7 +348,8 @@ async function partD(browser) {
   await page.reload();
   await page.waitForSelector(".hero");
   const h2 = await home();
-  check("D: once finished, Home says 今天已经记下来了 and 今天的故事 shows it", /今天已经记下来了/.test(h2.title) && /MEMORY-TEST/.test(h2.story), JSON.stringify(h2).slice(0, 160));
+  // Round 8 (CAP-232): the heading is now 「今天留下了 N 个小瞬间」.
+  check("D: once finished, Home says 今天留下了 1 个小瞬间 and 今天的故事 shows it", /今天留下了 1 个小瞬间/.test(h2.title) && /MEMORY-TEST/.test(h2.story), JSON.stringify(h2).slice(0, 160));
   check("D: no page errors", !errors.length, errors.join(" | "));
   await context.close();
 }

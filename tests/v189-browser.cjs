@@ -157,7 +157,8 @@ function seedDays(list) {
       check("S2 English: first record today → one stamp moment", m.length === 1 && m[0].date === TODAY, JSON.stringify(m));
       check("S2 English: “Another little day, kept.”", m[0]?.text === "Another little day, kept.", m[0]?.text);
       await home(page);
-      check("S14 English: “You’ve already captured today.”", (await page.locator(".today-prompt").innerText()) === "You’ve already captured today.");
+      // Round 8 (CAP-232): "N little moment(s) kept today" instead of "already captured".
+      check("S14 English: “N little moments kept today”", /^\d+ little moments? kept today$/.test(await page.locator(".today-prompt").innerText()), await page.locator(".today-prompt").innerText());
       check("S14 English: stamp card “This month”", (await page.locator(".stamp-strip .v9-kicker").textContent()).startsWith("This month"));
       const wk = await page.locator(".week-card").innerText();
       check("S14 English: “You kept 1 little day this week.”", wk.includes("You kept 1 little day this week."), wk);
@@ -167,7 +168,7 @@ function seedDays(list) {
       await page.evaluate(() => localStorage.setItem("little-days.language", "zh-CN"));
       await page.reload();
       await page.waitForSelector(".home-review .stamp-strip");
-      check("S14 切换中文：今天已经记下来了 / 集章卡 / 这一周…。 / 再加一页", (await page.locator(".today-prompt").innerText()) === "今天已经记下来了" && (await page.locator(".stamp-strip .v9-kicker").textContent()) === "集章卡" && (await page.locator(".week-card").innerText()).includes("这一周，你留下了 1 个小日子。") && (await page.locator(".home-more").innerText()).includes("再加一页"));
+      check("S14 切换中文：今天留下了 N 个小瞬间 / 集章卡 / 这一周…。 / 再加一页", /^今天留下了 \d+ 个小瞬间$/.test(await page.locator(".today-prompt").innerText()) && (await page.locator(".stamp-strip .v9-kicker").textContent()) === "集章卡" && (await page.locator(".week-card").innerText()).includes("这一周，你留下了 1 个小日子。") && (await page.locator(".home-more").innerText()).includes("再加一页"));
       check("S2/S14 · no page errors", errors.length === 0, errors.join(" | "));
       await context.close();
     }

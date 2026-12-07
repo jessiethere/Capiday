@@ -5753,8 +5753,8 @@
     "en": "Nothing yet today"
   },
   "streak.first": {
-    "zh": "今天也记下来了。小日子，一页一页攒起来。",
-    "en": "Today is kept. Little days add up, page by page."
+    "zh": "又留下了一个小瞬间。小日子，一页一页攒起来。",
+    "en": "Another little moment kept. Little days add up, page by page."
   },
   "streak.keep": {
     "zh": "又多了一页，明天见。",
@@ -10763,9 +10763,12 @@
     "en": "This page has no background now"
   },
   "prompt.kicker": {
-    "zh": "每日一问",
-    "en": "Daily prompt"
+    "zh": "今日灵感",
+    "en": "Daily Reflection"
   },
+  "prompt.again": { "zh": "再答一题", "en": "Answer another" },
+  "prompt.answered": { "zh": "今天写下了 {count} 个回答", "en": "{count} answers written today" },
+  "prompt.answeredOne": { "zh": "今天写下了 1 个回答", "en": "1 answer written today" },
   "prompt.write": {
     "zh": "写一句",
     "en": "Write a line"
@@ -10799,8 +10802,8 @@
     "en": "Skip the question"
   },
   "jot.tryPrompt": {
-    "zh": "没想好写什么？试试今天的每日一问",
-    "en": "Not sure what to write? Try today's prompt"
+    "zh": "没想好写什么？看看今日灵感",
+    "en": "Not sure what to write? Try a Daily Reflection"
   },
   "jot.photos": {
     "zh": "这一篇的照片",
@@ -11010,7 +11013,8 @@
     "zh": "没能保存到照片，什么都没有存{why}。请再试一次。",
     "en": "Couldn't save to Photos — nothing was saved{why}. Please try again."
   },
-  "home.doneTitle": { "zh": "今天已经记下来了", "en": "You’ve already captured today." },
+  "home.doneTitle": { "zh": "今天留下了 {count} 个小瞬间", "en": "{count} little moments kept today" },
+  "home.doneTitleOne": { "zh": "今天留下了 1 个小瞬间", "en": "1 little moment kept today" },
   "home.addPage": { "zh": "再加一页", "en": "Add another page" },
   "home.otherWays": { "zh": "其他记法", "en": "Other ways to keep today" },
   "home.writeLine": { "zh": "写一句", "en": "Write a line" },
