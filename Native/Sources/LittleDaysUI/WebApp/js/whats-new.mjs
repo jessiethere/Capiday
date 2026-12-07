@@ -4,6 +4,32 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.120",
+    date: "2026-12-07",
+    zh: {
+      title: "待验收测试版：大的备份一段一段写进手机、写完先检查，书页按钮不再被挡",
+      items: [
+        "在 iPhone App 里，照片、视频和声音加起来超过 32 MB 时，备份文件一段一段直接写进手机，不再整份放在内存里，几 GB 的手帐也能备份；写完会从头到尾检查一遍（每个文件都核对），通过了才算备份。",
+        "备份时可以随时「停止备份」。停止、空间不够、写入出错或检查没通过时，写到一半的文件会被删掉，不会被当成备份；你的手帐没有任何改动，之前存好的备份也不会被删。",
+        "从 iCloud 里的自动备份恢复时，也是一段一段读，不再把整份备份读进内存。",
+        "整本书改比例：字变小但仍然清楚（比如 30 号标题变成大约 17 号）时只说明会变小，不再当成警告；小到看不清时才明确提示。",
+        "小屏 iPhone（如 SE）的书页上，「继续翻阅」不再被「记录新的一页 / 分享」那一行挡住；首页每日一问的两个按钮和 Captain 卡片上的按钮更容易点中。",
+        "这是待验收的测试版本，不是稳定版；请先备份，再从 TestFlight 更新（不要删除旧 App）。",
+      ],
+    },
+    en: {
+      title: "Build for checking: large backups are written to the phone piece by piece and checked, and a book page's buttons no longer hide each other",
+      items: [
+        "In the iPhone App, when photos, videos and sounds add up to more than 32 MB, the backup file is written to the phone piece by piece instead of being held in memory whole, so journals of several GB can be backed up; when it is written, the whole file is checked (every file in it) and only then counts as a backup.",
+        "You can stop a backup at any time. If it is stopped, space runs out, writing fails or the check doesn't pass, the half-written file is deleted and never counted as a backup; nothing in your journal changes, and backups you already have are not deleted.",
+        "Restoring from an automatic backup in iCloud also reads it piece by piece instead of reading the whole backup into memory.",
+        "Changing a whole book's page shape: words that get smaller but still read well (say a 30 pt title ending at about 17 pt) are just mentioned, not warned about; you're warned when they would be too small to read.",
+        "On small iPhones (such as SE), a journal page's Continue reading is no longer covered by the New page / Share row; Home's daily prompt buttons and the Captain card's button are easier to hit.",
+        "This is a build for checking, not a stable release: back up first, then update from TestFlight (don't delete the old App).",
+      ],
+    },
+  },
+  {
     version: "10.119",
     date: "2026-12-07",
     zh: {
