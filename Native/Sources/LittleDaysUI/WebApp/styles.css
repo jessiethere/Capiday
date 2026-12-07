@@ -15708,11 +15708,20 @@ dialog h2,
   opacity: 0.32;
 }
 .phone.sv .stage-bar .chapter-chips {
-  justify-content: flex-end;
+  /* Round 6 (CAP-189): flex-end pushed 9+ pages out on the left, where a row
+     cannot be scrolled to (封 / 1 / 2 under 撤销 / 重做). The first page's
+     auto margin keeps a short row on the right; a long one scrolls. */
+  justify-content: flex-start;
   align-items: center;
   gap: 6px;
   margin: 0;
   padding: 3px 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-x: auto;
+}
+.phone.sv .stage-bar .chapter-chips > :first-child {
+  margin-inline-start: auto;
 }
 .phone.sv .stage-bar .chapter-chip {
   position: relative;

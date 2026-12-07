@@ -11,6 +11,7 @@
 
 ## 当前状态
 
+- **Beta Stabilization 第 6 轮（2026-12-06，V10.118，构建号 0.3.0 (15)）**：独立复验（QA-C / D / E / F，新代理，流程独立）发现新 P1 CAP-194 – 198（CAP-194 + 195 是离线崩溃 CAP-172 的原因），都已修；CAP-196 第一次只修好中文，QA-E 发现后第二次修。CAP-165 回原比例时没动过的东西完全恢复（方案 B 等 Founder）。设备兼容性审查记为 CAP-215 – 223（F-02 触控区本版不修）。CAP-204 备份内存 P1 候选等真机。G1 / G2 / G4 未达标，**不是 Release Ready**；(15) 是待验收测试版本。真机全部 Pending Physical iPhone Verification。
 - **TestFlight 0.3.0 (14) 已上传（2026-12-05 11:49 EST，待验收测试版本 / Internal QA Build）**：Release 归档 c9977a1 通过；模拟器升级 (13) → (14) 数据逐字节一致；Upload succeeded，Apple 处理中（完成时间 TBD）。**不是 Release Ready**；真机全部 Pending，清单见 BETA_RELEASE_PLAN「0.3.0 (14) 真机人工验收清单」。
 - **Beta Stabilization 第 3 轮复验 + 第 4 / 5 轮（2026-12-05，V10.117，构建号 0.3.0 (14)）**：Founder 决定 CAP-132（首页先显示最近写过内容的那本）、CAP-105（「今天」默认保留）、CAP-120（独立复验，发现 N1 / N2 达到 P0 条件，已修）、E025（不自动接页，但四项保证）、CAP-126（行距技术债；PDF 漏字按数据完整性另修 → CAP-154）。修了 P1 4 条（CAP-154、157、158、159）、P2 / P3 十几条（CAP-155、156、160 – 171，继续 111、127、136）。全部 Browser Tested；CAP-158 另有 iOS Simulator Verified；**没有独立 QA 复验、没有真机**；不是 Release Ready，0.3.0 (14) 只作「待验收测试版本」。详见 BUG_BACKLOG「Beta Stabilization」小节、RELEASE_GATE 第 4 节、BETA_RELEASE_PLAN Gate (14)。
 - **QA 第 3 轮（2026-12-05，V10.116，CAP-118 – 153）**：长期用户 + 大量数据。修了新 P0 1 条（CAP-118 隐私）、P1 6 条（CAP-119 – 124）和重开 / 继续的 067、077 – 079、082；P2 修 15 条、部分 3 条；P3 只改 149 文案。CAP-132、105 默认值、120 是否 P0、E025、126 行距等 Founder。全部是开发自测（Browser Tested），等第 4 轮独立 QA 复验；没有模拟器运行或真机结果。详见 BUG_BACKLOG「第 3 轮」小节和 RELEASE_GATE。
@@ -98,6 +99,53 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-06 — V10.118 Beta Stabilization 第 6 轮：独立复验第 4 / 5 轮修复、CAP-172 离线崩溃、长文字、比例原则（CAP-165）、带媒体的性能，构建号 0.3.0 (15)
+
+- **需求**：Founder 2026-12-06「第 6 轮 Beta Stabilization」：
+  - 构建 14 保持 Internal QA、不是 Release Ready；
+  - 新代理独立复验第 4 / 5 轮修复并审计改过的测试；
+  - CAP-165 按「不破坏原设计」原则评估（截图）；查 CAP-172；长文字到 4000 字的完整性；带真实媒体的性能；10 – 15 分钟冒烟测试；
+  - 新 P0 / P1 必须修并独立复验，稳定轮数重新计；有实质修复才出构建 15。
+  - 之后又转来（原会话）：设备兼容性审查（另一会话做，`docs/DEVICE_COMPAT_REVIEW.md`）记进 Backlog，不扩大成 iPad 重做；F-02 触控区只在小且低风险时修。
+- **怎么测的（如实）**：
+  - QA-C（数据完整性）、QA-D（复验 + 测试审计）、性能、QA-E（新 P1 复验）、QA-F（第二次修的复验）都是新开的代理，同一个模型的新实例，没参与修复、不看开发结论。独立性是流程上的，不是另一个人。
+  - 修完后用 QA 自己的脚本在修好的代码上重跑是开发做的，不算独立。
+  - 环境分开：Browser（Mac 无头 Chrome，iPhone 尺寸）/ Unit / Simulator（iOS 模拟器 Debug，Mac 内存）。**没有真机结果。**
+  - 只用合成数据。
+- **新问题**：CAP-194 – 214（第 6 轮）、CAP-215 – 223（设备兼容性审查 F-01 – F-11）、CAP-224 – 227（QA-E）。详见 BUG_BACKLOG「第 6 轮」和 `docs/QA_ROUND6_REPORT.md`。
+- **修了什么（文件）**：
+  - CAP-194（P1，CAP-172 的原因）：字体读不到时页面无限重排、反复写草稿，最后网页崩溃 → `Public/app.js` 读不到的字体记下来不再要（同一个字体最多试 2 次），一次读取结束只重新排版一次。
+  - CAP-195（P1）：iOS 外壳第二次被系统结束网页进程后白屏 → `LittleDaysWebShellView.swift` 外壳自己处理网页进程结束，每次都重新载入，连续结束时等 2 / 4 / … 最多 10 秒。
+  - CAP-196（P1）：9:16 → 4:5 / 1:1 多行文字框跑出纸面、1:1 不提示 → `Public/js/page-ratio.mjs` 新 `wordsHeight`（按行数算文字框高度）、`halfOf`、`contentScale`。**第一次只修好中文**；QA-E 发现英文 / 混排仍超出 → 第二次改成每个字按自己的宽度算、整词换行、超长词断开、留 5% 余量（新 `lineCount`）。
+  - CAP-197 / 198 / 199（P1 / P1 / P2）：4000 字上限 → `fitWords` 只截新打进来的部分（不挤掉原文末尾），`cutWords` 按看到的字截（emoji 不切半），`wordsOverLimit` 把纸面重画成存下的字并提示没放进来的字数。QA-E 指出截字后「一个字都没少」「字都在」仍会出现 → `wordsCutIn` 记住这次编辑截过字，换成新的 i18n `words.continuedNCut(1)`、`words.continuedOnCut`、`words.overLayerCut`。
+  - CAP-200 / 201 / 202 / 203（P2，PDF）：`Public/js/export.mjs` 超出的文字框原地缩小不压照片、长标题页从日期下方开始、最后的提示带上读不出来的图、页面自己的照片找不到时画空白框。
+  - CAP-205（P2）：书本页照片 `loading="lazy" decoding="async"`。
+  - CAP-185 / 186 / 189 / 191（核心路径 P2）：离开工作室说清去了哪本书（`exit.draftInBook`、`exit.addedToBook`）、草稿卡用要打开那本书的字、页条能滑到最后。
+  - CAP-165：`restoreOrigin` / `originScale` 回到原来比例时没动过的图层完全恢复，挪过的按反向换算放回且不越来越小；`ratioOrigin.scale` 可选字段（`Models.swift` `PageRatioOrigin.scale: Double?`，Core 测试 `CoreTests.swift` 加了没有 / 有 scale 的解码和往返）。设计评估和方案 B 见 `docs/NON_DESTRUCTIVE_LAYOUT.md`，方案 B 等 Founder 批准。
+  - `Public/js/whats-new.mjs` V10.118；`Public/styles.css`；`tools/sync_native_web.py` 同步进 `Native/Sources/LittleDaysUI/WebApp/`。
+  - `Native/LittleDays.xcodeproj`：`CURRENT_PROJECT_VERSION` 14 → 15（Bundle ID、签名、存储键不变）。
+  - 测试：新 `tests/v226.test.mjs`（CAP-165 5 项 + CAP-196 英文 2 项）、`tests/v226-browser.cjs`（A 长文字 + 截字后的说法、B 页条、C 草稿卡、D 离开工作室、E 中文改比例、F 英文改比例）；`tests/v195-browser.cjs` 改成等 Captain 出场动画结束再量（测试时序问题）。新测试在旧代码 / 改坏的副本上会失败。
+  - 文档：`docs/QA_ROUND6_REPORT.md`、`docs/NON_DESTRUCTIVE_LAYOUT.md`、`docs/DEVICE_COMPAT_REVIEW.md`（另一会话做的审查）、BUG_BACKLOG、QA_TEST_PLAN（第 6 轮 + 流程教训）、RELEASE_GATE、BETA_RELEASE_PLAN（冒烟测试、Gate (15)、发布记录）。
+- **决策与原因**：
+  - F-02 触控区（CAP-215）不在构建 15 修：页条可以横滑，放大点按区会被裁掉；B I U S 在键盘上方很挤，放大会重叠。都要在三种宽度和英文下回归，不算「小而低风险」。CAP-215 是核心路径 P2，所以 G4 仍未达标。
+  - F-10 多窗口（CAP-219）等 Founder 决定，本版不改。
+  - CAP-204（备份内存约为媒体的 3 倍）是 P1 候选，要真机先测；方案（原生分段写备份）属于存储改动，等 Founder 批准。
+  - CAP-227（外壳重载没有上限）是代码阅读发现，要模拟器复现后再定，本版不改。
+  - 第 6 轮超过了 RELEASE_GATE 的「最多五轮」，是 Founder 明确要求的。
+- **独立复验**：
+  - QA-E（新代理，8080 修好的 vs 8082 构建 14，Browser Tested）原样结论：CAP-197 **Fixed**；CAP-194 **Fixed for the case I could reproduce**（「大手帐回忆书故事页」路线两版都没复现）；CAP-196 **Partly fixed**（英文 / 混排仍超出 15 – 26 px，P1）；CAP-198 **Partly fixed**（截字后的说法，P2）；CAP-195 **Not testable in a browser**。
+  - QA-F（另一个新代理）复验 CAP-196 第二次修和 CAP-198 说法：结果记在下一条日志（构建 15 上传前）。
+- **运行 / 测试**：
+  - `npm test` 478 / 478；Python 外壳 25 / 25；`sync_native_web.py --check` 一致；LittleDaysCore `swift test` 9 / 9。
+  - `tests/v226-browser.cjs` 30 / 30（A – F）；`tests/v226.test.mjs` 7 / 7。
+  - 全量浏览器回归 158 个脚本（构建 14 之后的第 6 轮代码）：156 个第一次通过；v210、v212 卡在生成测试用 Live Photo 的辅助程序（`capiday-make-live`，另有 5 个 12 月 4 – 5 日留下的同样卡住的进程），被停掉（exit 143），单独重跑 v210 83 / 83、v212 71 / 71。这是测试环境问题，不是 App。
+  - 第二次修 CAP-196 / 198 之后，重跑和比例、文字相关的 12 个脚本（v175、v195、v204、v205、v207、v217、v218、v220、v221、v223、v224、v3）：11 个通过；v217 在 3 个并行时 A5（重启后阅读顺序）读到空列表一次，单独跑 2 次都 62 / 62，全量回归里也通过 → 负载时序，没有改断言。
+  - 用旧算法 / 改坏的副本证明新测试会失败：单元 CAP-196 2 项、v226 F 2 项（文字框超出纸面最多 244 px）、v226 A「字都在」1 项。
+  - **真机：没有任何结果。**
+- **已知问题**：真机全部 Pending Physical iPhone Verification；CAP-204 P1 候选；核心路径 P2 CAP-215 等没修；CAP-206 – 214、224 – 227 Open（理由见 BUG_BACKLOG）。
+- **未完成**：真机冒烟测试和清单；CAP-196 第二次修的下一轮独立复验；CAP-165 方案 B（等 Founder）；CAP-204 方案（等 Founder）。
+- **下一步**：Founder 从 TestFlight 更新到 (15)，先做 BETA_RELEASE_PLAN「Critical Smoke Test」7 项（第 7 项记下媒体大小，CAP-204），再做完整清单；看 `cap165-compare.png` 决定 CAP-165 方案 B；然后第 7 轮（核心路径 P2 + 真机反馈）。
 
 ### 2026-12-05 — TestFlight 0.3.0 (14) 已上传：待验收测试版本（Internal QA Build，V10.117，提交 c9977a1）
 

@@ -993,7 +993,7 @@ function dayCoverHTML(day) {
   // itself opens it. (The pages are the reader's own list — nothing copied.)
   const all = selectedBook ? flipPages(selectedBook) : [];
   const ofDay = all.map((item, i) => ({ item, at: i + 1 })).filter(({ item }) => item.date === day.date);
-  const card = `<button class="day-cover" data-action="reader-open" data-book="${esc(selectedBook || "")}" data-date="${day.date}"><span class="day-cover-photos n${shots.length}">${shots.length ? shots.map((src) => `<img src="${esc(src)}" alt="">`).join("") : `<span class="day-cover-mood">${esc(entry.mood || "✿")}</span>`}</span><span class="day-cover-copy"><span class="day-cover-date"><b>${date.getDate()}</b><span>${esc(date.toLocaleDateString(locale(), { month: "short", weekday: "short" }))}</span>${entry.isDemo ? "" : draftTagHTML(day.date)}${entry.mood ? `<i>${esc(entry.mood)}</i>` : ""}</span><strong>${esc(titles[0] || PL.dayLabel(entry, { t }))}</strong>${titles.length > 1 ? `<ul>${titles
+  const card = `<button class="day-cover" data-action="reader-open" data-book="${esc(selectedBook || "")}" data-date="${day.date}"><span class="day-cover-photos n${shots.length}">${shots.length ? shots.map((src) => `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`).join("") : `<span class="day-cover-mood">${esc(entry.mood || "✿")}</span>`}</span><span class="day-cover-copy"><span class="day-cover-date"><b>${date.getDate()}</b><span>${esc(date.toLocaleDateString(locale(), { month: "short", weekday: "short" }))}</span>${entry.isDemo ? "" : draftTagHTML(day.date)}${entry.mood ? `<i>${esc(entry.mood)}</i>` : ""}</span><strong>${esc(titles[0] || PL.dayLabel(entry, { t }))}</strong>${titles.length > 1 ? `<ul>${titles
     .slice(1, 4)
     .map((title) => `<li>${esc(title)}</li>`)
     .join("")}</ul>` : ""}${extras.length ? `<small>${esc(extras.join(" · "))}</small>` : ""}</span></button>`;
@@ -5963,9 +5963,64 @@ function typedMarks(target, field, value, composing) {
   }
   return { marks, caret };
 }
+// Round 6 (CAP-158): a limit never splits an emoji or a rare character in
+// half (a surrogate pair), and what stays on the paper is what is stored.
+// QA-C QC-4: nor a family / flag emoji made of several (cut at the end of
+// a whole character as people see it, where the browser can tell).
+const graphemes = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+function cutWords(text, max) {
+  text = String(text);
+  if (text.length <= max) return text;
+  if (graphemes) {
+    const from = Math.max(0, max - 64);
+    let end = from;
+    for (const { index } of graphemes.segment(text.slice(from, max + 64))) {
+      if (from + index > max) break;
+      end = from + index;
+    }
+    if (end > from || from === 0) return text.slice(0, end);
+  }
+  const s = text.slice(0, max);
+  return /[\uD800-\uDBFF]$/.test(s) ? s.slice(0, -1) : s;
+}
+// QA-C QC-2 (data integrity): typing or pasting into words already near the
+// limit kept the first 4000 characters — so typing at the start pushed the
+// end of what was already written out (silently). Only what was just typed
+// or pasted is cut now; the words that were there stay as they were.
+// Returns the words to keep and where the caret goes.
+function fitWords(prev, text, max) {
+  text = String(text);
+  prev = String(prev ?? "");
+  if (text.length <= max) return { kept: text, caret: null };
+  const n = Math.min(prev.length, text.length);
+  let p = 0;
+  while (p < n && prev[p] === text[p]) p++;
+  let q = 0;
+  while (q < n - p && prev[prev.length - 1 - q] === text[text.length - 1 - q]) q++;
+  if (p && /[\uD800-\uDBFF]/.test(text[p - 1])) p--;
+  if (q && /[\uDC00-\uDFFF]/.test(text[text.length - q])) q--;
+  const room = max - p - q;
+  // Words already over the limit (kept by an older version): never cut them;
+  // they can only get shorter.
+  if (room < 0) return text.length <= prev.length ? { kept: text, caret: null } : { kept: prev, caret: p };
+  const added = cutWords(text.slice(p, text.length - q), room);
+  return { kept: text.slice(0, p) + added + text.slice(text.length - q), caret: p + added.length };
+}
+// Typing or pasting past the limit: the paper shows only the stored words
+// again and says how many did not go in (nothing looks kept that is not).
+// Round 6 QA-E: once words were left out past the limit in this edit, the
+// later messages no longer say "every word kept" (接到下一页 / 看全文).
+const wordsCutIn = new WeakMap();
+function wordsOverLimit(target, text, kept, max, caret = null) {
+  if (text.length <= kept.length) return;
+  if (editor) wordsCutIn.set(editor, true);
+  const field = richField(typeTargetOf(target));
+  drawRich(target, kept, field ? field.owner[field.marksKey] || [] : []);
+  placeCaret(target, caret ?? kept.length);
+  toast(t("paste.cut", { count: (text.length - kept.length).toLocaleString(locale()), max: max.toLocaleString(locale()) }));
+}
 function inlineInput(target, event) {
   const text = target.innerText.replace(/\n$/, "");
-  if (text.length > WORDS_MAX) toast(t("sw.full", { max: WORDS_MAX }));
   const composing = Boolean(event?.isComposing) || composeBase?.el === target;
   const redraw = (value, result) => {
     if (result.caret != null) {
@@ -5977,16 +6032,20 @@ function inlineInput(target, event) {
   if (target.dataset.inlineLayer) {
     const layerId = target.dataset.inlineLayer;
     let result = null,
-      shown = text;
+      shown = text,
+      caret = null,
+      layerFound = false,
+      limit = WORDS_MAX;
     inlineChange(() => {
       const page = activePage();
       const layer = page.layers.find((l) => l.id === layerId);
       if (!layer) return;
+      layerFound = layer.bind !== "date";
       const field = richField({ kind: "layer", id: layerId }, page);
       if (layer.bind === "caption") {
         // V10.19: a photo's own words live on that photo (found by its id).
         const photo = page.layers.find((l) => l.id === layer.captionOf);
-        shown = text.slice(0, WORDS_MAX);
+        ({ kept: shown, caret } = fitWords(photo?.caption, text, WORDS_MAX));
         if (photo) {
           if (shown.trim()) photo.caption = shown;
           else delete photo.caption;
@@ -5996,27 +6055,30 @@ function inlineInput(target, event) {
       } else if (layer.bind) {
         // Words bound to a Moment: edit the Moment itself (one source of truth).
         const source = layer.of ? findMoment(editor, layer.of) : page;
-        shown = text.slice(0, layer.bind === "time" ? 12 : WORDS_MAX);
+        if (layer.bind === "time") limit = 12;
+        ({ kept: shown, caret } = fitWords(source?.[layer.bind === "time" ? "time" : "title"], text, limit));
         if (field) result = typedMarks(target, field, shown, composing);
         if (source) source[layer.bind === "time" ? "time" : "title"] = shown;
       } else {
         // QA r4 (L1, data integrity): a text box kept only its first 500
         // characters (the box itself takes 4000), so the rest was dropped
         // without a word. Now it keeps as much as the box takes.
-        shown = text.slice(0, WORDS_MAX);
+        ({ kept: shown, caret } = fitWords(layer.text, text, WORDS_MAX));
         if (field) result = typedMarks(target, field, shown, composing);
         layer.text = shown;
       }
       if (field && result) Rich.storeMarks(field.owner, field.marksKey, result.marks, shown.length);
     });
     if (result) redraw(shown, result);
+    if (!composing && layerFound) wordsOverLimit(target, text, shown, limit, caret);
     const box = $('[data-layer-text="text"]');
     if (box && document.activeElement !== box) box.value = text;
     syncTypeBar();
     return;
   }
   const field = target.dataset.inline;
-  const value = text.slice(0, Number(target.dataset.max) || 4000);
+  const max = Number(target.dataset.max) || 4000;
+  const { kept: value, caret } = fitWords(activePage()?.[field], text, max);
   let result = null;
   inlineChange(() => {
     const page = activePage();
@@ -6027,6 +6089,7 @@ function inlineInput(target, event) {
     if (page !== editor) page.updatedAt = new Date().toISOString();
   });
   if (result) redraw(value, result);
+  if (!composing) wordsOverLimit(target, text, value, max, caret);
   if (isDayPage()) {
     const mirror = $(field === "title" ? "#entry-title" : "#entry-body");
     if (mirror) mirror.value = value;
@@ -6066,6 +6129,8 @@ document.addEventListener("compositionend", (event) => {
   const el = event.target.closest?.(RICH_FIELD);
   const base = composeBase;
   composeBase = null;
+  // Round 6 (CAP-158): characters chosen with an input method past the limit.
+  if (el && el.innerText.replace(/\n$/, "").length > (Number(el.dataset.max) || WORDS_MAX)) setTimeout(() => el.isConnected && inlineInput(el, { isComposing: false }), 0);
   if (!el || base?.el !== el) return;
   setTimeout(() => {
     const target = typeTargetOf(el);
@@ -7203,19 +7268,45 @@ let measureHost = null;
 let measureBox = null;
 const measuredWords = new Map();
 let fontsWaiting = 0;
+// Round 6 (CAP-172): a font that could not be loaded (offline in a browser, a
+// missing file) is not asked for again. Before, a failed load counted as "the
+// font has arrived": the story was laid out again, which asked for the font
+// again, which failed at once, and so on without end — the page froze and
+// crashed (after writing the draft over and over). Words in a font that
+// failed are measured in the face the page really shows instead.
+const fontsFailed = new Set();
+let fontsSettled = false; // a font loaded, or failed for the first time
+const fontTries = new Map();
 function measureWords(text, size, width, fontId, weight = 400) {
   if (typeof document === "undefined" || !document.body) return null;
   const family = fontFamily(fontId, catalog);
   const px = (Math.min(60, Math.max(10, size)) / 3.2) * (MEASURE_PAGE / 100);
   const spec = `${weight} ${px}px ${family}`;
+  const face = `${weight} ${family}`;
   try {
-    if (document.fonts && !document.fonts.check(spec, text)) {
+    if (document.fonts && !fontsFailed.has(face) && !document.fonts.check(spec, text)) {
+      // Asked for a third time and still not there: measure as it shows.
+      fontTries.set(face, (fontTries.get(face) || 0) + 1);
+      if (fontTries.get(face) > 2) fontsFailed.add(face);
       fontsWaiting++;
       document.fonts
         .load(spec, text)
-        .catch(() => {})
+        .then(
+          (faces) => {
+            if (!faces?.some?.((f) => f.status === "loaded")) fontsFailed.add(face);
+            fontsSettled = true;
+          },
+          () => {
+            fontsFailed.add(face);
+            fontsSettled = true;
+          },
+        )
         .finally(() => {
-          if (--fontsWaiting === 0) fontsArrived();
+          // Laid out again once: a failed font is not asked for again, so
+          // this cannot go round (at most once per font).
+          if (--fontsWaiting > 0 || !fontsSettled) return;
+          fontsSettled = false;
+          fontsArrived();
         });
       return null;
     }
@@ -8908,7 +8999,6 @@ function studioDrafts() {
     const savedPages = new Map(saved ? [saved, ...(saved.moments || [])].map((p) => [p === saved ? "" : p.id, draftSig(p)]) : []);
     const changed = pages.filter((p) => savedPages.get(p === draft ? "" : p.id) !== draftSig(p));
     const words = (p) => [p.title, p.body, ...(p.layers || []).filter((l) => l.kind === "text" && !l.gen && !l.bind).map((l) => l.text)].map((x) => String(x || "").replace(/\s+/g, " ").trim()).find(Boolean) || "";
-    const line = changed.map(words).find(Boolean) || pages.map(words).find(Boolean) || "";
     // 继续编辑 opens the page worked on last when it is one of the changed
     // pages, else the first changed page.
     const changedIds = changed.filter((p) => p !== draft).map((p) => p.id);
@@ -8916,6 +9006,11 @@ function studioDrafts() {
     const moment = last && changedIds.includes(last) ? last : changedIds[0] || last || "";
     // QA r3 (CAP-127): the journal named is the one of the page that opens.
     const opens = moment ? (draft.moments || []).find((m) => m.id === moment) : null;
+    // Round 6 (CAP-191): the words shown are from that journal's pages only —
+    // never another journal's page on the same day (no words: 「…的一页」).
+    const cardBook = opens?.bookId || draft.bookId || "";
+    const inCardBook = (p) => (p === draft ? draft.bookId || "" : p.bookId || draft.bookId || "") === cardBook;
+    const line = (opens ? words(opens) : "") || changed.filter(inCardBook).map(words).find(Boolean) || pages.filter(inCardBook).map(words).find(Boolean) || "";
     items.push({ kind: "day", date, at: dayDraftAt(date, draft), line: line.length > 40 ? `${line.slice(0, 40)}…` : line, saved: Boolean(saved), bookId: opens?.bookId || draft.bookId || "", moment });
   }
   return items.sort((a, b) => String(b.at).localeCompare(String(a.at)));
@@ -9186,9 +9281,10 @@ function studioWordsOver() {
   // sees it here and can read them all.
   if (!field && p && [...canvas.querySelectorAll(".layer-text")].some((el) => !el.closest(".folio-layer") && !el.dataset.bind && wordsClipped(el, canvas))) field = "layer";
   if (!field) return old?.remove();
-  if (old?.dataset.field === field) return;
+  const cut = editor && wordsCutIn.get(editor) ? "Cut" : "";
+  if (old?.dataset.field === field && (old.dataset.cut || "") === cut) return;
   old?.remove();
-  if (field === "layer") return wrap.insertAdjacentHTML("beforeend", `<button class="words-over" data-action="words-full-studio" data-field="layer">${esc(t("words.overLayer"))}</button>`);
+  if (field === "layer") return wrap.insertAdjacentHTML("beforeend", `<button class="words-over" data-action="words-full-studio" data-field="layer" data-cut="${cut}">${esc(t(`words.overLayer${cut}`))}</button>`);
   wrap.insertAdjacentHTML("beforeend", `<button class="words-over" data-action="words-continue" data-field="${field}">${esc(t("words.over"))}</button>`);
 }
 let wordsTyping = 0;
@@ -9464,7 +9560,8 @@ function finishContinue() {
   }
   logEvent("words_continued", { pages });
   // QA r3 (KA6): words that went into the pages already after it say so.
-  toast(pages ? tn("words.continuedN", { count: pages }) : t("words.continuedOn"));
+  const cut = editor && wordsCutIn.get(editor) ? "Cut" : "";
+  toast(pages ? tn(`words.continuedN${cut}`, { count: pages }) : t(`words.continuedOn${cut}`));
 }
 // A page that only carries on the words of the page before (写一句): its
 // words placed the same way, in the same type and size; no time line again.
@@ -11243,7 +11340,8 @@ async function shareBook(bookId, { only = null, opts = null, part = null } = {})
     }
     logEvent("book_share", { pages: pages.length, kind: how });
     if (how === "cancelled") return;
-    toast(t(how === "shared" ? "bookShare.shared" : "bookShare.saved", { count: pages.length }) + (skipped ? ` ${t("bookShare.skipped", { count: skipped })}` : ""));
+    // Round 6 (QA-D N1): the last message keeps saying which pictures could not be read.
+    toast(t(how === "shared" ? "bookShare.shared" : "bookShare.saved", { count: pages.length }) + (skipped ? ` ${t("bookShare.skipped", { count: skipped })}` : "") + (missingPics ? ` ${t("bookShare.missingPics", { count: missingPics })}` : ""));
   } catch (error) {
     if (error?.code === "cancelled") toast(t("export.cancelled"));
     else {
@@ -13436,6 +13534,15 @@ async function saveAndLeave() {
   if (busyMedia || recorder) return toast(t("media.busy"));
   leaving = true;
   const status = editorStatus();
+  // Round 6 (CAP-185 / CAP-186): the message says where the page went — a
+  // draft is kept in its journal (marked 草稿), not in 首页「继续创作」; a new
+  // page on a day that was already finished goes straight into its journal.
+  const before = state().entries.find((entry) => entry.date === editor.date && !entry.isDemo);
+  const beforeIds = new Set((before?.moments || []).map((m) => m.id));
+  const added = editor.moments.filter((m) => !beforeIds.has(m.id) && hasMomentContent(m));
+  const shown = isDayPage() ? null : activePage();
+  const whereId = added[0]?.bookId || shown?.bookId || editor.bookId || "";
+  const whereName = state().books.find((b) => b.id === whereId)?.title || "";
   clearTimeout(draftTimer);
   setDraftState("saving");
   try {
@@ -13453,7 +13560,8 @@ async function saveAndLeave() {
     logEvent("studio_saved_leave", { stage: status, pages: editor.moments.length });
     leaveStudio();
     syncReminder(); // V10.80: a page saved for today rests today's reminder
-    toast(t(status === "draft" ? "exit.savedDraft" : "exit.savedChanges"));
+    if (status === "draft") toast(whereName ? t("exit.draftInBook", { name: whereName }) : t("exit.savedDraft"));
+    else toast(added.length && whereName ? t("exit.addedToBook", { name: whereName }) : t("exit.savedChanges"));
   } catch (error) {
     setDraftState("failed");
     logEvent("studio_leave_failed", { err: error?.code || "save" });

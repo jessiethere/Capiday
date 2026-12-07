@@ -212,6 +212,11 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(refitted.ratioOrigin?.ratio, "4:5")
         XCTAssertEqual(refitted.ratioOrigin?.before["p1"]?["w"], 55)
         XCTAssertEqual(try JSONDecoder().decode(JournalMoment.self, from: JSONEncoder().encode(refitted)).ratioOrigin, refitted.ratioOrigin)
+        // Round 6 (CAP-165): origins kept by 0.3.0 (14) have no scale; new ones may.
+        XCTAssertNil(refitted.ratioOrigin?.scale)
+        let scaled = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"m4","title":"","body":"","pageRatio":"1:1","ratioOrigin":{"ratio":"4:5","scale":0.8,"before":{"p1":{"x":35,"y":30,"w":55,"h":36,"scale":1}},"after":{"p1":{"x":35,"y":30,"w":44,"h":28.8,"scale":0.8}}}}"#.utf8))
+        XCTAssertEqual(scaled.ratioOrigin?.scale, 0.8)
+        XCTAssertEqual(try JSONDecoder().decode(JournalMoment.self, from: JSONEncoder().encode(scaled)).ratioOrigin?.scale, 0.8)
         // V10.117 (CAP-120): an App-laid page's layout before a ratio change — optional.
         XCTAssertNil(paperPage.ratioRelaid)
         let relaid = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"m4","title":"","body":"","pageRatio":"9:16","layoutTemplate":"scrapbook","ratioRelaid":{"ratio":"4:5","look":"866:-47","keep":{"layers":[{"id":"t1","kind":"text","x":50,"y":49.8,"bind":"title"}],"layoutStyle":"editorial","layoutVariant":0}}}"#.utf8))

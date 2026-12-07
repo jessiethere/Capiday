@@ -315,6 +315,25 @@ final class LittleDaysWebCoordinator: NSObject, WKUIDelegate, WKNavigationDelega
         decisionHandler(ownOrigin && type == .microphone ? .grant : .deny)
     }
 
+    // MARK: The page's process ended (Round 6, CAP-172)
+
+    /// iOS can end the web page's own process (memory pressure, or a page that
+    /// froze). The web view then stays blank, which looks like a crash with no
+    /// way back. Load the app again: what was written is already in the page's
+    /// own storage (drafts are kept while typing), and the start of the app
+    /// finds an unfinished page by itself. If it keeps ending, wait a little
+    /// longer each time instead of reloading in a tight loop.
+    private var terminations: [Date] = []
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        let now = Date()
+        terminations = terminations.filter { now.timeIntervalSince($0) < 120 } + [now]
+        let wait = terminations.count <= 1 ? 0 : min(10, Double(terminations.count - 1) * 2)
+        NSLog("[LittleDays] web content process ended (%d in 2 min); reloading in %.0f s", terminations.count, wait)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak webView] in
+            webView?.load(URLRequest(url: LittleDaysWebResources.launchURL))
+        }
+    }
+
     // MARK: Debug: open a screen from the command line
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

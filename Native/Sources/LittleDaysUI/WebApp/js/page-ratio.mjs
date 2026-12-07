@@ -46,6 +46,7 @@ export function bookRatioKey(book) {
 }
 
 const round = (n) => Math.round(n * 100) / 100;
+const fine = (n) => Math.round(n * 1e5) / 1e5;
 // Below this the words on a page would become too small to read once the
 // whole page is fitted into the new shape: such a page is not changed unless
 // the person asks for it (it is listed to handle by itself).
@@ -63,9 +64,65 @@ export function refitScale(from, to) {
 // that went to 9:16 sits in the middle band of the tall page, so it goes
 // back to 4:5 at full size (it used to shrink to 0.70 each round trip once
 // anything on it had been moved). Heights are in widths of the page.
-const halfOf = (l, hA) => {
+// Round 6 (QA-C QC-1 / QA-D R1): a words box is as tall as its lines. It
+// was counted as one line, so a box of several lines near the top or the
+// bottom ran past the paper after the change (and was not warned about).
+// Its lines are estimated from its words, width and size, laid out word by
+// word as the page wraps them (lines 1.5 em apart, as drawn).
+// Round 6 QA-E: Latin letters were all counted 0.55 em and whole words were
+// not wrapped, so English or mixed boxes (capitals, "MEMORIES", dates) were
+// counted a line short each and still ran off the paper. Each character now
+// has its own width (CJK / emoji 1 em, capitals about 0.75, M / W 1, narrow
+// letters 0.36 ...), words wrap as a whole and over-long words break, and
+// 5% of the width is kept back for wider fonts.
+const WIDE_CHARS = "\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6";
+const PAIR = "[\ud800-\udbff][\udc00-\udfff]";
+const ONE_WIDE = new RegExp(`^(?:[${WIDE_CHARS}\u2014\u2015\u2026]|${PAIR})$`);
+const TOKENS = new RegExp(`${PAIR}|[${WIDE_CHARS}]|[^\\s${WIDE_CHARS}\ud800-\udfff]+|\\s`, "g");
+const CHARS = new RegExp(`${PAIR}|[\\s\\S]`, "g");
+const charEm = (c) => {
+  if (ONE_WIDE.test(c)) return 1;
+  if (c === " ") return 0.3;
+  if (/[MW@%]/.test(c)) return 1;
+  if (/[mw]/.test(c)) return 0.85;
+  if (/[A-Z&]/.test(c)) return 0.75;
+  if (/[il1jtf.,'!|:;Ir]/.test(c)) return 0.36;
+  if (/[0-9]/.test(c)) return 0.62;
+  return 0.6;
+};
+export function lineCount(para, ems) {
+  let lines = 1;
+  let x = 0;
+  for (const t of para.match(TOKENS) || []) {
+    const chars = t.match(CHARS) || [];
+    const w = chars.reduce((a, c) => a + charEm(c), 0);
+    if (/^\s$/.test(t)) { x += w; continue; }
+    if (x > 0 && x + w > ems) { lines++; x = 0; }
+    if (w <= ems) { x += w; continue; }
+    for (const c of chars) {
+      const cw = charEm(c);
+      if (x > 0 && x + cw > ems) { lines++; x = 0; }
+      x += cw;
+    }
+  }
+  return lines;
+}
+const wordsOf = (l, page) => {
+  if (!l.bind) return String(l.text || "");
+  if (l.bind === "caption") return String((page?.layers || []).find((x) => x.id === l.captionOf)?.caption || "");
+  const source = l.of ? (page?.moments || []).find((m) => m.id === l.of) : page;
+  return String((l.bind === "time" ? source?.time : source?.title) || l.text || "");
+};
+export function wordsHeight(l, page) {
+  const em = Math.min(60, Math.max(10, Number(l.fontSize) || 16)) / 320; // in page widths
+  const width = Math.max(0.05, (Number(l.w) || 65) / 100);
+  let lines = 0;
+  for (const para of wordsOf(l, page).split("\n")) lines += lineCount(para, (width / em) * 0.95);
+  return lines * 1.5 * em * (Number(l.scale) || 1);
+}
+const halfOf = (l, hA, page) => {
   if ((l.kind === "photo" || l.kind === "video") && Number(l.h)) return ((Number(l.h) / 100) * hA) / 2;
-  if (l.kind === "text") return 0.05 * (Number(l.scale) || 1);
+  if (l.kind === "text") return Math.max(0.05 * (Number(l.scale) || 1), wordsHeight(l, page) / 2 + 0.01);
   if ((l.kind === "audio" || l.kind === "growth") && Number(l.w)) return 0.06;
   return 0.06 * (Number(l.scale) || 1);
 };
@@ -76,7 +133,7 @@ export function contentScale(page, from, to) {
   if (full >= 1) return 1;
   const layers = (page?.layers || []).filter((l) => Number.isFinite(Number(l.y)));
   if (!layers.length) return full;
-  const need = Math.max(...layers.map((l) => Math.abs((Number(l.y) / 100) * hA - hA / 2) + halfOf(l, hA)));
+  const need = Math.max(...layers.map((l) => Math.abs((Number(l.y) / 100) * hA - hA / 2) + halfOf(l, hA, page)));
   // Room on the new page: its half height, less a small margin.
   const room = hB / 2 - 0.02;
   return Math.max(full, Math.min(1, need > 0 ? room / need : 1));
@@ -111,6 +168,52 @@ const FIT_KEYS = ["x", "y", "w", "h", "scale"];
 const placeOf = (l) => Object.fromEntries(FIT_KEYS.filter((k) => l[k] != null).map((k) => [k, l[k]]));
 const samePlaces = (layers, saved) =>
   layers.length === Object.keys(saved || {}).length && layers.every((l) => saved[l.id] && FIT_KEYS.every((k) => (l[k] == null && saved[l.id][k] == null) || Math.abs(Number(l[k]) - Number(saved[l.id][k])) < 0.01));
+// Round 6 (CAP-165 · Non-destructive Layout): back to the shape a page was
+// designed in after something was moved, sized or added in the other shape.
+// Every item that was not touched goes back exactly where it was in the
+// original design; an item moved or added in the other shape is mapped back
+// by the inverse of the first fit (so it grows back to the size it had,
+// never shrinking round after round), kept on the paper.
+const samePlace = (l, saved) => saved && FIT_KEYS.every((k) => (l[k] == null && saved[k] == null) || Math.abs(Number(l[k]) - Number(saved[k])) < 0.01);
+function originScale(origin, layers, original, now) {
+  if (Number(origin.scale) > 0) return Math.min(1, Number(origin.scale));
+  // Origins kept before the scale was stored: the same scale from the original places.
+  const was = layers.filter((l) => origin.before?.[l.id]).map((l) => ({ ...l, ...origin.before[l.id] }));
+  return contentScale({ layers: was }, original, now);
+}
+function restoreOrigin(page, to, from) {
+  const origin = page.ratioOrigin;
+  const s = originScale(origin, page.layers || [], to, from) || 1;
+  const hO = 1 / aspectOf(to);
+  const hN = 1 / aspectOf(from);
+  // Kept on the paper: the item's centre stays at least half its size from the edges.
+  const keepIn = (v, half = 4) => Math.min(100 - Math.min(48, half), Math.max(Math.min(48, half), v));
+  let moved = 0;
+  for (const l of page.layers || []) {
+    const after = origin.after?.[l.id];
+    const before = origin.before?.[l.id];
+    if (before && samePlace(l, after)) {
+      for (const k of FIT_KEYS) delete l[k];
+      Object.assign(l, before);
+      continue;
+    }
+    moved++;
+    const box = l.kind === "photo" || l.kind === "video";
+    if (box) {
+      if (Number(l.w)) l.w = round(Math.min(100, Number(l.w) / s));
+      if (Number(l.h)) l.h = round(Math.min(100, ((Number(l.h) / 100) * hN / s / hO) * 100));
+    }
+    if (Number.isFinite(Number(l.x))) l.x = round(keepIn(50 + (Number(l.x) - 50) / s, box && Number(l.w) ? Number(l.w) / 2 : 4));
+    if (Number.isFinite(Number(l.y))) l.y = round(keepIn((((Number(l.y) / 100) * hN - hN / 2) / s + hO / 2) / hO * 100, box && Number(l.h) ? Number(l.h) / 2 : 4));
+    if (box) continue;
+    if (l.kind === "audio" || l.kind === "growth") {
+      if (Number(l.w) && s < 1) l.w = round(Math.min(100, Number(l.w) / s));
+    } else if (s < 1) l.scale = round((Number(l.scale) || 1) / s);
+  }
+  delete page.ratioOrigin;
+  setPageRatio(page, to);
+  return { scale: 1, changed: true, restored: moved ? "partly" : true };
+}
 export function refitLayers(page, to, from = ratioKey(page)) {
   if (!validRatio(to) || from === to) return { scale: 1, changed: false };
   const layers = page.layers || [];
@@ -124,6 +227,7 @@ export function refitLayers(page, to, from = ratioKey(page)) {
     setPageRatio(page, to);
     return { scale: 1, changed: true, restored: true };
   }
+  if (origin && origin.ratio === to && origin.before && origin.after) return restoreOrigin(page, to, from);
   const keepOrigin = origin && samePlaces(layers, origin.after) ? origin : null;
   const before = keepOrigin ? keepOrigin.before : Object.fromEntries(layers.filter((l) => l.id).map((l) => [l.id, placeOf(l)]));
   const hA = 1 / aspectOf(from);
@@ -142,8 +246,9 @@ export function refitLayers(page, to, from = ratioKey(page)) {
       if (Number(l.w) && s < 1) l.w = round(Number(l.w) * s);
     } else if (s < 1) l.scale = round((Number(l.scale) || 1) * s);
   }
-  if (layers.every((l) => l.id)) page.ratioOrigin = { ratio: keepOrigin ? keepOrigin.ratio : from, before, after: Object.fromEntries(layers.map((l) => [l.id, placeOf(l)])) };
+  if (layers.every((l) => l.id)) page.ratioOrigin = { ratio: keepOrigin ? keepOrigin.ratio : from, before, after: Object.fromEntries(layers.map((l) => [l.id, placeOf(l)])), scale: keepOrigin ? (Number(keepOrigin.scale) > 0 ? fine(Number(keepOrigin.scale) * s) : undefined) : fine(s) };
   else delete page.ratioOrigin;
+  if (page.ratioOrigin && !(page.ratioOrigin.scale > 0)) delete page.ratioOrigin.scale;
   setPageRatio(page, to);
   return { scale: s, changed: true };
 }

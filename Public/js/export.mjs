@@ -410,6 +410,7 @@ export async function renderJournalCanvas(editor, options = {}) {
     else ctx.rect(76, 824, 928, 482);
     ctx.fill();
   }
+  if (dayPage && editor.photo && !resolvePhoto(editor.photo) && /^media:/.test(String(editor.photo))) options.onMissingPicture?.(editor.photo);
   if (dayPage && resolvePhoto(editor.photo)) {
     ctx.save();
     ctx.translate(540, 430);
@@ -516,7 +517,9 @@ export async function renderJournalCanvas(editor, options = {}) {
       // CAP-154 · more words than the usual 2 + 3 lines (a long text page,
       // or a long day note): set from near the top, like the long-words page
       // on screen, and every line printed — smaller only if the page is full.
-      const top = dayPage ? 910 : Math.round(PH * 0.07);
+      // Round 6 (QA-C QC-6): below the page's date in the corner (it sat on
+      // the first line of a long name).
+      const top = dayPage ? 910 : Math.max(Math.round(PH * 0.07), 150);
       const bottom = PH - 50;
       ctx.save();
       let y = top;
@@ -560,6 +563,15 @@ export async function renderJournalCanvas(editor, options = {}) {
       : layer.kind === "photo"
         ? resolvePhoto(layer.mediaRef)
         : "";
+    // Round 6 (QA-D N4): a page's own photo whose file is not on this device
+    // was left out without a word; it gets the same plain frame and is
+    // counted like any picture that cannot be read.
+    if (!source && layer.kind === "photo" && layer.mediaRef && layer.w != null) {
+      options.onMissingPicture?.(layer.mediaRef);
+      drawPhotoLayer(ctx, missingPicture(), layer);
+      ctx.restore();
+      continue;
+    }
     if (source && layer.kind === "photo" && layer.w != null) {
       drawPhotoLayer(ctx, await pagePicture(source, options), layer);
       ctx.restore();
@@ -670,6 +682,38 @@ export async function renderJournalCanvas(editor, options = {}) {
         ctx.fill();
         ctx.fillStyle = color;
       }
+      // Round 6 (QA-C QC-5): a box that runs past the paper's edge keeps the
+      // place where it starts on the page (it used to be moved in whole, onto
+      // the photo above it) and is set smaller, just enough for its last line
+      // to stay on the paper. Moved in (as before) only where even a much
+      // smaller size would not fit.
+      let aim = null;
+      if (layer.w != null) {
+        const k = Math.max(0.2, Number(layer.scale) || 1);
+        const cy = (layer.y / 100) * PH;
+        const edge = PH * 0.02;
+        const tall = (n, f) => n * lineHeight * f * k;
+        const h0 = tall(lines, shrink);
+        const low = cy + h0 / 2 > PH - edge;
+        const high = cy - h0 / 2 < edge;
+        if ((low || high) && !(low && high)) {
+          // The side on the paper stays where it is on screen.
+          const start = low ? Math.max(edge, cy - h0 / 2) : Math.min(PH - edge, cy + h0 / 2);
+          const room = low ? PH - edge - start : start - edge;
+          let f = shrink;
+          let n = lines;
+          while (tall(n, f) > room && f > 0.5) {
+            f -= 0.04;
+            ctx.font = `${layer.weight || 400} ${size * f}px ${family}`;
+            n = Math.max(1, wrapRich(ctx, words, layerMarks, 0, 0, width, lineHeight * f, Infinity, true));
+          }
+          if (tall(n, f) <= room) {
+            shrink = f;
+            lines = n;
+            aim = low ? start + tall(n, f) / 2 : start - tall(n, f) / 2;
+          } else ctx.font = `${layer.weight || 400} ${size * shrink}px ${family}`;
+        }
+      }
       const lh = lineHeight * shrink;
       // QA r4 (L5): a long box whose point sits low (or high) on the page
       // ran off the paper's edge in the PDF. Only then is the block moved in
@@ -682,7 +726,7 @@ export async function renderJournalCanvas(editor, options = {}) {
         const half = (lines * lh * k) / 2;
         const cy = (layer.y / 100) * PH;
         const edge = PH * 0.02;
-        const want = half * 2 > PH - edge * 2 ? PH / 2 : Math.min(PH - edge - half, Math.max(edge + half, cy));
+        const want = aim ?? (half * 2 > PH - edge * 2 ? PH / 2 : Math.min(PH - edge - half, Math.max(edge + half, cy)));
         const dy = want - cy;
         if (Math.abs(dy) > 0.5) {
           const a = ((Number(layer.rotation) || 0) * Math.PI) / 180;

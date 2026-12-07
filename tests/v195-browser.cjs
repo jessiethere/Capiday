@@ -62,7 +62,10 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
       assert.equal(await threeD(page), 0, "no 3D Captain on Home");
       const visible = () => perch.evaluate((el) => [...el.querySelectorAll("img")].filter((i) => getComputedStyle(i).opacity === "1").map((i) => i.dataset.asset));
       assert.deepEqual(await visible(), ["expr-calm"]);
-      // The card's top edge hides the lower part of the bust.
+      // The card's top edge hides the lower part of the bust. Round 6 (QA-D
+      // audit): measured once the 0.7 s slide-in (k-peek) has finished — it
+      // was measured 0–17 ms into it, 26 px low, and failed 1 run in 3.
+      await page.waitForFunction(() => document.querySelector(".keeper-perch")?.getAnimations({ subtree: true }).every((a) => a.playState === "finished" || a.effect?.getTiming?.().iterations === Infinity), null, { timeout: 3000 }).catch(() => {});
       const geo = await page.evaluate(() => {
         const img = document.querySelector(".cap-perch .cap-rest").getBoundingClientRect();
         const card = document.querySelector(".v9-hero").getBoundingClientRect();

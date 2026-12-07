@@ -4,6 +4,34 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.118",
+    date: "2026-12-06",
+    zh: {
+      title: "待验收测试版：离线不再卡死，长文字和改比例不再悄悄改掉你的东西",
+      items: [
+        "离线时打开回忆书的故事页不再卡住、崩溃；App 的网页部分被系统结束后，会自己重新打开，不会一直白屏，没写完的字还在。",
+        "文字框和纯文字页最多放 4000 字：再打字或粘贴时，纸上显示的就是存下的字，并告诉你还有几个字没放进来；在已经写满的字前面加字，不会再把后面原来的字挤掉；emoji 不会被切成半个；有字没放进来时，之后的提示不再说「一个字都没少」。",
+        "整本书改比例（比如 9:16 改成 4:5）时，多行的文字（中文、英文、大写字母和数字都算）不再跑出纸面；字会变得太小的页会先提示。在另一个比例里挪过东西，再改回原来的比例，没动过的东西完全回到原样，挪过的不会越变越小。",
+        "PDF 和分享图：照片下面很长的文字不再压到照片上；长标题不再压住右上角的日期；有照片读不出来时，最后的提示也会说明，页面自己的照片找不到时用空白框代替。",
+        "离开工作室时会说清楚这一页去了哪里（存成草稿放在哪本书里，或已收进哪本书）；草稿卡显示的是它要打开的那本书的字；工作室底部页条在页数很多时能从封面一直滑到最后。",
+        "书本页的照片在滑到时才载入，大的书更省内存。",
+        "这是待验收的测试版本，不是稳定版；请先备份，再从 TestFlight 更新（不要删除旧 App）。",
+      ],
+    },
+    en: {
+      title: "Build for checking: no more freezes offline, and long text or a new page shape no longer quietly changes your pages",
+      items: [
+        "Opening a memory book's story pages offline no longer freezes or crashes; if iOS ends the App's web part, it opens again by itself instead of staying blank, and unfinished words are kept.",
+        "A Text box or text page holds up to 4,000 characters: past that, the page shows exactly what is saved and tells you how many characters didn't fit; adding words at the start of full text no longer pushes out its end; emoji are never cut in half; once words were left out, later messages no longer say every word was kept.",
+        "Changing a whole book's page shape (say 9:16 to 4:5) keeps text of several lines on the paper (Chinese, English, capitals or numbers), and pages whose words would get too small are pointed out first. Change back after moving something in the other shape: everything you didn't touch is exactly as it was, and what you moved doesn't shrink.",
+        "PDFs and shared images: long text under a photo no longer covers the photo; a long title no longer sits on the date in the corner; the final message still says when pictures couldn't be read, and a page's own missing photo gets a blank frame.",
+        "Leaving the Studio tells you where the page went (a draft in which journal, or added to which journal); a draft card shows words from the journal it opens; the Studio's page strip scrolls from the cover to the last page in long days.",
+        "Photos on a book's page load as you scroll to them, using less memory in big books.",
+        "This is a build for checking, not a stable release: back up first, then update from TestFlight (don't delete the old App).",
+      ],
+    },
+  },
+  {
     version: "10.117",
     date: "2026-12-05",
     zh: {

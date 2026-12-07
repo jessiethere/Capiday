@@ -12099,6 +12099,10 @@
   "chip.clips": { "zh": "{count} 段", "en": "{count} clips" },
   "pinfo.moveDayAsk0": { "zh": "把这一天（封面）移到 {date}？照片、文字和其他内容都会一起移过去。", "en": "Move this day (its cover) to {date}? Photos, words and everything else go with it." },
   "words.overLayer": { "zh": "这段字超出了纸面，字都在 · 看全文 ›", "en": "These words run past the paper — all kept · See all ›" },
+  "words.continuedNCut": { "zh": "放不下的字接到了后面 {count} 页。超过 4000 字上限、刚才没放进来的字不在里面。", "en": "The words that did not fit continue on {count} new pages. Words past the 4,000-character limit were not added." },
+  "words.continuedNCut1": { "zh": "放不下的字接到了新的一页。超过 4000 字上限、刚才没放进来的字不在里面。", "en": "The words that did not fit continue on a new page. Words past the 4,000-character limit were not added." },
+  "words.continuedOnCut": { "zh": "放不下的字接到了后面的页上。超过 4000 字上限、刚才没放进来的字不在里面。", "en": "The words that did not fit carry on into the pages after. Words past the 4,000-character limit were not added." },
+  "words.overLayerCut": { "zh": "这段字超出了纸面 · 看全文 ›", "en": "These words run past the paper · See all ›" },
   "bookShare.missingPics": { "zh": "有 {count} 张图这次读不出来，先用空白框代替了。", "en": "{count} picture(s) couldn't be read this time; a blank frame stands in." },
   "shelf.memoryMaking": { "zh": "这本回忆书还没做完（还没点「完成，留下这本」）。", "en": "This memory book isn't finished yet (“Done — keep this book” hasn't been tapped)." },
   "quick.leftAsk": { "zh": "这一天还有 {count} 页是上次没写完的（还没点「完成」），点「完成」时会和新的一页一起存进手帐。", "en": "This day still has {count} pages you started last time and didn't finish. When you tap Done, they're saved with the new page." },
@@ -12106,5 +12110,7 @@
   "quick.leftOpen": { "zh": "先看看那几页", "en": "See those first" },
   "quick.leftNew": { "zh": "新写一页", "en": "Start a new page" },
   "day.clearLastN": { "zh": "删除这 {count} 页后，这一天将没有记录。它们会放进「最近删除」，30 天内可以恢复。", "en": "After deleting these {count} pages, this day will have no record. They go to Recently Deleted and can be restored for 30 days." },
-  "discard.ok": { "zh": "放弃", "en": "Discard" }
+  "discard.ok": { "zh": "放弃", "en": "Discard" },
+  "exit.draftInBook": { "zh": "已保存为草稿，放在《{name}》里，标着「草稿」。在书里打开这一页就能接着写。", "en": "Saved as a draft in “{name}” (marked Draft). Open the page in the book to carry on." },
+  "exit.addedToBook": { "zh": "修改已保存，这一页已收进《{name}》。", "en": "Your changes are saved — this page is now in “{name}”." }
 }

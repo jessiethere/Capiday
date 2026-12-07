@@ -605,6 +605,9 @@ public struct PageRatioOrigin: Codable, Equatable {
     public var ratio: String
     public var before: [String: [String: Double]]
     public var after: [String: [String: Double]]
+    /// Round 6 (CAP-165): how much the first fit scaled the page (optional;
+    /// older origins have none). Used to map moved items back to the original shape.
+    public var scale: Double?
 }
 
 /// V10.80 · 每日一问 / Daily prompt: the question's id in the app's question
