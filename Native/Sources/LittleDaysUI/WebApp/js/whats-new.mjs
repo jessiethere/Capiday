@@ -4,6 +4,30 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.122",
+    date: "2026-12-07",
+    zh: {
+      title: "改页面比例时按手机上的实际字号提醒；接到下一页更省页",
+      items: [
+        "手帐里还没有你自己的内容时，点「立即备份到 iCloud」不会再存一份空备份，会告诉你原来的 iCloud 备份都还在。",
+        "改整本书的页面比例时，按字在手机上实际显示的大小判断：16 pt 以上直接改；12–16 pt 提示字会小一点；10–12 pt 提醒读起来会吃力一些（照改）；不到 10 pt 明确警告，先保持原排版，可以选「保持原排版」「自动优化排版」或「手动调整」；字会超出纸面或小到看不见时强提醒，不会直接缩放。你手动调过的页，不经你选择不会被改。",
+        "把字放大（A+）以后再点「接到下一页」，每一页都会排满再接到下一页，不再生出好几张大半空白的页；第 1 页的字也不会压到日期上。",
+        "「接到下一页」之后点撤销，会回到原来那一页，而不是封面；在别的页点「完成」时，如果还有一页的字超出纸面，也会先问你要不要接到下一页。",
+        "英文界面：「超出纸面」的提示条不再被截断；第 1 页的英文正文从日期下面开始，不再空出一大块。",
+      ],
+    },
+    en: {
+      title: "Changing a page shape now warns by the size words really show at; Continue on next page uses fewer pages",
+      items: [
+        "With nothing of your own in the journal yet, Back up to iCloud now no longer saves an empty backup — it tells you the backups already in iCloud are all kept.",
+        "Changing a journal's page shape now judges words by the size they really show at on the phone: 16 pt and up changes as it is; 12–16 pt says the words get a little smaller; 10–12 pt says they will be harder work (still changed); under 10 pt is a clear warning and the page keeps its layout for now — Keep layout, Lay out anew or Adjust by hand; words that would leave the paper or become too small to see get a strong warning and are never just scaled. Pages you adjusted yourself are never changed without your choice.",
+        "After making words bigger (A+), Continue on next page fills each page before going on — no more several mostly empty pages — and page 1's words no longer sit on the date.",
+        "Undo right after Continue on next page goes back to that page, not the cover; and Done on another page asks first when a page's words still run past the paper.",
+        "In English, the note about words past the paper is no longer cut off, and page 1's words start right under the date instead of far below it.",
+      ],
+    },
+  },
+  {
     version: "10.121",
     date: "2026-12-07",
     zh: {

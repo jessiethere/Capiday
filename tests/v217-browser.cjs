@@ -363,8 +363,9 @@ async function ratio(browser) {
   check("C6 字会太小的页先保持原比例，并说明", unsafeN > 0, unsafeText);
   await page.locator(".bs-unsafe-next").click();
   await wait(page, 200);
-  check("C6 可以逐页查看", /保持原比例/.test(await page.locator(".bs-notes").innerText()));
-  await page.locator(".bs-force").click();
+  // Round 9 (CAP-228): 「先保持原排版」 and three choices (保持原排版 / 自动优化排版 / 手动调整).
+  check("C6 可以逐页查看", /保持原排版/.test(await page.locator(".bs-notes").innerText()) && (await page.locator(".bs-choice button").count()) === 3);
+  await page.locator('.bs-choice [data-value="fit"]').click();
   await wait(page, 200);
   check("C6 可以单独选择这一页也改", /也会整页缩小/.test(await page.locator(".bs-notes").innerText()));
   await page.locator("[data-action=bs-apply]").click();

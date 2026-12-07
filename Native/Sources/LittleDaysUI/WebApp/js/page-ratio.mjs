@@ -162,6 +162,24 @@ export const HARD_FONT = READABLE_FONT;
 export const CLEAR_FONT = 11;
 export const NOTICE_SCALE = 0.85;
 export const LOST_FONT = 5;
+// Round 9 (CAP-228 · Founder decision 2026-12-07): one readability rule, by
+// the size the words are actually shown at (points on the phone's screen:
+// the reader's page width for the new shape / 320, see app.js
+// ratioDisplay; a font that reads smaller than its size counts smaller,
+// `legible`). The reader cannot be zoomed (the App's viewport is fixed), so
+// this is the size the person reads.
+//   clear   — 16 pt and up: changed as usual
+//   light   — 12 – 16 pt: changed, a light note
+//   smaller — 10 – 12 pt: changed, a readability note
+//   hard    — under 10 pt: a clear warning; the page keeps its layout unless
+//             the person chooses (auto-optimise / scale and adjust by hand)
+//   blocked — words would leave the paper, or end under 5 pt: a strong
+//             warning; never scaled (words would be cut or lost) — the person
+//             can keep it or have it laid out anew
+// (Round 8 used 11 / 8 pt and judged scale; replaced by the Founder's tiers.)
+export const R9_CLEAR = 16;
+export const R9_LIGHT = 12;
+export const R9_READ = 10;
 // The person's own words on the page (not the date tag or words the App adds).
 const ownWords = (page) =>
   (page?.layers || []).filter((l) => l.kind === "text" && !l.gen && !l.dateTag && l.bind !== "date" && l.bind !== "time" && wordsOf(l, page).trim());
@@ -173,7 +191,7 @@ const ownWords = (page) =>
 // restart and comes back with undo); without it, the words' size now.
 // Returns { scale: the smallest size against the design, font: the smallest
 // size in points, step: this change alone } (scale 1 when nothing gets smaller).
-export function wordsAfter(page, to, from = ratioKey(page)) {
+export function wordsAfter(page, to, from = ratioKey(page), legible = null) {
   const s = contentScale(page, from, to);
   const origin = page?.ratioOrigin || {};
   let scale = 1;
@@ -185,7 +203,8 @@ export function wordsAfter(page, to, from = ratioKey(page)) {
     const designed = kept ? Number(origin.before[l.id].scale) || 1 : now;
     const end = now * s;
     scale = Math.min(scale, end / designed);
-    font = Math.min(font, Math.min(60, Math.max(10, Number(l.fontSize) || 16)) * end);
+    const seen = typeof legible === "function" ? Number(legible(l, wordsOf(l, page))) || 1 : 1;
+    font = Math.min(font, Math.min(60, Math.max(10, Number(l.fontSize) || 16)) * end * seen);
   }
   return { step: s, scale: Math.min(scale, s), font };
 }
@@ -204,7 +223,7 @@ function wordsOnPaper(page, hA, hB, s) {
 // Round 8 (CAP-228): the tier for changing `page` to the shape `to`.
 // Returns { tier, font (smallest own words, as shown), scale (against the
 // design, CAP-224), step (this change alone) }.
-export function refitCheck(page, to, { display = 1 } = {}) {
+export function refitCheck(page, to, { display = 1, legible = null } = {}) {
   const from = ratioKey(page);
   const same = { tier: "clear", font: Infinity, scale: 1, step: 1 };
   if (from === to) return same;
@@ -220,15 +239,15 @@ export function refitCheck(page, to, { display = 1 } = {}) {
   if (wordsOnPaper(page, hA, hA, 1) && !wordsOnPaper(page, hA, hB, s)) return { tier: "blocked", font: Infinity, scale: s, step: s };
   // Pages without words (photos / videos only) only get smaller, never unreadable.
   if (!ownWords(page).length) return { ...same, step: s, scale: s };
-  const end = wordsAfter(page, to, from);
+  const end = wordsAfter(page, to, from, legible);
   const font = end.font * (Number(display) > 0 ? Number(display) : 1);
-  const tier = font < LOST_FONT ? "blocked" : font < HARD_FONT ? "hard" : end.scale < NOTICE_SCALE || font < CLEAR_FONT ? "smaller" : "clear";
+  const tier = font < LOST_FONT ? "blocked" : font < R9_READ ? "hard" : font < R9_LIGHT ? "smaller" : font < R9_CLEAR ? "light" : "clear";
   return { tier, font, scale: end.scale, step: end.step };
 }
 // Would the page still read well in the new shape? (changed without asking)
 export function refitSafe(page, to, options = {}) {
   const tier = refitCheck(page, to, options).tier;
-  return tier === "clear" || tier === "smaller";
+  return tier === "clear" || tier === "light" || tier === "smaller";
 }
 // Fit every layer of `page` from its shape into `to`: one scale factor about
 // the centre (s = 1 when the new page is taller; the composition then keeps

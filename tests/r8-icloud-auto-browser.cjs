@@ -9,6 +9,11 @@
 //  B · …but a journal with a page of the person's own does (the 15 s start).
 //  C · CAP-258: 「正在备份到 iCloud…」 left over from an App closed during a
 //      backup is cleared at the next start (said as not gone through).
+//  D · Round 9 (CAP-257, Founder): 现在备份到 iCloud by hand on a journal with
+//      nothing of the person's own hands nothing over (it used to write an
+//      empty backup, which could push a real, older one out of the 3 newest
+//      the App keeps) and says so; with a page of the person's own it goes
+//      ahead (asks the App to write it).
 const { chromium } = require("playwright");
 const SS = require("./signed-in.cjs");
 const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
@@ -34,7 +39,13 @@ async function open(browser, { ownPage = false, stuck = false } = {}) {
       window.webkit = {
         messageHandlers: {
           littleDaysHaptics: { postMessage() {} },
-          capidayICloud: { postMessage: (m) => window.__asked.push(m.cmd) },
+          capidayICloud: {
+            postMessage: (m) => {
+              window.__asked.push(m.cmd);
+              // The stand-in answers "status" like an iPhone with iCloud on.
+              if (m.cmd === "status") setTimeout(() => window.capidayICloudReply?.({ id: m.id, cmd: "status", ok: true, available: true, backups: [] }), 20);
+            },
+          },
         },
       };
       if (sessionStorage.getItem("r8i")) return;
@@ -89,6 +100,35 @@ async function open(browser, { ownPage = false, stuck = false } = {}) {
     check("C a backup left 「working」 by a closed App is cleared at the next start", st?.state === "failed" && st?.err === "stopped", JSON.stringify(st));
     check("C no page errors", !errors.length, errors.join(" | "));
     await context.close();
+
+    // D
+    const manual = async (ownPage) => {
+      const o = await open(browser, { ownPage });
+      await o.page.evaluate(() => {
+        const b = document.createElement("button");
+        b.dataset.action = "nav";
+        b.dataset.page = "settings";
+        document.body.append(b);
+        b.click();
+        b.remove();
+      });
+      await o.page.waitForSelector('[data-action="icloud-now"]');
+      await o.page.evaluate(() => (window.__asked = []));
+      let downloads = 0;
+      o.page.on("download", () => downloads++);
+      await o.page.locator('[data-action="icloud-now"]').click();
+      await o.page.waitForTimeout(2500);
+      const r = { downloads, state: await o.page.evaluate(() => JSON.parse(localStorage.getItem("little-days.icloud-state") || "null")?.state || ""), asked: await o.page.evaluate(() => window.__asked), toast: await o.page.evaluate(() => [...document.querySelectorAll(".toast, [role=status]")].map((e) => e.innerText).join(" | ")), errors: o.errors };
+      await o.context.close();
+      return r;
+    };
+    const d1 = await manual(false);
+    check("D by hand, nothing of the person's own: only asked whether iCloud is there, nothing handed over", d1.asked.length && d1.asked.every((c) => c === "status") && !d1.downloads && d1.state !== "working", JSON.stringify(d1));
+    check("D …and it says the journal has nothing yet and the iCloud backups are kept", /还没有你自己的内容/.test(d1.toast), d1.toast);
+    const d2 = await manual(true);
+    // (In Chromium there is no streaming bridge: the checked file is handed to the App as a download.)
+    check("D by hand with a page of the person's own: the backup is made and handed over", d2.downloads === 1 && d2.state === "working", JSON.stringify(d2));
+    check("D no page errors", !d1.errors.length && !d2.errors.length, [...d1.errors, ...d2.errors].join(" | "));
   } catch (e) {
     check("stopped: " + e.message.split("\n")[0], false);
   }

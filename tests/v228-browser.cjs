@@ -245,11 +245,12 @@ async function partC(browser) {
     await page.waitForSelector("#choose-dialog[open] .bs-sheet");
     await page.locator('.bs-ratio [data-value="1:1"]').click();
     await wait(page, 400);
-    return page.evaluate(() => ({ unsafe: document.querySelector(".bs-unsafe")?.innerText || "", smaller: document.querySelector(".bs-smaller")?.innerText || "", blocked: document.querySelector(".bs-blocked")?.innerText || "", notes: [...document.querySelectorAll(".bs-notes li")].map((x) => x.innerText).join(" | "), apply: !document.querySelector("[data-action=bs-apply]")?.disabled }));
+    return page.evaluate(() => ({ light: document.querySelector(".bs-light")?.innerText || "", unsafe: document.querySelector(".bs-unsafe")?.innerText || "", smaller: document.querySelector(".bs-smaller")?.innerText || "", blocked: document.querySelector(".bs-blocked")?.innerText || "", notes: [...document.querySelectorAll(".bs-notes li")].map((x) => x.innerText).join(" | "), apply: !document.querySelector("[data-action=bs-apply]")?.disabled }));
   };
   const s30 = await sheet("t30");
   check("C: a 30 pt title, 9:16 → 1:1 (≈ 16.9 pt after): no warning", !s30.unsafe && !s30.blocked, JSON.stringify(s30));
-  check("C: …a plain note says the words get smaller but still read well", /3 页的字会变小一些，仍然清楚/.test(s30.smaller) && /仍然清楚/.test(s30.notes), JSON.stringify(s30));
+  // Round 9 (CAP-228 · Founder tiers by the size shown): ≈ 16.9 pt × 382/320 ≈ 20 pt in the reader on this 390-wide phone — clear, no note needed.
+  check("C: …≈ 20 pt as shown in the reader: clear, no smaller-words row (round 9 tiers)", !s30.smaller && !s30.light, JSON.stringify(s30));
   // CAP-215 (round 8): every choice in the sheet is 44 × 44 to touch (the tiles were 36 tall).
   const small = await page.evaluate(() => {
     const out = [];
@@ -274,7 +275,8 @@ async function partC(browser) {
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem("little-days.v1")).entries.filter((e) => e.bookId === "t30").map((e) => ({ ratio: e.moments[0].pageRatio, size: e.moments[0].layers[0].fontSize * (e.moments[0].layers[0].scale || 1) })));
   check("C: after 应用 the three pages are 1:1 and the title reads at ≥ 11 pt", after.length === 3 && after.every((p) => p.ratio === "1:1" && p.size >= 11), JSON.stringify(after));
   const s16 = await sheet("t16");
-  check("C: 16 pt words, 9:16 → 1:1: a note, no warning", !s16.unsafe && !s16.blocked && /变小一些/.test(s16.smaller), JSON.stringify(s16));
+  // Round 9: 16 × 0.56 ≈ 9 design points, shown at ≈ 10.7 pt on this 390-wide phone: the readability note (10 – 12 pt), changed, no warning.
+  check("C: 16 pt words, 9:16 → 1:1 (≈ 10.7 pt shown): a readability note, no warning", !s16.unsafe && !s16.blocked && /会吃力一些/.test(s16.smaller), JSON.stringify(s16));
   await page.evaluate(() => document.querySelector("#choose-dialog")?.close());
   const s10 = await sheet("t10");
   check("C: 10 pt words, 9:16 → 1:1 (≈ 6.7 pt shown): an explicit warning", /3 页/.test(s10.unsafe), JSON.stringify(s10));

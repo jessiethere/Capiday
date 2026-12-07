@@ -85,6 +85,11 @@ const LONG = Array.from({ length: 14 }, (_, i) => `第 ${i + 1} 行：今天的�
     await page.waitForFunction(() => document.querySelector("#draft-status")?.dataset.state === "saved", null, { timeout: 15000 });
     await page.evaluate(() => document.querySelector("#choose-dialog")?.open && document.querySelector("#choose-dialog").close());
     await page.locator('.sv-top [data-action="save-entry"]').tap();
+    // Round 9 (CAP-268): page 1's long words run past the paper, so 完成 from
+    // page 2 now asks first (Build 17 saved without asking); 直接完成 keeps
+    // them as this test intends (reading shows 全文).
+    await page.waitForSelector("#confirm-dialog[open]", { timeout: 3000 });
+    await page.locator("#confirm-cancel").tap();
 
     // 1. A new page lands in the reader, on that page; the bottom menu is hidden; nothing plays.
     await page.waitForSelector(".reader .reader-page");

@@ -857,6 +857,8 @@ function returnToReading() {
 var studioDayWasSaved = false; // the day was kept before this visit to the Studio (CAP-134)
 function openStudio(date = dateKey()) {
   readReturn = null;
+  continueHome = null;
+  wordsOverPages.clear();
   studioScope = null;
   movedCoverHere = false;
   studioPreview = false;
@@ -9651,6 +9653,11 @@ function studioWordsOver() {
   // words are all kept (they do not flow on by themselves yet); the person
   // sees it here and can read them all.
   if (!field && p && [...canvas.querySelectorAll(".layer-text")].some((el) => !el.closest(".folio-layer") && !el.dataset.bind && wordsClipped(el, canvas))) field = "layer";
+  if (p) {
+    const id = p === editor ? "day" : p.id;
+    if (field && field !== "layer") wordsOverPages.set(id, field);
+    else wordsOverPages.delete(id);
+  }
   if (!field) return old?.remove();
   const cut = editor && wordsCutIn.get(editor) ? "Cut" : "";
   if (old?.dataset.field === field && (old.dataset.cut || "") === cut) return;
@@ -9782,6 +9789,14 @@ function wordsChain(entry, p) {
 }
 var stickerSwapFor = null; // the sticker 换一个 was opened for (CAP-141)
 let continueStart = null; // the Studio before 接到下一页 (one 撤销 goes back to it)
+// Round 9 (CAP-268): the page 接到下一页 was tapped on. 撤销 takes the pages it
+// made away; the editor then went to the cover (the page in view was gone)
+// and 完成 from there saved words running past the paper without asking.
+let continueHome = null;
+// Round 9 (CAP-268): the pages of this Studio whose words were last seen
+// running past the paper ("day" for the day page), so 完成 from another page
+// (the cover) still asks about them.
+const wordsOverPages = new Map();
 function continueWordsOnNextPage(field = "body", made = 0, again = false) {
   const canvas = $("#journal-canvas");
   const placed = field === "words"; // QA r2 (CAP-082): words placed on a 写一句 / photo page
@@ -9789,6 +9804,7 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
   if (page !== "studio" || !editor) return;
   if (!made) {
     continueStart = structuredClone(editor);
+    continueHome = { id: activeMomentId || "", at: continueStart };
     continueNew = 0;
     // QA r3 (CAP-082 / CAP-128): one tap goes over the whole piece of writing
     // from its first page (a bigger size makes the pages before run over too).
@@ -9818,7 +9834,12 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
     // A page that only carries on the words is laid out again for what it
     // keeps: it may use the paper's whole height (checked again just after,
     // and then measured where it really sits).
-    if (!again && here !== editor && here.wordsFrom && !visualLayers(here).length) room = (c.height - 2 * pad) / (zoomOf(el) || 1);
+    // Round 9 (CAP-267): also when it is looked at again. It is laid out
+    // again for the words it keeps, but at the usual size: with A+ the box
+    // came out taller and its middle sat near the top, so "twice the room on
+    // its shorter side" cut it again and again (290 characters at A+ ×4 went
+    // over 5 pages of 35 – 52 characters each, most of the paper empty).
+    if (here !== editor && here.wordsFrom && !visualLayers(here).length) room = (c.height - 2 * pad) / (zoomOf(el) || 1);
     // Round 8 (N1, CAP-207 follow-up): one long text box on a page laid out
     // for it starts near the top of the paper and runs far past the bottom,
     // so its middle sits near the bottom edge and "twice the room on its
@@ -9826,13 +9847,27 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
     // words already fit, and 完成 said they did not. When keeping the box's
     // top gives more room, the words are cut to fit from there down and the
     // shorter box keeps that top (its centre is moved; size and place stay).
-    const top = Math.max(r.top, c.top + pad),
-      fromTop = (c.bottom - pad - top) / (zoomOf(el) || 1);
+    let top = Math.max(r.top, c.top + pad);
+    // Round 9 (CAP-269 / CAP-267): on a page of only words (and its date
+    // line) the box starts just under that line: the layout guessed long
+    // English words taller than they are (the box started about 100 px lower
+    // than in Chinese, blank paper above it), and A+ grows the box around its
+    // middle (its first line sat on the date line).
+    if (!visualLayers(here).length) {
+      const box = el.closest(".layer") || el;
+      const above = [...canvas.querySelectorAll(".layer")]
+        .filter((x) => x !== box && !x.closest(".folio-layer"))
+        .map((x) => x.getBoundingClientRect())
+        .filter((b) => b.height > 0 && b.bottom < r.top + r.height / 2 && b.bottom <= c.top + c.height * 0.3)
+        .map((b) => b.bottom);
+      top = Math.max(c.top + pad, above.length ? Math.max(...above) + c.height * 0.045 : c.top + pad);
+    }
+    const fromTop = (c.bottom - pad - top) / (zoomOf(el) || 1);
     // (Not on a page that only carries on the words: that one is laid out
     // again for what it keeps, so where its top was says nothing.)
     if (fromTop > room && top < c.bottom - pad && !(here !== editor && here.wordsFrom && !visualLayers(here).length)) {
       room = fromTop;
-      keepTop = { top: top - c.top, height: c.height, scale: r.height / ((el.closest(".layer") || el).offsetHeight || 1), extra: ((el.closest(".layer") || el).offsetHeight || 0) - el.offsetHeight };
+      keepTop = { top: top - c.top, want: top - c.top, height: c.height, scale: r.height / ((el.closest(".layer") || el).offsetHeight || 1), extra: ((el.closest(".layer") || el).offsetHeight || 0) - el.offsetHeight };
     }
   }
   const cut = placed && room <= 8 ? 0 : charsThatFit(el, text, room);
@@ -9854,6 +9889,23 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
       layoutWordsPage(p, entry.date, own ? { ...own } : null);
     }, false);
     return requestAnimationFrame(() => continueWordsOnNextPage(field, made + 1, true));
+  }
+  // Round 9 (CAP-267): the words of such a page fit the paper's height but
+  // the box (laid out for the usual size) runs past its top or bottom: the
+  // box moves inside the paper (its top at the paper's margin), nothing is cut.
+  if (placed && again && here !== editor && here.wordsFrom && !visualLayers(here).length && cut >= text.length) {
+    const c = canvas.getBoundingClientRect(),
+      r = (el.closest(".layer") || el).getBoundingClientRect(),
+      pad = c.height * 0.05;
+    if (r.height <= c.height - 2 * pad + 1 && (r.top < c.top + pad - 1 || r.bottom > c.bottom - pad + 1)) {
+      const top = Math.max(c.top + pad, Math.min(r.top, c.bottom - pad - r.height));
+      const y = Math.round(((top + r.height / 2 - c.top) / c.height) * 10000) / 100;
+      changeEditor((entry) => {
+        const own = (findMoment(entry, here.id)?.layers || []).find((l) => l.kind === "text" && l.bind === "title");
+        if (own) own.y = Math.max(0, Math.min(100, y));
+      }, false);
+      return requestAnimationFrame(() => continueAlong(here, placed, made));
+    }
   }
   if (cut <= 0 || cut >= text.length) return made ? continueAlong(here, placed, made) : ((continueStart = null), toast(t("words.cannotSplit")));
   // QA r4 (CAP-155): many words typed into a page's name line. What does not
@@ -9968,7 +10020,22 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
   // then each page after it, as many as the words need.
   requestAnimationFrame(() => {
     const canvasHere = $("#journal-canvas");
-    const still = placed ? boundWordsEl(canvasHere) : canvasHere?.querySelector(`.canvas-${key}`);
+    let still = placed ? boundWordsEl(canvasHere) : canvasHere?.querySelector(`.canvas-${key}`);
+    // Round 9 (CAP-269): the shorter box's place was worked out from a
+    // measured height; where it really renders can differ a little (long
+    // English words): its top goes back to where it was meant to be.
+    if (keepTop?.want != null && still) {
+      const c2 = canvasHere.getBoundingClientRect(),
+        b = (still.closest(".layer") || still).getBoundingClientRect(),
+        shift = b.top - c2.top - keepTop.want;
+      if (Math.abs(shift) > 2 && keepTop.want + b.height <= c2.height * 0.95 + 1) {
+        changeEditor((entry) => {
+          const own = (findMoment(entry, here.id)?.layers || []).find((l) => l.kind === "text" && l.bind === "title");
+          if (own) own.y = Math.max(0, Math.min(100, Math.round((Number(own.y) - (shift / c2.height) * 100) * 100) / 100));
+        }, false);
+        still = boundWordsEl($("#journal-canvas"));
+      }
+    }
     if (made < 80 && wordsClipped(still, canvasHere)) return continueWordsOnNextPage(field, made + 1, true);
     selectMoment(goOn);
     requestAnimationFrame(() => continueWordsOnNextPage(placed ? "words" : "body", made + 1));
@@ -9985,6 +10052,10 @@ function continueAlong(here, placed, made) {
 let continueNew = 0; // pages 接到下一页 made (words that go into a page already there are not counted)
 function finishContinue() {
   const pages = continueNew;
+  // Round 9 (CAP-268): every page of the chain was laid out again; what was
+  // seen running past the paper before no longer holds (the page in view is
+  // looked at again as it is drawn).
+  wordsOverPages.clear();
   // QA r2 (CAP-101): one 撤销 puts the words back as they were before.
   inlineTyping = false; // QA r3 (CAP-129): what is typed next is its own step
   if (continueStart) {
@@ -14914,7 +14985,7 @@ async function action(target) {
     return;
   }
   if (actionName === "book-style-open") return openBookStyle(target.dataset.book || readerBook || selectedBook || memoryStudio?.bookId);
-  if (bsSheet && ["bs-set", "bs-unify", "bs-deco-custom", "bs-page", "bs-ratio-force", "bs-unsafe-next"].includes(actionName)) return bookStyleAction(actionName, target);
+  if (bsSheet && ["bs-set", "bs-unify", "bs-deco-custom", "bs-page", "bs-ratio-choice", "bs-unsafe-next"].includes(actionName)) return bookStyleAction(actionName, target);
   if (actionName === "bs-apply" && bsSheet) return applyBookStyle();
   if (actionName === "bs-undo") return undoBookStyle();
   if (actionName === "date-tag-open") return openDateTagSheet({ scope: target.dataset.scope || "page", bookId: target.dataset.book || "", date: target.dataset.date || "" });
@@ -15728,6 +15799,16 @@ async function action(target) {
     // first (完成 anyway keeps them; reading shows 全文).
     const over = actionName === "save-entry" && page === "studio" ? $('.words-over:not([data-field="layer"])') : null;
     if (over && (await askConfirm(t("words.overAsk"), { ok: t("words.overGo"), cancel: t("words.overDone") }))) return continueWordsOnNextPage(over.dataset.field || "body");
+    // Round 9 (CAP-268): words running past another page of this day (seen
+    // there, and the page is still here): the same question, then that page.
+    const elsewhere = !over && actionName === "save-entry" && page === "studio" ? [...wordsOverPages].find(([id]) => id !== (activeMomentId || "day") && (id === "day" || findMoment(editor, id))) : null;
+    if (elsewhere && (await askConfirm(t("words.overAskOther"), { ok: t("words.overGoOther"), cancel: t("words.overDone") }))) {
+      selectMoment(elsewhere[0] === "day" ? "" : elsewhere[0]);
+      return requestAnimationFrame(() => requestAnimationFrame(() => {
+        const field = $('.words-over:not([data-field="layer"])')?.dataset.field;
+        if (field) continueWordsOnNextPage(field);
+      }));
+    }
     dropNewBlankPages();
     if (editorIsEmpty()) {
       // V10.47: every page was deleted from a day that is saved — 完成 clears
@@ -16866,6 +16947,14 @@ async function runICloudBackup({ manual = false } = {}) {
     writeKey(ICLOUD_STATE_KEY, JSON.stringify({ state: "unavailable", at: new Date().toISOString() }));
     if (manual) toast(t("icloud.unavailable"));
     if (page === "settings") render();
+    return;
+  }
+  // Round 9 (CAP-257, Founder): 现在备份 on a journal with nothing of the
+  // person's own wrote an empty backup into iCloud. Each new file there pushes
+  // the oldest of the 3 newest out (the App's retention), so an empty one
+  // could cost a real, older backup. Nothing is written; the old backups stay.
+  if (!journalHasOwnWork()) {
+    if (manual) toast(t("icloud.nothingYet"));
     return;
   }
   const stamp = journalStamp();
@@ -18103,7 +18192,7 @@ async function pickFromLibrary(input) {
 }
 function afterHistoryStep() {
   if (activeMomentId && !findMoment(editor, activeMomentId))
-    activeMomentId = null;
+    activeMomentId = continueHome && findMoment(editor, continueHome.id) ? continueHome.id || null : null;
   followPageScope();
   if (!selectedLayerOf()) selectedLayer = null;
   cropMode = false;
@@ -22358,7 +22447,7 @@ function openBookStyle(bookId) {
   flushDraft();
   const st = book.bookStyle || {};
   // V10.112 (CAP-E006): ratio "" = every page keeps its shape until another is chosen.
-  bsSheet = { bookId, draft: { ratio: "", paper: st.paper || "", frame: st.frame || "", font: st.font || "", deco: st.deco || "", folio: st.folio || "" }, unify: false, decoCustom: false, force: [], at: null, cache: null };
+  bsSheet = { bookId, draft: { ratio: "", paper: st.paper || "", frame: st.frame || "", font: st.font || "", deco: st.deco || "", folio: st.folio || "" }, unify: false, decoCustom: false, force: [], relay: [], at: null, cache: null };
   renderBookStyle();
   logEvent("book_style_open", {});
 }
@@ -22374,7 +22463,12 @@ function bookStyleBookChanges(book, d) {
 // (Ratio.refitLayers: photos keep their proportions, nothing leaves the
 // page) — unless its words would get too small, then it keeps its shape
 // (note ratioUnsafe) until the person chooses this page too (`force`).
-function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false, force = [] } = {}) {
+// Round 9 (CAP-228): a page whose words would get hard to read (or be cut)
+// keeps its layout unless the person chooses, page by page: `force` = scale
+// it into the new shape and adjust it by hand afterwards; `relay` = let the
+// App lay it out anew for the new shape (its own layout is kept and comes
+// back when the book goes back to the old shape with nothing changed).
+function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false, force = [], relay = [] } = {}) {
   const bs = { ...(book.bookStyle || {}), ...Object.fromEntries(["paper", "frame", "font", "deco", "folio"].map((k) => [k, draft[k]])) };
   for (const k of Object.keys(bs)) if (!bs[k]) delete bs[k];
   const shape = Ratio.validRatio(draft.ratio) ? draft.ratio : "";
@@ -22386,6 +22480,8 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
   bookStyleRun = run;
   let notes = new Set();
   let shapeNote = "";
+  let shapeCheck = null;
+  let chosenRelayout = false;
   try {
     const auto = m.layoutTemplate === "scrapbook" && !m.layoutEdited;
     let relaidFrom = null; // QA r4 (CAP-120 N2): the page as it was before this relayout
@@ -22396,6 +22492,8 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
         // own layout is given back exactly as it was (no new layout).
         for (const k of RELAID_KEYS) delete m[k];
         Object.assign(m, structuredClone(m.ratioRelaid.keep));
+        // Round 9 (CAP-228): a hand-made page the person had laid out anew gets its own kind back.
+        for (const k of ["layoutTemplate", "layoutEdited"]) if (m[k] === null) delete m[k];
         delete m.ratioRelaid;
         Ratio.setPageRatio(m, shape);
         shapeNote = "ratioRelayout";
@@ -22411,15 +22509,27 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
         // this phone. Readable pages change (a note when clearly smaller);
         // hard-to-read pages keep their shape unless chosen; pages whose
         // words would be as good as gone are not changed at all.
-        const check = Ratio.refitCheck(m, shape, { display: ratioDisplay() });
-        if (check.tier === "clear" || check.tier === "smaller") {
+        // Round 9 (CAP-228 · Founder): the Founder's tiers (16 / 12 / 10 pt),
+        // by the size shown in the reader on this phone for the new shape
+        // and how well the font reads at that size.
+        const check = Ratio.refitCheck(m, shape, { display: ratioDisplay(shape), legible: wordsLegibility });
+        shapeCheck = check;
+        if (check.tier === "clear" || check.tier === "light" || check.tier === "smaller") {
           Ratio.refitLayers(m, shape);
-          shapeNote = check.tier === "smaller" ? "ratioSmaller" : "ratioFit";
-        } else if (check.tier === "blocked") shapeNote = "ratioBlocked";
-        else if (force.includes(m.id)) {
+          shapeNote = check.tier === "smaller" ? "ratioSmaller" : check.tier === "light" ? "ratioLight" : "ratioFit";
+        } else if (relay.includes(m.id)) {
+          // 自动优化排版 (chosen for this page): laid out anew like the App's own pages.
+          relaidFrom = { ratio: Ratio.ratioKey(m), keep: structuredClone(Object.fromEntries([...RELAID_KEYS.filter((k) => m[k] !== undefined).map((k) => [k, m[k]]), ["layoutTemplate", m.layoutTemplate ?? null], ["layoutEdited", m.layoutEdited ?? null]])) };
+          delete m.ratioRelaid;
+          m.layoutTemplate = "scrapbook";
+          delete m.layoutEdited;
+          Ratio.setPageRatio(m, shape);
+          shapeNote = "ratioRelayout";
+          chosenRelayout = true;
+        } else if (check.tier === "hard" && force.includes(m.id)) {
           Ratio.refitLayers(m, shape);
           shapeNote = "ratioForced";
-        } else shapeNote = "ratioUnsafe";
+        } else shapeNote = check.tier === "blocked" ? "ratioBlocked" : "ratioUnsafe";
       }
     }
     // QA r3 (CAP-121): a page the App laid out is laid out again only when
@@ -22428,11 +22538,16 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
     // every page's layout, photos and stickers as they are.
     const before = book.bookStyle || {};
     const relayout = shapeNote === "ratioRelayout" || Boolean(draft.deco && draft.deco !== (before.deco || "")) || Boolean(draft.folio && draft.folio !== (before.folio || ""));
-    if (auto && relayout && !restored) notes = layoutStoryPage(m, false, date)?.styleNotes || new Set();
+    if ((auto || chosenRelayout) && relayout && !restored) notes = layoutStoryPage(m, false, date)?.styleNotes || new Set();
     else if (restored && !["paper", "frame", "font"].some((k) => (draft[k] || "") !== (before[k] || ""))) notes = new Set();
     else notes = applyBookStyleLook(m, bs, { ...run, auto });
     if (relaidFrom) m.ratioRelaid = { ...relaidFrom, look: lookHash(m) };
     if (shapeNote) notes.add(shapeNote);
+    if (shapeCheck) {
+      notes.tier = shapeCheck.tier;
+      notes.pt = Number.isFinite(shapeCheck.font) ? Math.max(1, Math.round(shapeCheck.font)) : 0;
+    }
+    if (chosenRelayout) notes.add("ratioChosenAuto");
   } finally {
     buildingBook = keepBuilding;
     bookStyleRun = keepRun;
@@ -22440,7 +22555,28 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
   return notes;
 }
 // How wide a page is shown on this phone, against the 320-wide design (CAP-228).
-const ratioDisplay = () => Math.min(1.3, Math.max(1, (Math.min(window.innerWidth || 375, 480) - 32) / 320));
+// Round 9 (CAP-228 · measured, BUG_BACKLOG round 9): the reader shows a page
+// at the screen's width less 8 pt (367 on a 375-wide phone, 382 on 390, 422
+// on 430), or less where a tall page is limited by the screen's height (a
+// 9:16 page on a 375 × 667 phone: 348). Round 8 used (width − 32) / 320,
+// at least 1 — too small on regular phones, too large for 9:16 on small ones.
+// The reader cannot be zoomed, so this is the size the words are read at.
+const ratioDisplay = (shape = "4:5") => {
+  const width = Math.min(window.innerWidth || 375, 480) - 8;
+  const tall = ((window.innerHeight || 667) - 49) * Ratio.aspectOf(shape);
+  return Math.max(0.5, Math.min(width, tall) / 320);
+};
+// Round 9 (CAP-228): fonts that read smaller than their size, measured at
+// 100 px against the App's plain fonts (BUG_BACKLOG round 9): Latin x-height
+// Cormorant 39 and Caveat 36 against DM Sans 50 (→ 0.8, the floor); Pacifico
+// 47 and a script (0.85). Han height Long Cang 81, XiaoWei 83, KuaiLe 85,
+// against PingFang SC 92; brush and hand styles counted a little lower (Ma
+// Shan Zheng the same height, brush strokes: 0.9). 1 for the others.
+const WORDS_LEGIBLE = { latin: { elegant: 0.8, handwritten: 0.8, decorative: 0.85 }, han: { chinese: 0.9, "zh-longcang": 0.8, "zh-kuaile": 0.92, "zh-xiaowei": 0.9 } };
+function wordsLegibility(l, text) {
+  const id = l?.fontId || "";
+  return (/[\u3400-\u9fff]/.test(String(text || "")) ? WORDS_LEGIBLE.han[id] : WORDS_LEGIBLE.latin[id]) || 1;
+}
 // QA r4 (CAP-120 N2): a page the App laid out again for a new shape keeps
 // what it was (page.ratioRelaid: the old shape and these fields); going back
 // to that shape with nothing changed on the page since gives it back as it
@@ -22467,7 +22603,7 @@ function pageLook(m) {
 }
 // Every page of the book with the draft applied: which change, which stay and why.
 function bookStyleResults(book, draft, opts) {
-  const key = JSON.stringify([draft, opts.unify, opts.decoCustom, opts.force || [], book.bookStyle || {}, book.memory?.ratio || "", book.pageRatio || ""]);
+  const key = JSON.stringify([draft, opts.unify, opts.decoCustom, opts.force || [], opts.relay || [], book.bookStyle || {}, book.memory?.ratio || "", book.pageRatio || "", window.innerWidth, window.innerHeight]);
   if (bsSheet?.cache?.key === key) return bsSheet.cache.results;
   const results = memoryPagesOrBook(book.id).map((p) => {
     const copy = structuredClone(p.moment);
@@ -22477,7 +22613,7 @@ function bookStyleResults(book, draft, opts) {
   if (bsSheet) bsSheet.cache = { key, results };
   return results;
 }
-const BS_NOTE_KEYS = ["ratioRelayout", "ratioFit", "ratioSmaller", "ratioForced", "ratioUnsafe", "ratioBlocked", "paperPhoto", "paperScene", "paperOwn", "frameOwn", "fontOwn", "frameNone", "fontNone", "decoAsk"];
+const BS_NOTE_KEYS = ["ratioRelayout", "ratioChosenAuto", "ratioFit", "ratioLight", "ratioSmaller", "ratioForced", "ratioUnsafe", "ratioBlocked", "paperPhoto", "paperScene", "paperOwn", "frameOwn", "fontOwn", "frameNone", "fontNone", "decoAsk"];
 const BS_OWN_NOTES = ["paperOwn", "frameOwn", "fontOwn"];
 function renderBookStyle() {
   const b = bsSheet;
@@ -22496,7 +22632,7 @@ function renderBookStyle() {
   const fontName = (f) => (TYPE_FONTS.find(([fid]) => fid === f) || [f, f, f])[en ? 2 : 1];
   const notes = shown ? BS_NOTE_KEYS.filter((n) => shown.notes.has(n) && (n !== "decoAsk" || d.deco === "on") && (!n.startsWith("paper") || d.paper) && (!n.startsWith("frame") || d.frame) && (!n.startsWith("font") || d.font)) : [];
   const nav = results.length > 1 ? `<div class="bs-nav"><button class="bs-step" data-action="bs-page" data-dir="-1" aria-label="${esc(t("bs.prevPage"))}" ${b.at <= 0 ? "disabled" : ""}>‹</button><span>${esc(t("bs.pageOf", { n: b.at + 1, total: results.length }))}</span><button class="bs-step" data-action="bs-page" data-dir="1" aria-label="${esc(t("bs.nextPage"))}" ${b.at >= results.length - 1 ? "disabled" : ""}>›</button></div>` : "";
-  const preview = shown ? `<div class="bs-preview"><span class="reader-thumb-paper" inert>${sharedCanvasHTML(shown.copy, ctx(), { readOnly: true })}</span>${nav}<small class="bs-page-state ${shown.changed ? "changes" : "same"}">${t(shown.changed ? "bs.pageChanges" : "bs.pageSame")}</small>${notes.length ? `<ul class="bs-notes">${notes.map((n) => `<li>${esc(t("bs.note." + n))}</li>`).join("")}</ul>` : ""}${shown.notes.has("ratioUnsafe") || shown.notes.has("ratioForced") ? `<button class="secondary bs-force" data-action="bs-ratio-force" aria-pressed="${shown.notes.has("ratioForced")}">${t(shown.notes.has("ratioForced") ? "bs.ratioPageKeep" : "bs.ratioPageAlso")}</button>` : ""}<small>${t("bs.previewNote")}</small>${bookCoverCount(b.bookId) ? `<small class="bs-cover-note">${tn("bs.coverKept", { count: bookCoverCount(b.bookId) })}</small>` : ""}</div>` : `<p class="bs-summary">${t("bs.noPages")}</p>`;
+  const preview = shown ? `<div class="bs-preview"><span class="reader-thumb-paper" inert>${sharedCanvasHTML(shown.copy, ctx(), { readOnly: true })}</span>${nav}<small class="bs-page-state ${shown.changed ? "changes" : "same"}">${t(shown.changed ? "bs.pageChanges" : "bs.pageSame")}</small>${notes.length ? `<ul class="bs-notes">${notes.map((n) => `<li class="bs-note-${n}">${esc(t("bs.note." + n, { pt: shown.notes.pt || "" }))}</li>`).join("")}</ul>` : ""}${bsChoiceHTML(shown)}<small>${t("bs.previewNote")}</small>${bookCoverCount(b.bookId) ? `<small class="bs-cover-note">${tn("bs.coverKept", { count: bookCoverCount(b.bookId) })}</small>` : ""}</div>` : `<p class="bs-summary">${t("bs.noPages")}</p>`;
   const dateRow = `<button class="contribute-option bs-date" data-action="date-tag-open" data-scope="book" data-book="${esc(book.id)}" data-date="${esc(shown?.page.date || results[0]?.page.date || "")}"><b>${t("dt.title")}</b><small>${esc(DateTag.dateTagSettings(book, null).show ? DateTag.formatDateTag(shown?.page.date || results[0]?.page.date || dateKey(), DateTag.dateTagSettings(book, null), tagLang()) : t("dt.hiddenPreview"))} ›</small></button>`;
   const anyCustom = results.some((r) => !(r.page.moment.layoutTemplate === "scrapbook" && !r.page.moment.layoutEdited));
   const decoCustom = d.deco === "on" && anyCustom ? `<button class="privacy-row s2-toggle" data-action="bs-deco-custom" role="switch" aria-checked="${b.decoCustom}"><span><b>${t("bs.decoCustom")}</b><small>${t("bs.decoCustomNote")}</small></span><i class="switch ${b.decoCustom ? "on" : ""}" aria-hidden="true"></i></button>` : "";
@@ -22512,12 +22648,12 @@ function renderBookStyle() {
   const shapes = book.memory ? ["9:16", "4:5"] : RATIO_CHOICES;
   const ratioSeg = `<span class="small-label">${t("bs.ratio")}</span><div class="dt-seg bs-ratio" role="group" aria-label="${esc(t("bs.ratio"))}">${shapes.map((k) => `<button data-action="bs-set" data-key="ratio" data-value="${k}" aria-pressed="${k === shapeNow}">${ratioThumbHTML(k)}<span>${t("ratio.short." + k.replace(":", ""))}</span></button>`).join("")}</div>${book.memory ? `<p class="bs-scope-note">${t("bs.ratioMemoryNote")}</p>` : ""}`;
   const unsafe = results.filter((r) => r.notes.has("ratioUnsafe"));
-  const unsafeRow = unsafe.length ? `<p class="bs-scope-note bs-unsafe">${esc(tn("bs.ratioUnsafeRow", { count: unsafe.length }))}</p><button class="text-button bs-unsafe-next" data-action="bs-unsafe-next">${t("bs.ratioUnsafeShow")}</button>` : "";
-  // Round 8 (CAP-228): readable but clearly smaller — said, not stopped; and
-  // pages that are not changed at all.
+  const blockedList = results.filter((r) => r.notes.has("ratioBlocked"));
+  const unsafeRow = unsafe.length || blockedList.length ? `${unsafe.length ? `<p class="bs-scope-note bs-unsafe">${esc(tn("bs.ratioUnsafeRow", { count: unsafe.length }))}</p>` : ""}${blockedList.length ? `<p class="bs-scope-note bs-blocked">${esc(tn("bs.ratioBlockedRow", { count: blockedList.length }))}</p>` : ""}<button class="text-button bs-unsafe-next" data-action="bs-unsafe-next">${t("bs.ratioUnsafeShow")}</button>` : "";
+  // Round 8 / 9 (CAP-228): readable but smaller — said, not stopped.
+  const light = results.filter((r) => r.notes.has("ratioLight")).length;
   const smaller = results.filter((r) => r.notes.has("ratioSmaller")).length;
-  const blocked = results.filter((r) => r.notes.has("ratioBlocked")).length;
-  const tierRows = `${smaller ? `<p class="bs-scope-note bs-smaller">${esc(tn("bs.ratioSmallerRow", { count: smaller }))}</p>` : ""}${blocked ? `<p class="bs-scope-note bs-blocked">${esc(tn("bs.ratioBlockedRow", { count: blocked }))}</p>` : ""}`;
+  const tierRows = `${light ? `<p class="bs-scope-note bs-light">${esc(tn("bs.ratioLightRow", { count: light }))}</p>` : ""}${smaller ? `<p class="bs-scope-note bs-smaller">${esc(tn("bs.ratioSmallerRow", { count: smaller }))}</p>` : ""}`;
   const undo = bsUndo && bsUndo.bookId === book.id ? `<button class="text-button bs-undo-row" data-action="bs-undo">${uiIcon("restore")}${t("bs.undoLast")}</button>` : "";
   // V10.113 (CAP-070): every choice redraws the sheet — it stays where it
   // was scrolled to (it used to jump back to the top, so the next tap landed
@@ -22539,6 +22675,19 @@ function renderBookStyle() {
     again.focus({ preventScroll: true });
   }
 }
+// Round 9 (CAP-228 · Founder): a page whose words would get hard to read
+// (or be cut) — three choices, the first one chosen until the person picks:
+// 保持原排版 / 自动优化排版 / 手动调整 (scaled into the new shape, then
+// opened to adjust by hand). Words that would be cut are never scaled.
+function bsChoiceHTML(shown) {
+  const tier = shown?.notes?.tier;
+  if (tier !== "hard" && tier !== "blocked") return "";
+  const pid = shown.page.moment.id;
+  const b = bsSheet;
+  const now = (b.relay || []).includes(pid) ? "auto" : b.force.includes(pid) ? "fit" : "keep";
+  const options = [["keep", t("bs.choiceKeep")], ["auto", t("bs.choiceAuto")], ...(tier === "hard" ? [["fit", t("bs.choiceHand")]] : [])];
+  return `<div class="dt-seg bs-choice" role="group" aria-label="${esc(t("bs.choiceLabel"))}">${options.map(([v, text]) => `<button data-action="bs-ratio-choice" data-value="${v}" aria-pressed="${now === v}">${esc(text)}</button>`).join("")}</div>`;
+}
 function bookStyleAction(name, target) {
   const b = bsSheet;
   if (name === "bs-set") {
@@ -22547,17 +22696,21 @@ function bookStyleAction(name, target) {
   } else if (name === "bs-unify") b.unify = target.dataset.value === "true";
   else if (name === "bs-deco-custom") b.decoCustom = !b.decoCustom;
   else if (name === "bs-page") b.at = Math.max(0, (b.at || 0) + Number(target.dataset.dir));
-  else if (name === "bs-ratio-force" || name === "bs-unsafe-next") {
+  else if (name === "bs-ratio-choice" || name === "bs-unsafe-next") {
     const book = state().books.find((x) => x.id === b.bookId);
     const results = book ? bookStyleResults(book, b.draft, b) : [];
     if (name === "bs-unsafe-next") {
-      const list = results.map((r, i) => (r.notes.has("ratioUnsafe") ? i : -1)).filter((i) => i >= 0);
+      const list = results.map((r, i) => (r.notes.tier === "hard" || r.notes.tier === "blocked" ? i : -1)).filter((i) => i >= 0);
       if (list.length) b.at = list.find((i) => i > (b.at ?? -1)) ?? list[0];
     } else {
       const shown = results[b.at];
       if (!shown) return false;
       const pid = shown.page.moment.id;
-      b.force = b.force.includes(pid) ? b.force.filter((x) => x !== pid) : [...b.force, pid];
+      const v = target.dataset.value;
+      b.force = b.force.filter((x) => x !== pid);
+      b.relay = (b.relay || []).filter((x) => x !== pid);
+      if (v === "fit" && shown.notes.tier === "hard") b.force.push(pid);
+      if (v === "auto") b.relay.push(pid);
     }
   } else return false;
   renderBookStyle();
@@ -22573,7 +22726,7 @@ async function applyBookStyle() {
   const book = state().books.find((x) => x.id === b.bookId);
   if (!book) return;
   const d = { ...b.draft };
-  const opts = { unify: b.unify, decoCustom: b.decoCustom, force: [...b.force] };
+  const opts = { unify: b.unify, decoCustom: b.decoCustom, force: [...b.force], relay: [...(b.relay || [])] };
   const results = bookStyleResults(book, d, b);
   const touch = new Set(results.filter((r) => r.changed).map((r) => r.page.moment.id));
   if (!touch.size && !bookStyleBookChanges(book, d)) return;
@@ -22613,6 +22766,14 @@ async function applyBookStyle() {
   render();
   const covers = bookCoverCount(book.id);
   toast([touch.size ? tn("bs.appliedReal", { count: touch.size }) : t("bs.savedBook"), covers ? tn("bs.coverKept", { count: covers }) : ""].filter(Boolean).join(" · "), { action: "bs-undo", label: t("studio.undo") });
+  // Round 9 (CAP-228): 手动调整 — the first page chosen so opens in the
+  // editor, in its new shape, to be adjusted by hand (撤销 stays in 整本书风格).
+  const hand = results.find((r) => opts.force.includes(r.page.moment.id) && touch.has(r.page.moment.id));
+  if (hand) {
+    openStudio(hand.page.date);
+    selectMoment(hand.page.moment.id);
+    toast(t("bs.handNow"));
+  }
 }
 // 撤销: the pages as they were (each copy of a page — saved and being edited —
 // gets its own earlier copy back) and the book's style before.

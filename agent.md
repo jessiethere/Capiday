@@ -11,6 +11,7 @@
 
 ## 当前状态
 
+- **Release Stabilization 第 9 轮（2026-12-07 起，V10.122，以构建 17 为基线）**：分 A – E 阶段、各自提交。A 阶段（稳定性）：CAP-257 空 / 失败 / 取消的备份不触发清理（空手帐手动备份也不交文件；保留规则搬到 Core 并有单元测试）、CAP-228 按 Founder 分层（16 / 12 / 10 pt + 裁切强警告，三个选择，按手机上实际显示的字号）、CAP-267 – 269。B 今日灵感视觉、C 媒体组合、D CAP-E029、E 发布准备见后续条目。没有真机结果。
 - **Beta Stabilization 第 8 轮第一阶段（2026-12-07，V10.120，构建号 0.3.0 (17)）**：CAP-204 原生分段备份正式实现（模拟器 + 独立 QA-K 通过，真机 Pending，仍按 P1）、CAP-251 iCloud 分段恢复、CAP-228 分层提示、CAP-247 / 215 触控区、第 7 轮修复 QA-J 独立复验、CAP-255 – 258。本轮有新 P1（CAP-251），连续两轮计数重新开始。详见更新日志第 8 轮。
 - **Beta Stabilization 第 7 轮（2026-12-07，V10.119，构建号 0.3.0 (16)）**：修了 CAP-224、227（模拟器验证）、207、208（第二次）、215（部分）、4000 字「先拦再放」、CAP-231（Founder 真机反馈：每日一问回答不再自动放进最近编辑的手帐）、236、239；CAP-204 原型 + 压力测试，定为 P1，方案等 Founder；独立复验 QA-G / H / I（浏览器），QA-H 后再修的 208、215 一批是开发复测；CAP-228 一半、CAP-232 / 233（每日一问首页入口和排版）等 Founder / 第 7 轮后。**没有真机结果**，不是 Release Ready。TestFlight 0.3.0 (16) 2026-12-07 11:25 EST 已上传（Internal QA），模拟器升级 (15) → (16) 逐字节一致。
 - **Beta Stabilization 第 6 轮（2026-12-06，V10.118，构建号 0.3.0 (15)）**：独立复验（QA-C / D / E / F，新代理，流程独立）发现新 P1 CAP-194 – 198（CAP-194 + 195 是离线崩溃 CAP-172 的原因），都已修；CAP-196 第一次只修好中文，QA-E 发现后第二次修。CAP-165 回原比例时没动过的东西完全恢复（方案 B 等 Founder）。设备兼容性审查记为 CAP-215 – 223（F-02 触控区本版不修）。CAP-204 备份内存 P1 候选等真机。CAP-196 / 198 第二次修经 QA-F 独立确认。G1 / G2 / G4 未达标，**不是 Release Ready**；(15) 是待验收测试版本，2026-12-06 21:48 EST 已上传（提交 5d5e7c1，模拟器升级 (14) → (15) 逐字节一致），固定链接 V10.118。真机全部 Pending Physical iPhone Verification。
@@ -101,6 +102,22 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-07 — V10.122 第 9 轮 A 阶段（Release Stabilization）：CAP-257 备份保留、CAP-228 Founder 分层、CAP-267 – 269
+
+- **需求**：Founder 批准第 9 轮（经原会话转来，覆盖旧指示）：A 稳定性和发布阻塞项（CAP-257 额外验证空 / 失败 / 取消的备份不会清掉有效的旧备份；CAP-228 统一可读性分层：16 pt 以上正常、12 – 16 轻提示、10 – 12 可读性提示、10 以下明确警告但不强制阻止、有裁切或丢失风险强警告；结合实际渲染字号、设备尺寸、字体、阅读器缩放验证；保持原排版 / 自动优化排版 / 手动调整三个选择；不经确认不改手动编辑过的页；CAP-267 – 269；CAP-204 / 251 / 215 / 247 和所有未关闭的 Release Gate；旧版本 iCloud 备份恢复兼容）。
+- **文件**：
+  - CAP-257：`Packages/LittleDaysCore/Sources/LittleDaysCore/CapidayBackupRetention.swift`（新，保留规则：3 份最新 + 最近 6 个月每月最新一份；最新一份没上传完不删；只看 `Capiday-Auto-`；正在恢复的不删）、`Tests/LittleDaysCoreTests/BackupRetentionTests.swift`（新，7 项）、`Native/Sources/LittleDaysUI/WebShell/LittleDaysICloudBackup.swift`（`prune` 改用 Core 的规则）、`Public/app.js` `runICloudBackup`（手帐里没有用户自己的东西时手动备份也不交文件，`icloud.nothingYet`）。
+  - CAP-228：`Public/js/page-ratio.mjs`（`R9_CLEAR 16` / `R9_LIGHT 12` / `R9_READ 10`，`refitCheck` 分 clear / light / smaller / hard / blocked，`legible` 字体系数）、`Public/app.js`（`ratioDisplay` 用阅读器里真实的页宽；`WORDS_LEGIBLE` 按实测 x 高 / 汉字高；`styleOnePage` 的 `force` / `relay`；`bsChoiceHTML` 三个选择；手动调整后打开那一页）、i18n `bs.note.*` / `bs.choice*` / `bs.handNow`、`styles.css`。
+  - CAP-267 / 268 / 269：`Public/app.js` `continueWordsOnNextPage`（只接字的页每次按整张纸量，放得下就把字框移进纸面；第 1 页从日期下开始，画出来后按实际高度校正一次）、`continueHome` / `afterHistoryStep`（撤销回到原页）、`wordsOverPages`（完成时也问别的页）、i18n `words.overAskOther` / `words.overGoOther`、英文提示条文案、`.words-over` 可两行。
+  - 测试：新 `tests/r9-ratio-browser.cjs`（16）、`tests/r9-continue-browser.cjs`（35）；改 `tests/r8-ratio.test.mjs`、`v227.test.mjs`、`v228-browser.cjs`、`v226-browser.cjs`、`v217-browser.cjs`（第 8 轮分界 → 第 9 轮分层）、`r8-icloud-auto-browser.cjs`（D 部分）、`v111-browser.cjs`（完成先问，选直接完成）。
+  - `whats-new.mjs` V10.122；`sync_native_web.py` 同步外壳。
+- **依据（CAP-228）**：Chromium 实测阅读器页宽：375×667 为 348（9:16）/ 367（4:5、1:1），390×844 为 382，430×932 为 422；旧的固定显示倍数 1.07 – 1.24 偏小。字体 100 px 时拉丁 x 高 36 – 53、汉字高 81 – 92（苹方 92），手写 / Pacifico / 隶书类打 0.8 – 0.92 折。阅读器 viewport `user-scalable=no`，不能放大，不加余量。结论：第 8 轮的例子（16 pt 正文 9:16 → 1:1，设计字号约 9 pt）在手机上实际约 10.3 – 11.8 pt，按新分层是「可读性提示」（照改）——写进 BUG_BACKLOG 请 Founder 看。
+- **决策与原因**：CAP-257 不改备份格式和外壳的写入流程（已经只在成功后清理），只把剩下的入口（空手帐手动备份）在网页拦住，并把规则搬进 Core 好测试；CAP-267 不改共享排版引擎的字高估算（会动所有页），只在「接到下一页」里按实际画出来的框处理；CAP-268 只记「看到过超出的页」，没打开过的页不臆测。
+- **反向检查（构建 17 冻结副本 d3aec1d，8087）**：r9-continue 15 项不通过（5 页 / 9 页、撤销停在封面、提示条被截、英文低 124 px）；r9-ratio 全部不通过；r8-icloud-auto D 不通过。
+- **运行 / 测试**：`npm test` 505 / 505；`swift test` 23 / 23；相关浏览器脚本（r8-continue、v218、v220、v221、v224、v226、v227、v228、v217、r9-ratio、r8-icloud-auto、v111、v138、v68）通过；全量浏览器回归：167 个脚本全部通过（Mac 无头 Chrome，iPhone 尺寸）。Simulator Debug 构建通过（外壳 + Core）。
+- **已知问题 / 限制**：模拟器里假 iCloud 文件夹永远不会「已上传」，备份清理只能真机看；英文长文第 1 页从日期下 8 px 开始（中文 18 px）；没打开过的页超出不会在完成时被问到。**没有真机结果。**
+- **未完成 / 下一步**：B 今日灵感视觉层、C 媒体组合、D CAP-E029、E 独立 QA 和发布准备（含旧版本备份在新版恢复的模拟器验证）。
 
 ### 2026-12-07 — V10.121 第 8 轮第二阶段（Experience Polish）：CAP-232 今日灵感、CAP-233 回答页自适应排版、CAP-E029 差异说明（只在在线链接，不上传 TestFlight）
 

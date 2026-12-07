@@ -33329,3 +33329,34 @@ button[data-action="greeting-name"]::after {
     display: none;
   }
 }
+
+/* Round 9 (CAP-228 · Founder): readability tiers — a clear warning under
+   10 pt and a strong one where words would be cut; three choices per page. */
+.bs-notes .bs-note-ratioUnsafe,
+.bs-scope-note.bs-unsafe {
+  color: var(--cinnabarInk);
+  font-weight: 600;
+}
+.bs-notes .bs-note-ratioBlocked,
+.bs-scope-note.bs-blocked {
+  color: var(--cinnabarInk);
+  font-weight: 700;
+  background: color-mix(in srgb, var(--cinnabar) 10%, transparent);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.bs-choice {
+  margin: 8px 0 2px;
+}
+.bs-choice button {
+  min-height: 44px;
+}
+
+/* Round 9 (CAP-269): the Studio's note on words past the paper never cuts
+   its own words (English at 375 wide hid "See all"): shorter English, and
+   it may take two lines when it still does not fit. */
+.words-over {
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+}

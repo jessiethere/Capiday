@@ -1,5 +1,6 @@
 import Foundation
 import WebKit
+import LittleDaysCore
 
 /// V10.78 · DS-04…DS-08 · Automatic backups to the app's own iCloud container
 /// (iCloud Drive, `iCloud.com.capiday.app/Documents/Backups`).
@@ -150,18 +151,12 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
     /// Keep the 3 newest plus the newest of each of the last 6 months; delete
     /// the others only when the newest backup has finished uploading (so there
     /// is always a complete copy in iCloud).
+    /// Round 9 (CAP-257): the rule itself is `CapidayBackupRetention` (Core, unit tested).
     nonisolated static func prune(_ folder: URL) {
-        let list = backups(in: folder).filter { ($0["name"] as? String ?? "").hasPrefix("Capiday-Auto-") }
-        guard let newest = list.first, newest["uploaded"] as? Bool == true else { return }
-        var keep = Set(list.prefix(3).compactMap { $0["name"] as? String })
-        var months = Set<String>()
-        for item in list {
-            let month = String((item["date"] as? String ?? "").prefix(7))
-            guard !month.isEmpty, months.count < 6 else { continue }
-            if months.insert(month).inserted, let name = item["name"] as? String { keep.insert(name) }
+        let items = backups(in: folder).map {
+            CapidayBackupRetention.Item(name: $0["name"] as? String ?? "", date: $0["date"] as? String ?? "", uploaded: $0["uploaded"] as? Bool == true)
         }
-        for item in list {
-            guard let name = item["name"] as? String, !keep.contains(name), !beingRestored.contains(name) else { continue }
+        for name in CapidayBackupRetention.toDelete(items, protected: beingRestored) {
             let url = folder.appendingPathComponent(name)
             var error: NSError?
             NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &error) { try? FileManager.default.removeItem(at: $0) }

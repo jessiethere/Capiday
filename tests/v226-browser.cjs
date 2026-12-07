@@ -383,6 +383,8 @@ async function partE(browser, o = { tag: "E", lines: Array.from({ length: 7 }, (
     // are named in a plain note (bs-smaller) instead of the warning; both
     // count as "these pages' words get smaller" (Build 14 named none).
     if (!apply && (await page.locator(".bs-smaller").count())) unsafe += " | " + (await page.locator(".bs-smaller").innerText());
+    // Round 9 (CAP-228): the light (12 – 16 pt) and strong (cut / lost) rows name pages too.
+    for (const sel of [".bs-light", ".bs-blocked"]) if (!apply && (await page.locator(sel).count())) unsafe += " | " + (await page.locator(sel).innerText());
     if (!apply) {
       await page.evaluate(() => document.querySelector("#choose-dialog")?.close());
       return unsafe;

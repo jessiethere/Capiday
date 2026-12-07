@@ -26,8 +26,11 @@ const qaF = () => ({
   ],
 });
 // Every step the App would take on its own (a page it warns about is kept).
+// Round 9 (CAP-228): judged at the size shown in the reader on a 390-wide
+// phone (382 / 320), as the App does (the Founder's tiers are on-screen points).
+const SHOWN = { display: 382 / 320 };
 function apply(p, to) {
-  if (!Ratio.refitSafe(p, to)) return false;
+  if (!Ratio.refitSafe(p, to, SHOWN)) return false;
   Ratio.refitLayers(p, to);
   return true;
 }
@@ -41,9 +44,9 @@ test("CAP-224 · 9:16 -> 4:5 -> 1:1 in two steps is warned about when the words 
   const end = Ratio.wordsAfter(p, "1:1");
   assert.ok(end.step >= Ratio.SAFE_SCALE * 0.9, `the second step alone looks harmless: ${end.step}`);
   assert.ok(end.scale < Ratio.SAFE_SCALE, `against the design: ${end.scale}`);
-  assert.equal(Ratio.refitSafe(p, "1:1"), false);
+  assert.equal(Ratio.refitSafe(p, "1:1", SHOWN), false);
   // Straight from 9:16 to 1:1 says the same.
-  assert.equal(Ratio.refitSafe(qaF(), "1:1"), false);
+  assert.equal(Ratio.refitSafe(qaF(), "1:1", SHOWN), false);
 });
 
 test("CAP-224 · the other way (1:1 -> 4:5 -> 9:16) never shrinks and is never warned about", () => {
