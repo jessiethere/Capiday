@@ -15,6 +15,7 @@ export const UPDATES = [
         "「接到下一页」之后点撤销，会回到原来那一页，而不是封面；在别的页点「完成」时，如果还有一页的字超出纸面，也会先问你要不要接到下一页。",
         "英文界面：「超出纸面」的提示条不再被截断；第 1 页的英文正文从日期下面开始，不再空出一大块。",
         "新回答的今日灵感页换了样子：问题居中、字小一点颜色淡一点，下面一条细线，回答是这一页的主角——短回答字大、长回答字号适中行距宽松，用系统黑体；9:16 页面不再挤在上面。页底默认印上这一天的日期（跟着界面语言），在这一页的「日期」里可以隐藏。以前答过的页保持原样。",
+        "今日灵感页带照片、视频或语音时也换成新样子：照片和视频按各自的比例排在问题下面（不裁切、不压扁，几张会排成整齐的一行或两行），回答和语音在下面；字太多时先让照片小一点再接到下一页，英文不会从单词中间断开。视频可以在编辑页加入后在「排版」里选「自动」（9:16）或切换一次日期显示来重新排。窄的视频，播放和全屏按钮不再叠在一起。",
       ],
     },
     en: {
@@ -26,6 +27,7 @@ export const UPDATES = [
         "Undo right after Continue on next page goes back to that page, not the cover; and Done on another page asks first when a page's words still run past the paper.",
         "In English, the note about words past the paper is no longer cut off, and page 1's words start right under the date instead of far below it.",
         "New Daily Reflection pages have a new look: the question centred, a little smaller and softer, a thin line under it, and your answer as the page's subject — short answers large, long ones at a comfortable size with roomy line spacing, in the system sans-serif; 9:16 pages no longer crowd at the top. The day is printed at the bottom by default (in the app's language) and can be hidden in that page's Date. Pages answered before stay as they were.",
+        "Daily Reflection pages with photos, a video or a voice note get the new look too: pictures under the question, each in its own shape (never cropped or squashed; several sit in one or two neat rows), the answer and voice note under them. When the words run long the pictures get a little smaller first, then the words go on to the next page — English is never split inside a word. A video added in the editor is laid out with Layout → Automatic (9:16) or by turning the page's date off and on. On a narrow video the play and full-screen buttons no longer sit on top of each other.",
       ],
     },
   },

@@ -148,6 +148,10 @@ export function layerHTML(layer, ctx, options = {}) {
     const src = media.resolve(clip.source);
     const poster = media.resolve(clip.poster || "");
     classes += ` media-layer ${layer.kind}-layer${layer.kind === "video" && isShape(layer.shape) ? ` shape-${layer.shape}` : ""}`;
+    // Round 9 (phase C): a video narrower than about a quarter of the page
+    // (three pictures in a row on a 今日灵感 page) keeps its play and
+    // full-screen buttons apart (styles.css).
+    if (layer.kind === "video" && Number(layer.w) * (Number(layer.scale) || 1) < 26) classes += " is-narrow";
     // V2 · A video always shows its cover frame (an image, so it is there in
     // thumbnails and on the shelf where the video itself is not loaded, and
     // on an iPhone before playback): never a black box. A small ▶ and the

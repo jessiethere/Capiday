@@ -33393,3 +33393,15 @@ button[data-action="greeting-name"]::after {
 .journal-canvas.reflect-page .bound-text:has(> .layer-text[data-bind="title"]) .layer-text {
   text-wrap: pretty;
 }
+
+/* Round 9 (phase C): a narrow video (about a quarter of the page wide, as in
+   three pictures in a row) keeps its play button and full-screen button
+   apart: play a little above the middle, full screen centred at the foot. */
+.video-layer.is-narrow .layer-play {
+  top: 40%;
+}
+.video-layer.is-narrow .layer-full {
+  right: 50%;
+  bottom: 1.6cqw;
+  transform: translateX(50%);
+}

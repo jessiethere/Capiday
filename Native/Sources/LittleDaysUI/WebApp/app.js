@@ -98,7 +98,7 @@ import { openPhotoEditor } from "./js/photo-editor-ui.mjs";
 import { renderEdited, isIdentity, normalizeEdit } from "./js/photo-edit.mjs";
 import { openCropEditor } from "./js/crop-editor.mjs";
 import * as Crop from "./js/crop.mjs";
-import { SHAPES, shapeSize, shapeForSize } from "./js/shapes.mjs";
+import { SHAPES, SHAPE_ASPECT, shapeSize, shapeForSize } from "./js/shapes.mjs";
 import { frameAt, lightFrame, openPosterPicker } from "./js/poster-picker.mjs";
 import { collabSectionHTML } from "./js/collab-view.mjs";
 import {
@@ -9476,8 +9476,15 @@ function reflectWordsWidths(text, size, width, fontId, weight, lh) {
   return lines * lh * em;
 }
 // The answer's sizes to try, largest first (design points), by its length.
-function reflectSizes(text, tall) {
+function reflectSizes(text, tall, media = false) {
   const n = [...text.trim()].length;
+  // Round 9 (phase C): beside photos or a video the answer is a little
+  // smaller (the pictures share the page), still clearly its words.
+  if (media) {
+    if (n <= 18 && !text.includes("\n")) return { sizes: tall ? [28, 26, 24, 22] : [26, 24, 22, 20], short: true, maxLines: 3 };
+    if (n <= 60) return { sizes: [21, 20, 19, 18], short: n <= 40 && !text.includes("\n"), maxLines: 5 };
+    return { sizes: [17, 16, 15], short: false };
+  }
   const lines = text.trim().split("\n").length;
   const up = (list) => (tall ? list.map((x) => Math.min(44, Math.round(x * 1.12))) : list);
   if (lines === 1 && n <= 8) return { sizes: up([40, 36, 32, 28]), short: true, maxLines: 2 };
@@ -9486,14 +9493,83 @@ function reflectSizes(text, tall) {
   if (n <= 120) return { sizes: [20, 19, 18, 17], short: false };
   return { sizes: [17, 16, 15], short: false };
 }
+// Round 9 (phase C): photos and videos in rows, each in its own shape, filling
+// a region `maxW` % of the page wide and `maxH` % of its height. Every way of
+// putting them in rows (up to three a row) is tried; the one that gives the
+// pictures the most room, evenly shared, with no picture's short side under a
+// fifth of the page's width when that can be helped, wins. Boxes: centre x (% of the
+// width), centre y (% of the height, from the region's top), w, h.
+function reflectMediaRows(aspects, maxH, maxW, pageAspect) {
+  const n = aspects.length;
+  const gapW = 2.5; // % of the width between pictures
+  const parts = [];
+  const split = (from, rows) => {
+    if (from === n) return parts.push(rows);
+    for (let k = 1; k <= Math.min(3, n - from); k++) split(from + k, [...rows, k]);
+  };
+  if (n <= 6) split(0, []);
+  else parts.push(Array.from({ length: Math.ceil(n / 3) }, (_, i) => Math.min(3, n - i * 3)));
+  let best = null;
+  for (const rows of parts) {
+    let at = 0;
+    const lines = rows.map((k) => {
+      const a = aspects.slice(at, (at += k)).map((x) => Math.max(0.3, Math.min(3.5, Number(x) || 1)));
+      const sum = a.reduce((x, y) => x + y, 0);
+      const h = (maxW - gapW * (k - 1)) / sum; // row height in % of the width
+      return { a, h };
+    });
+    const gapH = gapW * pageAspect; // the same gap, in % of the height
+    let height = lines.reduce((x, l) => x + l.h * pageAspect, 0) + gapH * (rows.length - 1);
+    const scale = Math.min(1, maxH / height);
+    height *= scale;
+    const shortest = Math.min(...lines.flatMap((l) => l.a.map((x) => Math.min(l.h * x, l.h) * scale)));
+    const areas = lines.flatMap((l) => l.a.map((a) => l.h * a * l.h * pageAspect * scale * scale));
+    const area = areas.reduce((x, y) => x + y, 0);
+    // Balanced: one picture very large and another a thumbnail beside it
+    // reads as a mistake, so the most room counts less the more uneven it is.
+    const even = Math.pow(Math.min(...areas) / Math.max(...areas), 0.35);
+    const score = area * even * (shortest >= 20 ? 1 : 0.6);
+    if (!best || score > best.score) best = { rows: lines, scale, height, gapH: gapH * scale, score };
+  }
+  const boxes = [];
+  let y = 0;
+  for (const line of best.rows) {
+    const rowH = line.h * best.scale; // % of the width
+    const widths = line.a.map((a) => rowH * a);
+    const total = widths.reduce((x, w) => x + w, 0) + gapW * best.scale * (line.a.length - 1);
+    let x = 50 - total / 2;
+    for (const w of widths) {
+      boxes.push({ x: x + w / 2, y: y + (rowH * pageAspect) / 2, w, h: rowH * pageAspect });
+      x += w + gapW * best.scale;
+    }
+    y += rowH * pageAspect + best.gapH;
+  }
+  return { boxes, height: best.height };
+}
+// Round 9 (phase C): a picture's own shape and the frame drawn around it
+// (pad: % of the width, % of the height). A video takes its clip's own width /
+// height (one added in the Studio has no aspect saved yet, and its box was
+// sized for a 4:5 page); a video cut to a shape (round, arch, heart, film)
+// keeps that shape. On 4:5 pages a portrait or square video has a thin
+// border (1.2cqw, styles.css), a film strip its sprocket bands (2.2cqw).
+function reflectVisualShape(l, m, pageAspect) {
+  if (l.kind !== "video") return { aspect: layerAspect(l, m), pad: [0, 0] };
+  const clip = (m.media || []).find((c) => c.id === l.clipId);
+  const own = clip?.width && clip?.height ? clip.width / clip.height : Number(l.aspect) || 0;
+  const plain = !l.shape || ["landscape", "portrait", "square"].includes(l.shape);
+  const shape = plain ? (own ? shapeForSize(own * 1000, 1000) : l.shape || "landscape") : l.shape;
+  const aspect = plain ? own || SHAPE_ASPECT[shape] : SHAPE_ASPECT[shape] || own || 16 / 9;
+  const four5 = Math.abs(pageAspect - 0.8) < 0.01;
+  const pad = shape === "film" ? [0, 4.4 * pageAspect] : four5 && (shape === "portrait" || shape === "square") ? [2.4, 2.4 * pageAspect] : [0, 0];
+  return { aspect, pad, shape };
+}
 function layoutReflectionPage(m) {
   const layers = m.layers || [];
   reflectFit.delete(m);
-  // Photos and videos keep the usual layout (phase C) and the small line.
-  if (layers.some((l) => (l.kind === "photo" && l.mediaRef) || l.kind === "video")) return void delete m.promptSpot;
+  const visuals = layers.filter((l) => !l.gen && !l.deco && !l.drawing && ((l.kind === "photo" && l.mediaRef) || l.kind === "video"));
   const words = jotTitleLayer(m);
   const voice = layers.find((l) => l.kind === "audio");
-  if (!words && !voice) return void delete m.promptSpot;
+  if (!words && !voice && !visuals.length) return void delete m.promptSpot;
   // No stickers on these pages (the brief: no decoration for its own sake).
   m.layers = layers.filter((l) => !l.deco);
   const aspect = Ratio.aspectOf(Ratio.ratioKey(m)); // width / height
@@ -9517,31 +9593,72 @@ function layoutReflectionPage(m) {
   const text = String(words?.text || "");
   let aH = 0;
   let fits = true;
+  // Round 9 (phase C): photos and videos get their part of the room under the
+  // question (below) before the words take the rest; more words than that
+  // room holds go on to the next page (sentence by sentence).
+  const gapM = visuals.length ? (tall ? 3 : 3.5) : 0;
+  const avail = bottom - top - qH - 2 * gapQ;
   if (words) {
-    const { sizes, short, maxLines } = reflectSizes(text, tall);
+    const { sizes, short, maxLines } = reflectSizes(text, tall, visuals.length > 0);
     const width = short ? 80 : 84;
     const font = bs.font ? words.fontId : "hei";
     const weight = short ? 500 : 400;
-    const room = bottom - top - qH - 2 * gapQ - gapV - voiceH;
-    let size = sizes.at(-1);
-    for (const s of sizes) {
-      const h = pct(reflectWordsWidths(text, s, width, font, weight, REFLECT.aLine));
+    // Measured a little narrower than it is drawn: on a small phone a line
+    // that only just fits the 1000-px measure can wrap (QA, 375 wide).
+    const mw = width / 1.04;
+    const roomWith = (share) => avail - gapV - voiceH - (visuals.length ? avail * share + gapM : 0);
+    const pick = (room, list = sizes) => list.find((s) => {
+      const h = pct(reflectWordsWidths(text, s, mw, font, weight, REFLECT.aLine));
       const lines = h / pct((s / 320) * REFLECT.aLine);
-      if (h <= room && (!maxLines || lines <= maxLines + 0.2)) {
-        size = s;
-        break;
-      }
+      return h <= room && (!maxLines || lines <= maxLines + 0.2);
+    });
+    // The pictures' part of the page grows with how many there are (one
+    // ≈ 43%, two 50%, three or more 56%), so three in a row are not thumbnails.
+    let room = roomWith(Math.min(0.56, 0.36 + 0.07 * visuals.length));
+    let size = pick(room);
+    // Beside pictures the answer may go a little smaller (to 17) before the
+    // pictures give up room (QA: 1:1 with three pictures and a voice note).
+    const smaller = visuals.length ? [18, 17].filter((x) => x < sizes.at(-1)) : [];
+    if (!size && smaller.length) size = pick(room, smaller);
+    // Words that would have to go on to another page: the pictures give up
+    // some of their room first, a step at a time (down to about a quarter of
+    // the page), so a short answer stays with its photos (QA: 1:1, 375 wide).
+    for (const share of [0.4, 0.33, 0.26]) {
+      if (size || !visuals.length) break;
+      room = roomWith(share);
+      size = pick(room) || (smaller.length ? pick(room, smaller) : undefined);
     }
-    aH = pct(reflectWordsWidths(text, size, width, font, weight, REFLECT.aLine));
+    size ??= sizes.at(-1);
+    aH = pct(reflectWordsWidths(text, size, mw, font, weight, REFLECT.aLine));
     fits = aH <= room + 0.5;
     Object.assign(words, { fontSize: size, fontId: font, weight, w: width, align: short && !text.includes("\n") ? "center" : "left", color: words.color && bs.color ? words.color : REFLECT.ink, rotation: 0, scale: 1, x: 50 });
   }
-  const group = qH + 2 * gapQ + aH + gapV + voiceH;
+  // The pictures: rows that keep every photo and video in its own shape,
+  // as large as the page leaves them (never cropped, never over the words).
+  let mediaH = 0;
+  let boxes = [];
+  if (visuals.length) {
+    const room = bottom - top - qH - 2 * gapQ - aH - (words ? gapM : 0) - gapV - voiceH - (voice && !words ? gapM : 0);
+    ({ boxes, height: mediaH } = reflectMediaRows(visuals.map((l) => reflectVisualShape(l, m, aspect).aspect), Math.max(18, room), tall ? 88 : 84, aspect));
+  }
+  const group = qH + 2 * gapQ + mediaH + (visuals.length && (words || voice) ? gapM : 0) + aH + gapV + voiceH;
   // Above the middle when there is room to spare (a page's optical centre);
   // from the top when the answer fills the page.
   let y = top + Math.max(0, (bottom - top - group) * (tall ? 0.4 : 0.42));
   m.promptSpot = { y: round(y), rule: round(y + qH + gapQ) };
   y += qH + 2 * gapQ;
+  if (visuals.length) {
+    visuals.forEach((l, i) => {
+      const b = boxes[i];
+      const own = reflectVisualShape(l, m, aspect);
+      const [px, py] = own.pad;
+      const fit = l.kind === "photo" ? fitPhoto(own.aspect, b.w, b.h, l.frame || "border", aspect) : fitPhoto(own.aspect, b.w - px, b.h - py, "bare", aspect);
+      if (l.kind === "video") Object.assign(fit, { w: fit.w + px, h: fit.h + py }, { shape: own.shape, aspect: Math.round(own.aspect * 1000) / 1000 });
+      Object.assign(l, { x: round(b.x), y: round(y + b.y), w: round(fit.w), h: round(fit.h), rotation: 0, scale: 1 }, fit.shape ? { shape: fit.shape, aspect: fit.aspect } : {});
+      if (l.kind === "photo" && !l.shape) l.crop = { x: 50, y: 50, zoom: 1 };
+    });
+    y += mediaH + (words || voice ? gapM : 0);
+  }
   if (words) {
     words.y = round(y + aH / 2);
     y += aH + gapV;
@@ -9588,6 +9705,13 @@ function jotPhoneTexts(j, opts) {
         else hi = mid - 1;
       }
       if (!lo && page) lo = Math.min(chars.length, 40);
+      // Round 9: words with spaces between them (English) are not cut inside
+      // a word — back to the space before it, when there is one.
+      if (lo > 0 && lo < chars.length && /\S/.test(chars[lo]) && /\S/.test(chars[lo - 1])) {
+        let b = lo;
+        while (b > 0 && !/\s/.test(chars[b - 1])) b--;
+        if (b > 0 && lo - b <= 20) lo = b;
+      }
       cur = chars.slice(0, lo).join("");
       pieces[k] = chars.slice(lo).join("");
       if (!pieces[k]) k++;
@@ -9603,8 +9727,9 @@ function jotMoments(j = jot, opts = {}) {
   // QA r4 (C5): a short line under a photo that misses the paper's bottom by
   // a hair (16 characters under a portrait photo went to a page of its own,
   // the photo alone on the first) gets a little smaller instead (at most 15%).
+  // (A 今日灵感 page sizes its own words: round 9.)
   const line = jotTitleLayer(first);
-  if (line && first.pageRatio !== PHONE_RATIO && visualLayers(first).length) {
+  if (line && first.pageRatio !== PHONE_RATIO && visualLayers(first).length && !first.promptSpot) {
     const base = Number(line.fontSize) || 0;
     for (const k of [0.95, 0.9, 0.85]) {
       line.fontSize = Math.round(base * k * 10) / 10;
@@ -9617,7 +9742,7 @@ function jotMoments(j = jot, opts = {}) {
   try {
     // Round 9 (CAP-233): a 今日灵感 answer with no photos is cut against its own
     // layout (the question and the rule above it), sentence by sentence.
-    if (first.pageRatio === PHONE_RATIO || (first.promptSpot && !visualLayers(first).length)) texts = jotPhoneTexts(j, opts);
+    if (first.pageRatio === PHONE_RATIO || first.promptSpot) texts = jotPhoneTexts(j, opts);
     else {
       const photos = visualLayers(first);
       const day = new Date(`${j.date}T12:00:00`);
