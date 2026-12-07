@@ -425,6 +425,24 @@
 
 **上传（成功）**：Founder 在 Xcode → Settings → Accounts 重新登录（不退出 Xcode）后，2026-12-03 **13:55 EST** 用同一个归档「Capiday 0.2.0 (7)」和 `ExportOptions-internal.plist` 运行 `xcodebuild -exportArchive … -allowProvisioningUpdates`：`Upload succeeded`、`Uploaded package is processing`、**EXPORT SUCCEEDED**。分发日志（`LittleDays_2026-12-03_13-54-35.876.xcdistributionlogs`）：BundleVersion 7、0.2.0、`testFlightInternalTestingOnly: true`（只限内部测试）、发布描述文件里有 `iCloud.com.capiday.app`。下午这次会话里先失败了 3 次（13:49、13:51、13:52，其中一次在命令沙盒外运行，排除沙盒原因），原因与上午相同（Xcode 账号列表为空）；Founder 重新登录后第 4 次成功。**Apple 处理完成 TBD；发给测试者 TBD。**
 
+### Gate 检查：0.3.0 (16)（2026-12-07，V10.119，第 7 轮，提交 15a9089；**待验收测试版本 · Internal QA Build，不是 Release Ready**）
+
+| # | 结果 |
+|---|---|
+| 1 | ✅ 没有 P0 |
+| 2 | ⚠️ CAP-204（大媒体备份内存）本轮由候选确认为 P1（模拟器：1.5 GB 起网页进程崩溃，只读、不丢数据），正式方案等 Founder 批准；第 6 轮 P1 由新代理 QA-G 独立确认（Browser）。真机全部 Pending |
+| 3 | ✅ 浏览器 160 个脚本：最终一次 159 个第一次通过，v203 是测试时序（改了点法，检查不变）；之后相关 9 个脚本 3 个并行全部第一次通过 |
+| 4 | ✅ `run-upgrade.sh 5d5e7c1 15a9089`，即 0.3.0 (15) → (16)。新建专用模拟器，合成数据，测完已删除。旧版读到的和新版第一次、第二次启动读到的**逐字节相同**（md5 7264110b…）：书架顺序、自定义顺序、每页所在的书、版面、草稿、写一句草稿和文件 2 / 2、媒体 5 / 5、schemaVersion 1，没有救援页 |
+| 5 | ✅ v227 A – I、v226、v220、v224 通过；4000 字先拦再放 QA-H 独立通过；CAP-231 QA-I 独立通过。真机 Pending |
+| 6 | ✅ `npm test` 488 / 488；Python 外壳 25 / 25；`sync_native_web.py --check` 一致；`swift test` 9 / 9 |
+| 7 | ✅ 从干净副本（`git archive` 15a9089）Release 归档：ARCHIVE SUCCEEDED，`~/Library/Developer/Xcode/Archives/2026-12-07/Capiday 0.3.0 (16).xcarchive`。`com.capiday.app`、Capiday、0.3.0 (16)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`；包内网页和 `Public/` 一致（只少两个 `manifest.json`，和以前一样），V10.119 |
+| 8 | ⚠️ 已知问题见发布记录和 BUG_BACKLOG 第 7 轮；真机先做「Critical Smoke Test」7 项 + 构建 16 加的 3 项 + 每日一问 1 项 |
+| 9 | ✅ 构建号 16 > 15。Bundle ID、签名、存储键不变；数据模型没有新字段；已有数据不迁移 |
+
+**RELEASE_GATE.md**：G1、G2、G4 未达标 → **不是 Release Ready**。
+
+**上传** ✅ 2026-12-07 11:25 EST，`xcodebuild -exportArchive -archivePath "$HOME/Library/Developer/Xcode/Archives/2026-12-07/Capiday 0.3.0 (16).xcarchive" -exportOptionsPlist tools/mac/testflight/ExportOptions-internal.plist -exportPath /tmp/capiday-rel16/export -allowProvisioningUpdates` → Upload succeeded / EXPORT SUCCEEDED，「Uploaded package is processing」。只限内部测试；不需要 Apple 登录。
+
 ### Gate 检查：0.3.0 (15)（2026-12-06，V10.118，第 6 轮；**待验收测试版本 · Internal QA Build，不是 Release Ready**）
 
 | # | 结果 |
@@ -807,6 +825,27 @@ V10.113 是四位模拟用户试用后的修改（CAP-065 – CAP-073），还�
 ## 5. 发布记录
 
 每个 Build 一条，追加在最上面。
+
+### 0.3.0 (16) · 待验收测试版本（Internal QA Build）
+
+- **Version / Build Number**：0.3.0 (16)
+- **性质**：**待验收测试版本**，给 Founder 真机验收用，**不是稳定版、不是 Release Ready**（RELEASE_GATE G1 / G2 / G4 未达标）。构建 15 也保持 Internal QA。
+- **Release Date**：
+  - 上传：2026-12-07 11:25 EST（Upload succeeded / EXPORT SUCCEEDED）；
+  - Apple 处理：上传时显示「processing」，完成时间 TBD；
+  - 发给测试者：内部测试，处理完后可用（TBD）。
+- **代码**：提交 15a9089，网页 V10.119（第 7 轮）。比 (15) 多了：
+  - 超过 4000 字先问（只放能放下的 / 先不放），写满后再打的字不进来并说明，输入法打到写满也会说（CAP-197 / 198 新规则、CAP-236）；
+  - 每日一问回答「在工作室继续创作」没选手帐时先问放哪本（CAP-231，Founder 真机反馈）；
+  - 分两步改比例也提示字太小，小字低于 8 pt 也提示（CAP-224、228 一半）；
+  - 外壳连着停 3 次显示恢复页和简单模式，不清数据（CAP-227、234）；
+  - 长字接到下一页最后一页也排好（CAP-207）；没做完的回忆书不算进今天、集章卡、日历、这一周（CAP-208）；
+  - 更多按钮到 44 pt（CAP-215 部分）；书里一天多页的小图照片懒加载（CAP-239）。
+- **Known Issues**：
+  - 真机全部 Pending Physical iPhone Verification；
+  - CAP-204 备份内存（P1，等方案批准；大媒体备份前先看冒烟测试第 7 项）；CAP-228 大字标题改 1:1 仍提示（等 Founder）；CAP-215 剩下的（打字栏 B I U S 在 375 / 402 宽 37 – 41 宽等）；CAP-247 小屏书页按钮重叠；CAP-232 / 233 每日一问首页入口和排版（第 7 轮后）；其余见 BUG_BACKLOG 第 7 轮。
+- **Regression Test Results**：见第 3 节 Gate 0.3.0 (16)。
+- **TestFlight Status**：已上传，Apple 处理中（Internal Testing only）。模拟器升级测试 (15) → (16) 通过；真机更新 Pending。
 
 ### 0.3.0 (15) · 待验收测试版本（Internal QA Build）
 

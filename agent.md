@@ -11,7 +11,7 @@
 
 ## 当前状态
 
-- **Beta Stabilization 第 7 轮（2026-12-07，V10.119，构建号 0.3.0 (16)）**：修了 CAP-224、227（模拟器验证）、207、208（第二次）、215（部分）、4000 字「先拦再放」、CAP-231（Founder 真机反馈：每日一问回答不再自动放进最近编辑的手帐）、236、239；CAP-204 原型 + 压力测试，定为 P1，方案等 Founder；独立复验 QA-G / H / I（浏览器），QA-H 后再修的 208、215 一批是开发复测；CAP-228 一半、CAP-232 / 233（每日一问首页入口和排版）等 Founder / 第 7 轮后。**没有真机结果**，不是 Release Ready。
+- **Beta Stabilization 第 7 轮（2026-12-07，V10.119，构建号 0.3.0 (16)）**：修了 CAP-224、227（模拟器验证）、207、208（第二次）、215（部分）、4000 字「先拦再放」、CAP-231（Founder 真机反馈：每日一问回答不再自动放进最近编辑的手帐）、236、239；CAP-204 原型 + 压力测试，定为 P1，方案等 Founder；独立复验 QA-G / H / I（浏览器），QA-H 后再修的 208、215 一批是开发复测；CAP-228 一半、CAP-232 / 233（每日一问首页入口和排版）等 Founder / 第 7 轮后。**没有真机结果**，不是 Release Ready。TestFlight 0.3.0 (16) 2026-12-07 11:25 EST 已上传（Internal QA），模拟器升级 (15) → (16) 逐字节一致。
 - **Beta Stabilization 第 6 轮（2026-12-06，V10.118，构建号 0.3.0 (15)）**：独立复验（QA-C / D / E / F，新代理，流程独立）发现新 P1 CAP-194 – 198（CAP-194 + 195 是离线崩溃 CAP-172 的原因），都已修；CAP-196 第一次只修好中文，QA-E 发现后第二次修。CAP-165 回原比例时没动过的东西完全恢复（方案 B 等 Founder）。设备兼容性审查记为 CAP-215 – 223（F-02 触控区本版不修）。CAP-204 备份内存 P1 候选等真机。CAP-196 / 198 第二次修经 QA-F 独立确认。G1 / G2 / G4 未达标，**不是 Release Ready**；(15) 是待验收测试版本，2026-12-06 21:48 EST 已上传（提交 5d5e7c1，模拟器升级 (14) → (15) 逐字节一致），固定链接 V10.118。真机全部 Pending Physical iPhone Verification。
 - **TestFlight 0.3.0 (14) 已上传（2026-12-05 11:49 EST，待验收测试版本 / Internal QA Build）**：Release 归档 c9977a1 通过；模拟器升级 (13) → (14) 数据逐字节一致；Upload succeeded，Apple 处理中（完成时间 TBD）。**不是 Release Ready**；真机全部 Pending，清单见 BETA_RELEASE_PLAN「0.3.0 (14) 真机人工验收清单」。
 - **Beta Stabilization 第 3 轮复验 + 第 4 / 5 轮（2026-12-05，V10.117，构建号 0.3.0 (14)）**：Founder 决定 CAP-132（首页先显示最近写过内容的那本）、CAP-105（「今天」默认保留）、CAP-120（独立复验，发现 N1 / N2 达到 P0 条件，已修）、E025（不自动接页，但四项保证）、CAP-126（行距技术债；PDF 漏字按数据完整性另修 → CAP-154）。修了 P1 4 条（CAP-154、157、158、159）、P2 / P3 十几条（CAP-155、156、160 – 171，继续 111、127、136）。全部 Browser Tested；CAP-158 另有 iOS Simulator Verified；**没有独立 QA 复验、没有真机**；不是 Release Ready，0.3.0 (14) 只作「待验收测试版本」。详见 BUG_BACKLOG「Beta Stabilization」小节、RELEASE_GATE 第 4 节、BETA_RELEASE_PLAN Gate (14)。
@@ -100,6 +100,19 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-07 — TestFlight 0.3.0 (16) 已上传：待验收测试版本（Internal QA Build，V10.119，提交 15a9089）
+
+- **需求**：第 7 轮有实质修复（CAP-224、227、207、208、215 部分、231、236、239、4000 字新规则），按 Founder 规则在回归、升级测试 15 → 16、归档后上传构建 16，只作 Internal QA。
+- **做了什么**：
+  - Release 归档：`git archive` 15a9089 的干净副本，ARCHIVE SUCCEEDED（`~/Library/Developer/Xcode/Archives/2026-12-07/Capiday 0.3.0 (16).xcarchive`）；`com.capiday.app`、Capiday、0.3.0 (16)、iOS 17.0；包内网页 = `Public/`（V10.119）。
+  - 升级测试：`run-upgrade.sh 5d5e7c1 15a9089`（(15) → (16)），新建专用模拟器，合成数据，测完已删除；旧版和新版两次启动读到的内容 md5 相同（7264110b…），媒体 5 / 5、写一句草稿文件 2 / 2，没有救援页。
+  - 上传：2026-12-07 11:25 EST，Upload succeeded / EXPORT SUCCEEDED，「Uploaded package is processing」。只限内部测试；不需要 Apple 登录。
+  - 固定链接：只发布和上一版不同的 6 个文件（app.js、index.html、js/page-ratio.mjs、js/whats-new.mjs、shared/i18n.json、styles.css），版本 1796660514-2b3d，标签 V10.119。publish_files 不能设 description。
+- **决策与原因**：构建号 16；Bundle ID、签名、存储键没动。标「待验收测试版本」，因为 RELEASE_GATE G1、G2、G4 没达标。构建 15 保持 Internal QA。
+- **运行 / 测试**：见下一条（第 7 轮）。**真机：没有任何结果。**
+- **未完成**：Apple 处理完成；真机冒烟测试（7 项 + 构建 16 的 3 项 + 每日一问 1 项）；CAP-204 方案批准。
+- **下一步**：Founder 收到处理完成后从 TestFlight **更新**，先做冒烟测试。
 
 ### 2026-12-07 — V10.119 Beta Stabilization 第 7 轮：CAP-224 / 227 / 215 / 207 / 208、4000 字先拦再放、CAP-204 原型与压力测试、测试质量审查、Founder 真机反馈「每日一问」（CAP-231 – 233），构建号 0.3.0 (16)
 
