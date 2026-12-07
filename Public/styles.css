@@ -33405,3 +33405,29 @@ button[data-action="greeting-name"]::after {
   bottom: 1.6cqw;
   transform: translateX(50%);
 }
+
+/* Round 9 (CAP-E029) · 把回忆加进已有手帐: the preview (in memory only). */
+.memory-studio .mem-append-start {
+  margin-top: 10px;
+}
+.mem-append-head {
+  padding: 4px 18px 10px;
+}
+.mem-append-head p {
+  margin: 0 0 6px;
+}
+.mem-append-stats b {
+  font-weight: 600;
+}
+.mem-append-gone {
+  margin: 0 18px 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--c-f6e9e4, #f6e9e4);
+}
+.mem-append-gone p {
+  margin: 0 0 8px;
+}
+.mem-append .mem-page-preview {
+  cursor: default;
+}

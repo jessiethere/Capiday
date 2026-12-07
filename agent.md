@@ -103,6 +103,15 @@
 
 ## 更新日志
 
+### 2026-12-07 — V10.122 第 9 轮 D 阶段：CAP-E029 把回忆加进已有手帐（内存预览）
+
+- **需求**：Founder 第 9 轮 D：D1 隐藏暂存书不批准，研究不污染书架和备份的替代方案；D2（确认时改新页 bookId）、D3（customOrder 末尾追加）有条件批准，要原子性、防重复提交、失败恢复；测试正常保存、连续确认、保存中强退、取消、目标被删、默认 / 自定义排序、备份恢复、旧版兼容、页面归属和媒体引用；要改持久化或备份格式就先交架构说明。
+- **文件**：`Public/app.js`（`memoryAppendTo` / `appendSaving`；`importMemory` 结束时走 `buildAppendPreview`；`commitAppend`（一次 `store.update`，防重、目标检查、草稿同步、`customOrder` 追加、存好后才清导入会话）；`cancelAppend`；`retargetAppend`；`memoryAppendHTML`；开始页入口；`memory-append-*` 动作；‹ 先问；`settleBeforeRestore` 先放弃预览；`memoryMoment` 用 `Ratio.setPageRatio` 支持 1:1；`openMemoryStudio` 有预览时回到预览）、i18n `ms.append*`（19 个）、`styles.css`、`docs/APPEND_TO_BOOK_PLAN.md` 第 8 节、新 `tests/r9-append-browser.cjs`（42 项）、`whats-new.mjs`、`sync_native_web.py`。
+- **决策与原因**：用内存预览：不加字段、不加隐藏书、不改 `little-days.v1` 和备份格式，所以在批准范围内实现；代价是预览期间强退会丢预览（导入的文件按现有导入会话在下次启动清掉）。存进 IndexedDB 的可恢复草稿是新的持久化结构，按要求不做、列为 Founder 决定。
+- **运行 / 测试**：r9-append 42 / 42（含构建 17 冻结副本打开保存后的数据）；回忆工坊原有 11 个脚本通过；`npm test` 505 / 505。
+- **已知问题 / 限制**：预览里不能逐页编辑；入口只在回忆工坊开始页；**模拟器和真机都没跑这个流程**。
+- **下一步**：E 阶段。
+
 ### 2026-12-07 — V10.122 第 9 轮 C 阶段：今日灵感页的照片 / 视频 / 语音组合（CAP-233 / CAP-242）
 
 - **需求**：Founder 第 9 轮 C：10 种组合（短文、长文、语音、文字 + 语音、单张照片、照片 + 文字、多张照片 + 文字、视频 + 文字、照片 + 语音、混合）；媒体保持正确比例；阅读器里音频和视频能播放；9:16、1:1、其他比例和小屏验证；只用于新页或用户自己选择重新排版的页，不碰历史页和手动编辑过的页；CAP-242 包含在内。

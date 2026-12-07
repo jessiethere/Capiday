@@ -14631,7 +14631,34 @@ async function action(target) {
     return navigate("books");
   }
   if (actionName === "memory-resume") return openMemoryStudio(target.dataset.book);
-  if (actionName === "memory-pick") return pickMemoryMedia();
+  if (actionName === "memory-pick") {
+    memoryAppendTo = "";
+    return pickMemoryMedia();
+  }
+  // Round 9 (CAP-E029): which journal, then the photos and videos.
+  if (actionName === "memory-append-pick" && memoryStudio?.step === "start") {
+    return openBookPicker({
+      title: t("ms.appendPickTitle"),
+      hint: t("ms.appendPickHint"),
+      kind: "append",
+      onPick: (bookId) => {
+        if (memoryStudio?.step !== "start") return;
+        memoryAppendTo = bookId;
+        pickMemoryMedia();
+      },
+    });
+  }
+  if (actionName === "memory-append-confirm") return commitAppend();
+  if (actionName === "memory-append-cancel") {
+    if (await cancelAppend()) {
+      render();
+      toast(t("ms.appendCancelled"));
+    }
+    return;
+  }
+  if (actionName === "memory-append-other" && memoryStudio?.step === "append") {
+    return openBookPicker({ title: t("ms.appendPickTitle"), hint: t("ms.appendPickHint"), kind: "append", onPick: (bookId) => retargetAppend(bookId) });
+  }
   if (actionName === "memory-pick-cancel") {
     // V10.104: stop taking photos out of the library (an iCloud download too).
     if (memoryStudio?.step === "picking" && memoryStudio.pickId) window.webkit?.messageHandlers?.littleDaysPhotos?.postMessage({ type: "cancel", id: memoryStudio.pickId });
@@ -14649,6 +14676,10 @@ async function action(target) {
       return;
     }
     if (memoryStudio?.step === "picking") return;
+    if (memoryStudio?.step === "append") {
+      if (!(await cancelAppend())) return;
+      toast(t("ms.appendCancelled"));
+    }
     const draft = memoryStudio?.step === "review" && state().books.find((b) => b.id === memoryStudio.bookId)?.memory?.state !== "saved";
     const bookId = memoryStudio?.bookId;
     const from = memoryFrom || "books";
@@ -17054,6 +17085,8 @@ async function settleBeforeRestore() {
   try {
     flushDraft();
   } catch {}
+  // Round 9 (CAP-E029): pages waiting to be added belong to the journal being replaced.
+  if (memoryStudio?.step === "append") await cancelAppend({ ask: false });
   if (editor && draftDirty) return false; // the edit could not be put into the journal
   return Boolean(await store.stored());
 }
@@ -21407,7 +21440,17 @@ function setAudioSkin(skin) {
 //   it; 不要这本 removes the book, its pages and the files they used.
 const MEMORY_IMPORT_KEY = "little-days.memory-import";
 const MEMORY_VIDEO_MB = 200;
-let memoryStudio = null; // { step: "start" | "picking" | "import" | "review", … }
+let memoryStudio = null; // { step: "start" | "picking" | "import" | "review" | "append", … }
+// Round 9 (CAP-E029) · 把回忆加进已有手帐. The new pages wait in memory only
+// (memoryStudio.preview, step "append"): nothing of them is in the journal
+// (little-days.v1), in a backup, or on the shelf until 加进 is tapped; then one
+// store.update puts them in the chosen journal (bookId = it; a journal in
+// its own order gets their keys at the end of customOrder). The imported
+// files stay listed in the import session (MEMORY_IMPORT_KEY) until then, so
+// an app closed before it cleans them up at the next start, as for any
+// unfinished import. memoryAppendTo: the journal the next import goes into.
+let memoryAppendTo = "";
+let appendSaving = false;
 function memoryBooks(stateNow = state()) {
   return stateNow.books.filter((b) => b.memory && typeof b.memory === "object");
 }
@@ -21417,7 +21460,12 @@ function openMemoryStudio(bookId = "") {
   const book = bookId && state().books.find((b) => b.id === bookId && b.memory);
   // QA r2 (CAP-097): ‹ goes back where it was opened from (Home, the shelf…).
   if (page !== "memory") memoryFrom = page;
+  if (memoryStudio?.step === "append" && !book) {
+    page = "memory";
+    return render();
+  }
   memoryStudio = book ? { step: "review", bookId: book.id } : { step: "start" };
+  memoryAppendTo = "";
   page = "memory";
   render();
   $("#app-scroll").scrollTop = 0;
@@ -21828,6 +21876,17 @@ async function importMemory(sources, { missing = 0 } = {}) {
       render();
       return toast(t("ms.nothing"));
     }
+    if (memoryAppendTo && state().books.some((b) => b.id === memoryAppendTo)) {
+      // 加进已有手帐: the pages wait in memory; the files stay listed in the
+      // import session until they are part of the journal (or not wanted).
+      memoryStudio = { step: "append", preview: buildAppendPreview(items, memoryAppendTo, written), skipped: job.skipped };
+      memoryAppendTo = "";
+      logEvent("memory_append_preview", { pages: memoryStudio.preview.pages.length, videos: items.filter((i) => i.kind === "video").length });
+      render();
+      $("#app-scroll").scrollTop = 0;
+      return;
+    }
+    memoryAppendTo = "";
     const bookId = buildMemoryBook(items);
     // The files are part of pages now: nothing to clean up after a restart.
     writeImportSession(null);
@@ -21869,7 +21928,8 @@ function memoryMoment(entry, items, { bookId, date, first, variant, style, ratio
   m.dateSource = lead?.timeSource || "neighbour";
   if (!items.some((i) => i.reliable && !i.uncertain)) m.dateUncertain = true;
   m.importedAt = new Date().toISOString();
-  if (ratio === PHONE_RATIO) m.pageRatio = PHONE_RATIO;
+  // Round 9 (CAP-E029): any of the three shapes (a new memory book: 9:16 or 4:5).
+  Ratio.setPageRatio(m, ratio);
   m.layoutTemplate = "scrapbook";
   m.layoutStyle = style;
   m.layoutVariant = variant;
@@ -21943,6 +22003,133 @@ function buildMemoryBook(items) {
   reloadEditorFor(plan.days.map((d) => d.date));
   if (memoryStudio) memoryStudio.undated = plan.undated;
   return book.id;
+}
+// ---------- Round 9 (CAP-E029) · 把回忆加进已有手帐 ----------
+// The pages for `targetId`, made in memory only: { date, moment } in reading
+// order, in the journal's shape and look. Nothing is written.
+function buildAppendPreview(items, targetId, written = []) {
+  const target = state().books.find((b) => b.id === targetId);
+  const plan = Mem.planDays(items, dateKey());
+  const ratio = Ratio.bookRatioKey(target);
+  const style = target?.memory?.style || "editorial";
+  const pages = [];
+  let variant = 0;
+  plan.days.forEach((day, dayIndex) => {
+    // A stand-in day (never stored): a page is made the same way on any day.
+    const entry = blankEntry(day.date, targetId);
+    for (const pg of Mem.planPages(day.items, dayIndex, { phone: ratio === PHONE_RATIO })) pages.push({ date: day.date, moment: memoryMoment(entry, pg.items, { bookId: targetId, date: day.date, first: !pages.length, variant: variant++ % 3, style, ratio }) });
+  });
+  return { targetId, targetTitle: target?.title || "", items, written: [...written], pages, from: plan.days[0]?.date || "", to: plan.days.at(-1)?.date || "", undated: plan.undated || 0 };
+}
+// 加进: one write. The journal must still be there; a page already in it (a
+// second tap) is not added again. Only new pages are added — the journal's
+// other pages, cover, title, shape and settings stay as they were.
+async function commitAppend() {
+  const pv = memoryStudio?.step === "append" ? memoryStudio.preview : null;
+  if (!pv || appendSaving) return;
+  if (!state().books.some((b) => b.id === pv.targetId)) return render(); // the page says it is gone
+  appendSaving = true;
+  render();
+  let added = 0;
+  try {
+    flushDraft();
+    const dates = [...new Set(pv.pages.map((p) => p.date))];
+    for (const d of dates) quietStampDays.add(d);
+    let gone = false;
+    store.update((s) => {
+      const target = s.books.find((b) => b.id === pv.targetId);
+      if (!target) return void (gone = true);
+      for (const { date, moment } of pv.pages) {
+        let entry = s.entries.find((e) => e.date === date && !e.isDemo);
+        if (!entry) {
+          // A sample day on that date makes way (as when writing on it).
+          s.entries = s.entries.filter((e) => !(e.date === date && e.isDemo));
+          entry = blankEntry(date, pv.targetId);
+          s.entries.push(entry);
+        }
+        entry.moments ||= [];
+        if (entry.moments.some((x) => x.id === moment.id)) continue;
+        const page = structuredClone(moment);
+        page.bookId = pv.targetId;
+        entry.moments.push(page);
+        entry.updatedAt = new Date().toISOString();
+        // An unsaved draft of that day gets the same page (it is what opens next).
+        const draft = s.drafts?.[date];
+        if (draft) {
+          draft.moments ||= [];
+          if (!draft.moments.some((x) => x.id === moment.id)) draft.moments.push(structuredClone(page));
+        }
+        if (target.pageOrder === "custom" && Array.isArray(target.customOrder)) {
+          const key = `${date}|${moment.id}`;
+          if (!target.customOrder.includes(key)) target.customOrder.push(key);
+        }
+        added++;
+      }
+    });
+    if (gone) {
+      appendSaving = false;
+      return render();
+    }
+    if (!(await store.stored())) throw new Error("not stored");
+  } catch (error) {
+    // Nothing of it is in the journal unless the write went through; the
+    // preview stays, to try again.
+    appendSaving = false;
+    console.warn("Append failed", error?.name || error?.message);
+    if (!state().books.find((b) => b.id === pv.targetId) || !pv.pages.some((p) => state().entries.some((e) => e.date === p.date && (e.moments || []).some((x) => x.id === p.moment.id)))) {
+      render();
+      return toast(t("ms.appendFailed"));
+    }
+  }
+  // The files are part of pages now: nothing to clean up after a restart.
+  writeImportSession(null);
+  appendSaving = false;
+  const title = state().books.find((b) => b.id === pv.targetId)?.title || pv.targetTitle;
+  reloadEditorFor(pv.pages.map((p) => p.date));
+  logEvent("memory_append_done", { pages: pv.pages.length, added, custom: state().books.find((b) => b.id === pv.targetId)?.pageOrder === "custom" });
+  memoryStudio = null;
+  const first = pv.pages[0];
+  toast(t("ms.appendDone", { title }));
+  if (first) return openReader(pv.targetId, `${first.date}|${first.moment.id}`);
+  selectedBook = pv.targetId;
+  navigate("books");
+}
+// 不要了: the imported files go (nothing else was written).
+async function cancelAppend({ ask = true } = {}) {
+  const pv = memoryStudio?.step === "append" ? memoryStudio.preview : null;
+  if (!pv || appendSaving) return false;
+  const title = state().books.find((b) => b.id === pv.targetId)?.title || pv.targetTitle;
+  if (ask && !(await askConfirm(t("ms.appendCancelAsk", { title }), { ok: t("ms.appendCancelOk"), cancel: t("ms.appendKeep"), danger: true }))) return false;
+  if (memoryStudio?.preview !== pv) return false;
+  memoryStudio = { step: "start" };
+  await removeUnusedMedia(pv.written).catch(() => {});
+  writeImportSession(null);
+  logEvent("memory_append_cancel", { pages: pv.pages.length });
+  return true;
+}
+// The journal it was going into is no longer there: another one, chosen.
+function retargetAppend(bookId) {
+  const pv = memoryStudio?.step === "append" ? memoryStudio.preview : null;
+  if (!pv || !state().books.some((b) => b.id === bookId)) return;
+  memoryStudio.preview = buildAppendPreview(pv.items, bookId, pv.written);
+  render();
+}
+function memoryAppendHTML(m, back) {
+  const pv = m.preview;
+  const target = state().books.find((b) => b.id === pv.targetId);
+  const title = target?.title || pv.targetTitle;
+  const days = [];
+  for (const p of pv.pages) {
+    if (days.at(-1)?.date !== p.date) days.push({ date: p.date, pages: [] });
+    days.at(-1).pages.push(p);
+  }
+  const range = pv.from ? (pv.from === pv.to ? memoryDayLabel(pv.from) : Mem.dateRange(pv.from, pv.to, locale())) : "";
+  const order = target?.pageOrder === "custom" && Array.isArray(target.customOrder) ? "Custom" : target?.pageOrder === "date-desc" ? "Desc" : "Date";
+  const sk = m.skipped || {};
+  const notes = [sk.liveLost ? t("live.lost", { count: sk.liveLost }) : "", sk.dup ? stampCount("ms.skipDup", sk.dup) : "", sk.big ? t("ms.skipBig", { count: sk.big, mb: MEMORY_VIDEO_MB }) : "", sk.failed ? stampCount("ms.skipFailed", sk.failed) : "", sk.missing ? stampCount("ms.skipMissing", sk.missing) : ""].filter(Boolean);
+  const dayHTML = days.map((d) => `<section class="mem-day"><header><b>${esc(memoryDayLabel(d.date))}</b><small>${stampCount("ms.dayPages", d.pages.length)}</small></header><div class="mem-pages">${d.pages.map((p) => `<span class="mem-page mem-page-preview">${memoryPageThumb(p.moment)}</span>`).join("")}</div></section>`).join("");
+  const goneHTML = target ? "" : `<div class="mem-append-gone" role="alert"><p>${esc(t("ms.appendGone", { title }))}</p><button class="secondary" data-action="memory-append-other">${t("ms.appendOther")}</button></div>`;
+  return `<section class="memory-studio mem-review mem-append"><header class="mem-bar">${back}<h1>${esc(t("ms.appendTitle", { title }))}</h1><span></span></header><div class="mem-append-head"><p>${esc(t("ms.appendLead", { title }))}</p><p class="mem-append-stats"><b>${esc(stampCount("ms.dayPages", pv.pages.length))}</b>${range ? ` · ${esc(range)}` : ""}</p><p class="s2-hint">${t("ms.appendOrder" + order)}</p></div>${goneHTML}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}${dayHTML}<div class="mem-foot"><button class="text-button danger-text" data-action="memory-append-cancel">${t("ms.appendCancel")}</button><button class="primary" data-action="memory-append-confirm"${appendSaving || !target ? " disabled" : ""}${appendSaving ? ' aria-busy="true"' : ""}>${esc(appendSaving ? t("ms.appendSaving") : t("ms.appendConfirm", { title }))}</button></div></section>`;
 }
 // The day open in the editor (not on screen now) is read again, so its next
 // save keeps the new pages.
@@ -23251,6 +23438,7 @@ function memoryPage() {
   if (m.step === "picking" || m.step === "import") {
     return `<section class="memory-studio mem-busy"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><div class="mem-wait">${Bot.captainVignette({ pose: "sit", size: 120 })}${keeperNow().enabled ? `<p class="mem-cap-line">${esc(tk("cap.making", keeperNow()))}</p>` : ""}${memoryProgressHTML()}<p class="s2-hint">${t(m.step === "picking" ? "ms.copyNote" : "ms.importNote")}</p>${m.step === "import" ? `<button class="secondary" data-action="memory-cancel">${t("ms.cancel")}</button>` : ""}</div></section>`;
   }
+  if (m.step === "append" && m.preview) return memoryAppendHTML(m, back);
   if (m.step === "review") {
     const book = state().books.find((b) => b.id === m.bookId);
     if (!book) {
@@ -23286,7 +23474,7 @@ function memoryPage() {
   // The start: what it does, one button; unfinished memory books to go back to.
   const drafts = memoryBooks().filter((b) => b.memory.state !== "saved");
   const resume = drafts.length ? `<div class="mem-resume"><span class="small-label">${t("ms.resume")}</span>${drafts.map((b) => `<button class="secondary" data-action="memory-resume" data-book="${esc(b.id)}">${esc(b.title)}<small>${esc(b.description || "")}</small></button>`).join("")}</div>` : "";
-  return `<section class="memory-studio mem-start"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><div class="mem-hero">${Bot.captainVignette({ pose: "sit", size: 140 })}<h2>${t("ms.headline")}</h2><p>${t("ms.lead")}</p><ol class="mem-steps"><li>${t("ms.step1")}</li><li>${t("ms.step2")}</li><li>${t("ms.step3")}</li></ol><button class="primary full-width" data-action="memory-pick">${t("ms.pick")}</button><p class="s2-hint">${t("ms.privacy")}</p></div>${resume}</section>`;
+  return `<section class="memory-studio mem-start"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><div class="mem-hero">${Bot.captainVignette({ pose: "sit", size: 140 })}<h2>${t("ms.headline")}</h2><p>${t("ms.lead")}</p><ol class="mem-steps"><li>${t("ms.step1")}</li><li>${t("ms.step2")}</li><li>${t("ms.step3")}</li></ol><button class="primary full-width" data-action="memory-pick">${t("ms.pick")}</button><button class="secondary full-width mem-append-start" data-action="memory-append-pick">${t("ms.appendStart")}</button><p class="s2-hint">${t("ms.privacy")}</p></div>${resume}</section>`;
 }
 
 // ---------- Typing on a phone: the keyboard must never cover the options ----------
