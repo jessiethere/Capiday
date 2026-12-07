@@ -9550,6 +9550,7 @@ function openFullWords(canvas) {
 function studioWordsOver() {
   const old = $(".words-over");
   const canvas = $("#journal-canvas");
+  unscrollPaper(canvas);
   const wrap = canvas?.parentElement;
   const p = page === "studio" && editor && canvas ? activePage() : null;
   let field = p && (p.layoutTemplate === "text" || p === editor) ? ["body", "title"].find((f) => wordsClipped(canvas.querySelector(`.canvas-${f}`), canvas)) : "";
@@ -9567,6 +9568,21 @@ function studioWordsOver() {
   if (field === "layer") return wrap.insertAdjacentHTML("beforeend", `<button class="words-over" data-action="words-full-studio" data-field="layer" data-cut="${cut}">${esc(t(`words.overLayer${cut}`))}</button>`);
   wrap.insertAdjacentHTML("beforeend", `<button class="words-over" data-action="words-continue" data-field="${field}">${esc(t("words.over"))}</button>`);
 }
+// Round 8 (N1): typing into a text box taller than the paper makes the
+// browser scroll the paper itself (it clips, so it should never scroll) to
+// keep the caret in view, and it stayed scrolled after the typing: every
+// layer then sat off the paper, the page's own words looked cut off and the
+// wrong note (接到下一页, which then did nothing) showed. Once nothing on the
+// paper is being typed into, it goes back to its place.
+function unscrollPaper(canvas) {
+  if (!canvas || (!canvas.scrollTop && !canvas.scrollLeft) || canvas.contains(document.activeElement)) return;
+  canvas.scrollTop = 0;
+  canvas.scrollLeft = 0;
+}
+document.addEventListener("focusout", (event) => {
+  const canvas = event.target?.closest?.("#journal-canvas");
+  if (canvas) requestAnimationFrame(() => (unscrollPaper(canvas), markClippedWords()));
+});
 let wordsTyping = 0;
 document.addEventListener("input", (event) => {
   if (!event.target.closest?.("#journal-canvas [data-inline], #journal-canvas [data-inline-layer]")) return;
@@ -9635,6 +9651,19 @@ function charsThatFit(el, text, maxHeight = 0) {
   return chars.slice(0, lo).join("").length;
 }
 // The CSS scale of an element inside a scaled canvas (1 when none).
+// How tall the box `el` is with `text` in it (its own width; unzoomed px).
+function wordsHeight(el, text) {
+  const probe = el.cloneNode(false);
+  for (const a of ["contenteditable", "data-inline", "data-inline-layer", "id", "role", "aria-label", "data-placeholder"]) probe.removeAttribute(a);
+  Object.assign(probe.style, { visibility: "hidden", pointerEvents: "none", position: "absolute", left: "0", top: "0", height: "auto", maxHeight: "none", display: "block", width: `${el.getBoundingClientRect().width / (zoomOf(el) || 1)}px` });
+  probe.textContent = text;
+  el.parentNode.append(probe);
+  try {
+    return probe.offsetHeight;
+  } finally {
+    probe.remove();
+  }
+}
 function zoomOf(el) {
   return el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1;
 }
@@ -9685,7 +9714,8 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
   if (made && !wordsClipped(el, canvas)) return continueAlong(here, placed, made);
   const key = field === "body" ? "body" : "title";
   const text = String(here[key] || "");
-  let room = 0;
+  let room = 0,
+    keepTop = null;
   if (placed) {
     // QA r3 (CAP-082): the words' box sits centred on its place and grows up
     // and down, so what fits is twice the room on its shorter side (its top
@@ -9699,8 +9729,23 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
     // keeps: it may use the paper's whole height (checked again just after,
     // and then measured where it really sits).
     if (!again && here !== editor && here.wordsFrom && !visualLayers(here).length) room = (c.height - 2 * pad) / (zoomOf(el) || 1);
+    // Round 8 (N1, CAP-207 follow-up): one long text box on a page laid out
+    // for it starts near the top of the paper and runs far past the bottom,
+    // so its middle sits near the bottom edge and "twice the room on its
+    // shorter side" was a few pixels: nothing could move, 接到下一页 said the
+    // words already fit, and 完成 said they did not. When keeping the box's
+    // top gives more room, the words are cut to fit from there down and the
+    // shorter box keeps that top (its centre is moved; size and place stay).
+    const top = Math.max(r.top, c.top + pad),
+      fromTop = (c.bottom - pad - top) / (zoomOf(el) || 1);
+    if (fromTop > room && top < c.bottom - pad) {
+      room = fromTop;
+      keepTop = { top: top - c.top, height: c.height, scale: r.height / ((el.closest(".layer") || el).offsetHeight || 1), extra: ((el.closest(".layer") || el).offsetHeight || 0) - el.offsetHeight };
+    }
   }
   const cut = placed && room <= 8 ? 0 : charsThatFit(el, text, room);
+  // The cut words' height, to put the shorter box's centre where its top stays.
+  if (keepTop && cut > 0 && cut < text.length) keepTop.y = Math.round(((keepTop.top + (wordsHeight(el, text.slice(0, cut).replace(/\s+$/, "")) + keepTop.extra) * keepTop.scale / 2) / keepTop.height) * 10000) / 100;
   // Round 7 (CAP-207): a page that only carries on the words was measured as
   // if it used the paper's whole height, but only a page that passed words on
   // was laid out again. When everything fits that way, this page kept its old
@@ -9763,6 +9808,9 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
     if (placed && p !== entry && p.wordsFrom && !visualLayers(p).length) {
       const own = (p.layers || []).find((l) => l.kind === "text" && l.bind === "title");
       layoutWordsPage(p, entry.date, own ? { ...own } : null);
+    } else if (placed && keepTop?.y != null) {
+      const own = (p.layers || []).find((l) => l.kind === "text" && l.bind === "title");
+      if (own) own.y = Math.max(0, Math.min(100, keepTop.y));
     }
     const restMarks = key === "body" || placed ? marks.filter((m) => m.end > dropped).map((m) => ({ ...m, start: Math.max(0, m.start - dropped), end: m.end - dropped })) : [];
     // V10.114: the page this one already continues on (made by 接到下一页

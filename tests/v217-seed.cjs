@@ -30,7 +30,10 @@ function seedMixedBook() {
   // V10.117 (CAP-120 N1): a page whose words really run from the top to the
   // bottom of a 9:16 page — the one that still needs too much shrinking for
   // 1:1 (pages that came from 4:5 sit in the middle band and now shrink less).
-  add("tall", { layoutTemplate: "scrapbook", layoutEdited: true, pageRatio: "9:16", layers: [words(`w${n + 1}a`, "最上面的一行字", { y: 4 }), words(`w${n + 1}b`, "最下面的一行字", { y: 96 })] });
+  // Round 8 (CAP-228 tiers): 14 pt shrunk for 1:1 is about 8.8 pt as shown —
+  // readable, so it now only gets the plain note. 10 pt (about 6.3 pt as
+  // shown) is the case that must still keep its shape and say so.
+  add("tall", { layoutTemplate: "scrapbook", layoutEdited: true, pageRatio: "9:16", layers: [words(`w${n + 1}a`, "最上面的一行字", { y: 4, fontSize: 10 }), words(`w${n + 1}b`, "最下面的一行字", { y: 96, fontSize: 10 })] });
   s.entries = s.entries.filter((e) => !String(e.id).startsWith("mixday-"));
   pages.forEach((p, i) => {
     const date = day(i);
