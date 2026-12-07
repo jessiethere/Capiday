@@ -9428,7 +9428,63 @@ function buildJotMoment(j = jot, { book = j.book } = {}) {
     moment.layers.push(mediaLayer(clip, {}));
   }
   layoutStoryPage(moment, false, j.date);
+  if (moment.prompt) layoutReflectionPage(moment);
   return moment;
+}
+// Round 8 (CAP-233, Founder): a page answering 今日灵感 with only words, a
+// voice note, or both used the ordinary story layout, which knows nothing of
+// the question: on 9:16 everything sat in the top fifth of the page; on 4:5
+// and 1:1 the words were at the top, the voice card at the bottom and the
+// middle empty. Now the question stays the small line at the top (context)
+// and the answer is the page's centre of attention: short words larger and
+// centred, a little above the middle; a voice note right under them (or
+// alone, in the middle). Long words and pages with photos or videos keep
+// the usual layout (photos already give a page its shape; long words fill
+// it, and 接到下一页 handles more). Only when the page is made: a page
+// changed by hand is never laid out again (layoutEdited), and pages made
+// before are not touched. Not a fixed template — it follows what the page
+// holds and its shape.
+const REFLECT_TOP = 15; // % of the height: under the question line
+const REFLECT_BOTTOM = 90;
+function layoutReflectionPage(m) {
+  const layers = m.layers || [];
+  if (layers.some((l) => l.kind === "photo" || l.kind === "video")) return;
+  const words = jotTitleLayer(m);
+  const voice = layers.find((l) => l.kind === "audio");
+  if (!words && !voice) return;
+  // Kept so a page that would no longer fit goes back to the usual layout.
+  const before = layers.map((l) => ({ l, x: l.x, y: l.y, fontSize: l.fontSize, align: l.align, rotation: l.rotation }));
+  const restore = () => before.forEach((k) => Object.assign(k.l, { x: k.x, y: k.y, fontSize: k.fontSize, align: k.align, rotation: k.rotation }));
+  const aspect = Ratio.aspectOf(Ratio.ratioKey(m));
+  const pct = (widths) => widths * aspect * 100; // page widths → % of the height
+  const text = String(words?.text || "");
+  // Short words (one thought, no paragraphs) are larger and centred.
+  if (words && !text.includes("\n") && [...text].length <= 40) {
+    words.fontSize = Math.min(30, Math.round((Number(words.fontSize) || 18) * ([...text].length <= 16 ? 1.35 : 1.15)));
+    words.align = "center";
+  }
+  const wordsH = words ? pct(Ratio.wordsHeight(words, m)) : 0;
+  const voiceH = voice ? pct(0.12) : 0;
+  const gap = words && voice ? 4 : 0;
+  const total = wordsH + gap + voiceH;
+  if (total > REFLECT_BOTTOM - REFLECT_TOP) return restore(); // long words: the usual layout
+  let y = Math.max(REFLECT_TOP, REFLECT_TOP + (REFLECT_BOTTOM - REFLECT_TOP) * 0.45 - total / 2);
+  const round = (n) => Math.round(n * 100) / 100;
+  if (words) {
+    words.x = 50;
+    words.y = round(y + wordsH / 2);
+    y += wordsH + gap;
+  }
+  if (voice) {
+    voice.x = 50;
+    voice.y = round(y + voiceH / 2);
+    voice.rotation = 0;
+  }
+  // The time line goes with the answer (just above it), not left at the top.
+  const time = layers.find((l) => l.kind === "text" && l.bind === "time");
+  if (time && words) time.y = round(Math.max(REFLECT_TOP - 4, words.y - wordsH / 2 - 4));
+  // Never make words that fitted spill onto another page.
+  if (!jotWordsFit(m)) restore();
 }
 // V10.113 (CAP-065): words longer than one page continue on the pages after
 // it (the same day and journal, in order), cut between sentences — never cut

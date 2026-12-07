@@ -14,6 +14,7 @@ export const UPDATES = [
         "回答时照样先问放进哪本手帐。",
         "首页标题从「今天已经记下来了」改为「今天留下了 N 个小瞬间」——今天还可以接着记。",
         "「自己写」里推荐的问题旁边也有「换一题」，不会一直是同一题。",
+        "今日灵感的回答页按内容排版：问题留在页顶当小字，短回答放大、居中在页面中间，录音卡紧跟在回答下面，只有录音时放在中间；长回答和带照片的页照旧。只在生成那一刻排，以前的页和你手动调过的页不会被重新排。",
       ],
     },
     en: {
@@ -24,6 +25,7 @@ export const UPDATES = [
         "You are still asked which journal the answer goes into.",
         "Home's heading now says how many little moments you kept today instead of \"You've already captured today\" — there is always room for more.",
         "In Write freely, the suggested question has Another one beside it too.",
+        "A Daily Reflection answer page is laid out for what it holds: the question stays as the small line at the top, a short answer is larger and centred in the middle of the page, a voice note sits right under it (or in the middle on its own); long answers and pages with photos keep the usual layout. This happens only when the page is made — earlier pages and pages you adjusted are never re-arranged.",
       ],
     },
   },
