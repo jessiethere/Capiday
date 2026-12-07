@@ -166,7 +166,11 @@ test("CAP-224 · 300 pages × 5 steps: allowed steps never end too small, off th
       checked++;
       for (const l of p.layers.filter((x) => x.kind === "text")) {
         const now = (Number(l.fontSize) || 16) * (Number(l.scale) || 1);
-        assert.ok(now >= design[l.id] * Ratio.SAFE_SCALE - 0.02, `${p.id} step ${step} ${l.id}: ${now} vs ${design[l.id]}`);
+        // Round 8 (CAP-228, Founder 2026-12-07): was `now >= design × 0.7` (any
+        // page shrinking under 0.7 of its design was warned about). The new rule:
+        // 「30 pt 标题缩小至约 16.9 pt，不应仅因为缩放比例较大就被认定为不可阅读」 —
+        // judged by the final size (below), not by the shrink alone. The size,
+        // on-the-paper and round-trip checks are unchanged.
         assert.ok(now >= Math.min(design[l.id], Ratio.READABLE_FONT) - 0.02, `${p.id} ${l.id} ${now}pt`);
         // On the paper (estimated as the App counts lines; CAP-196).
         const h = H[Ratio.ratioKey(p)];

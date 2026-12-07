@@ -22485,7 +22485,10 @@ body.typing:not(.typing-dialog) .ctx-caption {
   font-size: 18px;
   line-height: 1;
 }
-.book-actions {
+/* CAP-247 (round 8): only the new-book dialog's button row sticks to the
+   bottom. The book page has its own .book-actions row (记录新的一页 / 分享);
+   sticky there covered 继续翻阅 on a 667-pt-tall screen (iPhone SE / 8). */
+.dialog-actions.book-actions {
   position: sticky;
   bottom: 0;
   z-index: 6;
@@ -33252,4 +33255,52 @@ button[data-action="greeting-name"]::after {
 .book-filter-row select,
 .book-filter-row input {
   min-height: 44px;
+}
+
+/* Round 8 (CAP-215 · F-02): Home's 每日一问 写一句 / 说一句 (40 tall) and the
+   Captain card's 让 Captain 加入 (32 tall) reach 44 pt to touch; they look
+   the same (a transparent ::after takes the extra). */
+.daily-prompt .dp-write,
+.daily-prompt .dp-say,
+.keeper-invite-actions .secondary {
+  position: relative;
+}
+.daily-prompt .dp-write::after,
+.daily-prompt .dp-say::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+.keeper-invite-actions .secondary::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0 -8px;
+}
+/* Round 8 (CAP-215 · F-02): the choice tiles in Book Style, the date tag and
+   the other sheets (.dt-seg, 36 tall) reach 44 pt to touch: rows 8 apart and
+   a transparent ::after 4 past the border above and below — the tiles look the same and no
+   two touch areas overlap. */
+.dt-seg {
+  row-gap: 8px;
+}
+.dt-seg button {
+  position: relative;
+}
+.dt-seg button::after {
+  content: "";
+  position: absolute;
+  inset: -5px -1px; /* from inside the 1 px border: 4 past it */
+}
+/* …and Book Style's 日期标签 row (43 tall in English at 375). */
+.bs-sheet .bs-date {
+  min-height: 44px;
+}
+/* …and its ‹ › page arrows (36 × 36, 14 apart from the page count). */
+.bs-nav .bs-step {
+  position: relative;
+}
+.bs-nav .bs-step::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
 }

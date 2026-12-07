@@ -142,6 +142,26 @@ export function contentScale(page, from, to) {
 // points of the 320-wide page (a 12 pt caption at 0.7 is 8.4 and still reads;
 // at 0.56 it is 6.7 and does not).
 export const READABLE_FONT = 8;
+// Round 8 (CAP-228 · Founder 2026-12-07): a shape change is judged in tiers,
+// by the words' final size as seen on the phone, the kind of words, and
+// whether anything would leave the paper — not by how much the page shrinks.
+// Sizes are points of the 320-wide page times `display` (how wide the page
+// is shown on this phone / 320; 1 = the design width).
+//   clear   — complete and easy to read: changed as usual
+//   smaller — clearly smaller (under 0.85 of the design or under 11 pt) but
+//             still readable (8 pt or more): changed, with a short note
+//   hard    — some words would end under 8 pt (READABLE_FONT, round 7, confirmed by QA-H): a clear warning; the page
+//             keeps its shape unless the person chooses it (as before)
+//   blocked — words would run off the paper, or end under 5 pt (as good as
+//             gone): not changed, cannot be forced. (One fit about the centre
+//             keeps everything that was on the paper on the new paper, so in
+//             practice "blocked" is the 5 pt case; the paper check guards
+//             against any later change to the fit.)
+// A 30 pt title that ends at 16.9 pt is "smaller", not "hard" (QA-F / QA-H).
+export const HARD_FONT = READABLE_FONT;
+export const CLEAR_FONT = 11;
+export const NOTICE_SCALE = 0.85;
+export const LOST_FONT = 5;
 // The person's own words on the page (not the date tag or words the App adds).
 const ownWords = (page) =>
   (page?.layers || []).filter((l) => l.kind === "text" && !l.gen && !l.dateTag && l.bind !== "date" && l.bind !== "time" && wordsOf(l, page).trim());
@@ -169,22 +189,46 @@ export function wordsAfter(page, to, from = ratioKey(page)) {
   }
   return { step: s, scale: Math.min(scale, s), font };
 }
-// Would the page still read well in the new shape?
-export function refitSafe(page, to) {
+// Would every word box still be on the paper after one fit by `s` about the
+// centre? (Photos may touch or pass the edge — the paper trims them; words
+// must not be cut.)
+function wordsOnPaper(page, hA, hB, s) {
+  for (const l of page?.layers || []) {
+    if (l.kind !== "text" || !Number.isFinite(Number(l.y)) || !wordsOf(l, page).trim()) continue;
+    const c = Math.abs((Number(l.y) / 100) * hA - hA / 2) * s;
+    const half = (wordsHeight(l, page) / 2) * s;
+    if (c + half > hB / 2 + 0.005) return false;
+  }
+  return true;
+}
+// Round 8 (CAP-228): the tier for changing `page` to the shape `to`.
+// Returns { tier, font (smallest own words, as shown), scale (against the
+// design, CAP-224), step (this change alone) }.
+export function refitCheck(page, to, { display = 1 } = {}) {
   const from = ratioKey(page);
-  if (from === to) return true;
+  const same = { tier: "clear", font: Infinity, scale: 1, step: 1 };
+  if (from === to) return same;
   const origin = page.ratioOrigin;
   // Back to the shape it was designed in: whatever was not moved is given back
   // as it was and what was moved grows back to its size — words never get smaller.
-  if (origin?.ratio === to && (samePlaces(page.layers || [], origin.after) || (origin.before && origin.after))) return true;
+  if (origin?.ratio === to && (samePlaces(page.layers || [], origin.after) || (origin.before && origin.after))) return same;
   const s = contentScale(page, from, to);
-  if (s >= 1) return true;
+  if (s >= 1) return same;
+  // Words already on the paper that would be cut by the new shape: not changed.
+  const hA = 1 / aspectOf(from);
+  const hB = 1 / aspectOf(to);
+  if (wordsOnPaper(page, hA, hA, 1) && !wordsOnPaper(page, hA, hB, s)) return { tier: "blocked", font: Infinity, scale: s, step: s };
   // Pages without words (photos / videos only) only get smaller, never unreadable.
-  if (!ownWords(page).length) return true;
+  if (!ownWords(page).length) return { ...same, step: s, scale: s };
   const end = wordsAfter(page, to, from);
-  if (end.scale < SAFE_SCALE) return false;
-  // Words that were designed small (a 10 pt caption) get too small sooner.
-  return end.font >= READABLE_FONT;
+  const font = end.font * (Number(display) > 0 ? Number(display) : 1);
+  const tier = font < LOST_FONT ? "blocked" : font < HARD_FONT ? "hard" : end.scale < NOTICE_SCALE || font < CLEAR_FONT ? "smaller" : "clear";
+  return { tier, font, scale: end.scale, step: end.step };
+}
+// Would the page still read well in the new shape? (changed without asking)
+export function refitSafe(page, to, options = {}) {
+  const tier = refitCheck(page, to, options).tier;
+  return tier === "clear" || tier === "smaller";
 }
 // Fit every layer of `page` from its shape into `to`: one scale factor about
 // the centre (s = 1 when the new page is taller; the composition then keeps

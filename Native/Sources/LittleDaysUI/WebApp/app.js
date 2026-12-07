@@ -22239,13 +22239,21 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
         delete m.ratioRelaid;
         Ratio.setPageRatio(m, shape);
         shapeNote = "ratioRelayout";
-      } else if (Ratio.refitSafe(m, shape)) {
-        Ratio.refitLayers(m, shape);
-        shapeNote = "ratioFit";
-      } else if (force.includes(m.id)) {
-        Ratio.refitLayers(m, shape);
-        shapeNote = "ratioForced";
-      } else shapeNote = "ratioUnsafe";
+      } else {
+        // Round 8 (CAP-228): in tiers, by the words' final size as shown on
+        // this phone. Readable pages change (a note when clearly smaller);
+        // hard-to-read pages keep their shape unless chosen; pages whose
+        // words would be as good as gone are not changed at all.
+        const check = Ratio.refitCheck(m, shape, { display: ratioDisplay() });
+        if (check.tier === "clear" || check.tier === "smaller") {
+          Ratio.refitLayers(m, shape);
+          shapeNote = check.tier === "smaller" ? "ratioSmaller" : "ratioFit";
+        } else if (check.tier === "blocked") shapeNote = "ratioBlocked";
+        else if (force.includes(m.id)) {
+          Ratio.refitLayers(m, shape);
+          shapeNote = "ratioForced";
+        } else shapeNote = "ratioUnsafe";
+      }
     }
     // QA r3 (CAP-121): a page the App laid out is laid out again only when
     // its shape or its decorations / page heading are what was chosen. Paper,
@@ -22264,6 +22272,8 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
   }
   return notes;
 }
+// How wide a page is shown on this phone, against the 320-wide design (CAP-228).
+const ratioDisplay = () => Math.min(1.3, Math.max(1, (Math.min(window.innerWidth || 375, 480) - 32) / 320));
 // QA r4 (CAP-120 N2): a page the App laid out again for a new shape keeps
 // what it was (page.ratioRelaid: the old shape and these fields); going back
 // to that shape with nothing changed on the page since gives it back as it
@@ -22300,7 +22310,7 @@ function bookStyleResults(book, draft, opts) {
   if (bsSheet) bsSheet.cache = { key, results };
   return results;
 }
-const BS_NOTE_KEYS = ["ratioRelayout", "ratioFit", "ratioForced", "ratioUnsafe", "paperPhoto", "paperScene", "paperOwn", "frameOwn", "fontOwn", "frameNone", "fontNone", "decoAsk"];
+const BS_NOTE_KEYS = ["ratioRelayout", "ratioFit", "ratioSmaller", "ratioForced", "ratioUnsafe", "ratioBlocked", "paperPhoto", "paperScene", "paperOwn", "frameOwn", "fontOwn", "frameNone", "fontNone", "decoAsk"];
 const BS_OWN_NOTES = ["paperOwn", "frameOwn", "fontOwn"];
 function renderBookStyle() {
   const b = bsSheet;
@@ -22336,6 +22346,11 @@ function renderBookStyle() {
   const ratioSeg = `<span class="small-label">${t("bs.ratio")}</span><div class="dt-seg bs-ratio" role="group" aria-label="${esc(t("bs.ratio"))}">${shapes.map((k) => `<button data-action="bs-set" data-key="ratio" data-value="${k}" aria-pressed="${k === shapeNow}">${ratioThumbHTML(k)}<span>${t("ratio.short." + k.replace(":", ""))}</span></button>`).join("")}</div>${book.memory ? `<p class="bs-scope-note">${t("bs.ratioMemoryNote")}</p>` : ""}`;
   const unsafe = results.filter((r) => r.notes.has("ratioUnsafe"));
   const unsafeRow = unsafe.length ? `<p class="bs-scope-note bs-unsafe">${esc(tn("bs.ratioUnsafeRow", { count: unsafe.length }))}</p><button class="text-button bs-unsafe-next" data-action="bs-unsafe-next">${t("bs.ratioUnsafeShow")}</button>` : "";
+  // Round 8 (CAP-228): readable but clearly smaller — said, not stopped; and
+  // pages that are not changed at all.
+  const smaller = results.filter((r) => r.notes.has("ratioSmaller")).length;
+  const blocked = results.filter((r) => r.notes.has("ratioBlocked")).length;
+  const tierRows = `${smaller ? `<p class="bs-scope-note bs-smaller">${esc(tn("bs.ratioSmallerRow", { count: smaller }))}</p>` : ""}${blocked ? `<p class="bs-scope-note bs-blocked">${esc(tn("bs.ratioBlockedRow", { count: blocked }))}</p>` : ""}`;
   const undo = bsUndo && bsUndo.bookId === book.id ? `<button class="text-button bs-undo-row" data-action="bs-undo">${uiIcon("restore")}${t("bs.undoLast")}</button>` : "";
   // V10.113 (CAP-070): every choice redraws the sheet — it stays where it
   // was scrolled to (it used to jump back to the top, so the next tap landed
@@ -22347,7 +22362,7 @@ function renderBookStyle() {
   // (iOS does not focus a tapped button: the last button acted on is used.)
   const tapped = dialog.open && lastActionTarget?.isConnected && lastActionTarget.closest?.(".bs-sheet") ? lastActionTarget : null;
   const anchor = tapped ? { sel: ["data-action", "data-key", "data-value", "data-dir"].map((a) => (tapped.hasAttribute(a) ? `[${a}="${CSS.escape(tapped.getAttribute(a))}"]` : "")).join(""), top: tapped.getBoundingClientRect().top } : null;
-  $("#choose-dialog").innerHTML = `<div class="choose-sheet dt-sheet bs-sheet" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="bg-head"><button class="bg-cancel" data-action="choose-close">${t("cancel")}</button><b>${t("bs.open")}</b><button class="primary" data-action="bs-apply" ${changed.length || bookOnly ? "" : "disabled"}>${t("bs.apply")}</button></div>${preview}${ratioSeg}${unsafeRow}${dateRow}<span class="small-label">${t("bs.paper")}</span>${seg("paper", [keep, ...features.templates.slice(0, 6).map((tp) => [tp.id, t("template." + tp.id)])])}<span class="small-label">${t("bs.frame")}</span>${seg("frame", [keep, ...BS_FRAMES.map((f) => [f, t("bs.frame." + f)])])}<span class="small-label">${t("bs.font")}</span>${seg("font", [keep, ...BS_FONTS.map((f) => [f, fontName(f)])])}<span class="small-label">${t("bs.deco")}</span>${seg("deco", [keep, ["on", t("bs.deco.on")], ["off", t("bs.deco.off")]])}${decoCustom}<span class="small-label">${t("bs.folio")}</span>${seg("folio", [["", t("bs.folio.reader")], ["on", t("bs.folio.on")], ["off", t("bs.folio.off")]])}${mode}<p class="bs-summary ${changed.length ? "" : "none"}">${esc(summary)}</p>${undo}</div>`;
+  $("#choose-dialog").innerHTML = `<div class="choose-sheet dt-sheet bs-sheet" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="bg-head"><button class="bg-cancel" data-action="choose-close">${t("cancel")}</button><b>${t("bs.open")}</b><button class="primary" data-action="bs-apply" ${changed.length || bookOnly ? "" : "disabled"}>${t("bs.apply")}</button></div>${preview}${ratioSeg}${unsafeRow}${tierRows}${dateRow}<span class="small-label">${t("bs.paper")}</span>${seg("paper", [keep, ...features.templates.slice(0, 6).map((tp) => [tp.id, t("template." + tp.id)])])}<span class="small-label">${t("bs.frame")}</span>${seg("frame", [keep, ...BS_FRAMES.map((f) => [f, t("bs.frame." + f)])])}<span class="small-label">${t("bs.font")}</span>${seg("font", [keep, ...BS_FONTS.map((f) => [f, fontName(f)])])}<span class="small-label">${t("bs.deco")}</span>${seg("deco", [keep, ["on", t("bs.deco.on")], ["off", t("bs.deco.off")]])}${decoCustom}<span class="small-label">${t("bs.folio")}</span>${seg("folio", [["", t("bs.folio.reader")], ["on", t("bs.folio.on")], ["off", t("bs.folio.off")]])}${mode}<p class="bs-summary ${changed.length ? "" : "none"}">${esc(summary)}</p>${undo}</div>`;
   if (!$("#choose-dialog").open) $("#choose-dialog").showModal();
   const sheet = dialog.querySelector(".bs-sheet");
   if (sheet) sheet.scrollTop = keepTop;

@@ -122,7 +122,21 @@ test("CAP-196 · a 9:16 page with 3 English lines at the top edge stays on the p
       const top = (l.y / 100) * hB - (real * l.scale) / 2;
       const bottom = (l.y / 100) * hB + (real * l.scale) / 2;
       assert.ok(top >= 0 && bottom <= hB, `${edge} ${text.slice(0, 20)}: top ${top.toFixed(3)} bottom ${bottom.toFixed(3)} of ${hB}`);
-      if (real > 0.6) assert.equal(Ratio.refitSafe(q, "1:1"), false, `${edge} ${text.slice(0, 20)} should be warned about at 1:1`);
+      // Round 8 (CAP-228, Founder 2026-12-07): was "always warned about at 1:1"
+      // (the shrink alone decided). Now: if the App changes it on its own
+      // (readable size), the words must still be on the paper at their REAL
+      // measured height (CAP-196); otherwise it is warned about or blocked.
+      if (real > 0.6) {
+        const check = Ratio.refitCheck(q, "1:1");
+        if (Ratio.refitSafe(q, "1:1")) {
+          Ratio.refitLayers(q, "1:1", "9:16");
+          const m = q.layers[0];
+          const t = (m.y / 100) * 1 - (real * m.scale) / 2;
+          const b = (m.y / 100) * 1 + (real * m.scale) / 2;
+          assert.ok(t >= -0.005 && b <= 1.005, `${edge} ${text.slice(0, 20)} changed at 1:1 (${check.tier}) but off the paper: ${t.toFixed(3)}–${b.toFixed(3)}`);
+          assert.ok(text.length && m.fontSize * m.scale >= Ratio.READABLE_FONT - 0.02, `${edge} ${text.slice(0, 20)} too small: ${m.fontSize * m.scale}`);
+        }
+      }
     }
   }
 });
