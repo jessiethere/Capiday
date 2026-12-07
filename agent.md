@@ -11,6 +11,7 @@
 
 ## 当前状态
 
+- **Beta Stabilization 第 8 轮第一阶段（2026-12-07，V10.120，构建号 0.3.0 (17)）**：CAP-204 原生分段备份正式实现（模拟器 + 独立 QA-K 通过，真机 Pending，仍按 P1）、CAP-251 iCloud 分段恢复、CAP-228 分层提示、CAP-247 / 215 触控区、第 7 轮修复 QA-J 独立复验、CAP-255 – 258。本轮有新 P1（CAP-251），连续两轮计数重新开始。详见更新日志第 8 轮。
 - **Beta Stabilization 第 7 轮（2026-12-07，V10.119，构建号 0.3.0 (16)）**：修了 CAP-224、227（模拟器验证）、207、208（第二次）、215（部分）、4000 字「先拦再放」、CAP-231（Founder 真机反馈：每日一问回答不再自动放进最近编辑的手帐）、236、239；CAP-204 原型 + 压力测试，定为 P1，方案等 Founder；独立复验 QA-G / H / I（浏览器），QA-H 后再修的 208、215 一批是开发复测；CAP-228 一半、CAP-232 / 233（每日一问首页入口和排版）等 Founder / 第 7 轮后。**没有真机结果**，不是 Release Ready。TestFlight 0.3.0 (16) 2026-12-07 11:25 EST 已上传（Internal QA），模拟器升级 (15) → (16) 逐字节一致。
 - **Beta Stabilization 第 6 轮（2026-12-06，V10.118，构建号 0.3.0 (15)）**：独立复验（QA-C / D / E / F，新代理，流程独立）发现新 P1 CAP-194 – 198（CAP-194 + 195 是离线崩溃 CAP-172 的原因），都已修；CAP-196 第一次只修好中文，QA-E 发现后第二次修。CAP-165 回原比例时没动过的东西完全恢复（方案 B 等 Founder）。设备兼容性审查记为 CAP-215 – 223（F-02 触控区本版不修）。CAP-204 备份内存 P1 候选等真机。CAP-196 / 198 第二次修经 QA-F 独立确认。G1 / G2 / G4 未达标，**不是 Release Ready**；(15) 是待验收测试版本，2026-12-06 21:48 EST 已上传（提交 5d5e7c1，模拟器升级 (14) → (15) 逐字节一致），固定链接 V10.118。真机全部 Pending Physical iPhone Verification。
 - **TestFlight 0.3.0 (14) 已上传（2026-12-05 11:49 EST，待验收测试版本 / Internal QA Build）**：Release 归档 c9977a1 通过；模拟器升级 (13) → (14) 数据逐字节一致；Upload succeeded，Apple 处理中（完成时间 TBD）。**不是 Release Ready**；真机全部 Pending，清单见 BETA_RELEASE_PLAN「0.3.0 (14) 真机人工验收清单」。
@@ -100,6 +101,39 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-07 — V10.121 第 8 轮第二阶段（Experience Polish）：CAP-232 今日灵感、CAP-233 回答页自适应排版、CAP-E029 差异说明（只在在线链接，不上传 TestFlight）
+
+- **需求**：Founder 第 8 轮第二阶段（CAP-204 独立复验通过后开始，和备份分开提交）：CAP-232 每日一问改名「今日灵感 / Daily Reflection」、回答后入口不消失、再答一题 / 换一题不限次数、首页「今天已经记下来了」改成鼓励继续记录的说法；CAP-233 今日灵感回答页按内容自适应排版（问题是上下文、回答是主体、不全堆在顶部、保护手动调整、不把参考图当固定模板、不用 Founder 的真实手帐）；CAP-E029 `memory.appendTo` 只批准「可选的目标手帐 ID」，超出要先交差异说明。
+- **CAP-232（cf3609c）**：i18n `prompt.kicker` 今日灵感 / Daily Reflection、`prompt.again` 再答一题、`prompt.answered(One)`、`home.doneTitle(One)` 「今天留下了 N 个小瞬间」、`jot.tryPrompt`、`streak.first`；`app.js` `answeredPromptIds` / `shownPromptAt` / `todayPromptItem`（跳过今天答过的题）/ `nextPrompt`（换一题从屏幕上那题往后，修了跳过答过的题后会重复同一题的问题）；首页一直显示今日灵感卡；「自己写」推荐题旁加「换一题」（44 pt，键盘打开时隐藏）。数据键 `little-days.prompt-skip`、`moment.prompt` 不变，没有迁移。
+- **CAP-233（2cde9da）**：`Public/app.js` `layoutReflectionPage(m)`，`buildJotMoment` 在 `layoutStoryPage` 之后、只对 `moment.prompt` 的页调用：没有照片 / 视频时，短文字（≤ 40 字、无换行）放大（≤ 16 字 ×1.35，否则 ×1.15，最大 30）并居中；文字 + 录音作为一组放在问题下（15%）到 90% 之间、略高于中间；录音卡紧跟文字下面，只有录音时居中；高度用 `Ratio.wordsHeight` 按页面比例换算。放不下（长文字）或放了以后 `jotWordsFit` 不通过就还原成原来的排版（不让本来一页放得下的字被分到下一页）。只在生成那一刻排：以前的页、手动调过的页（`layoutEdited`）都不会重排。带照片 / 视频的回答页仍用原来的故事排版（**CAP-242 和照片 / 视频组合未做**）。
+- **CAP-E029**：没写代码。`docs/APPEND_TO_BOOK_PLAN.md` 第 7 节差异说明：除 `appendTo` 外，推荐方案还要 D1 隐藏暂存书（会进备份；旧版恢复会显示成一本没做完的回忆书）、D2 确认时改新页 `bookId`、D3 自定义顺序的书在 `customOrder` 末尾追加；逐条对照 Founder 的 10 个条件；请 Founder 决定 D1（或内存预览）、D3、按日期的书按日期放。批准前 `appendTo` 也不加。
+- **测试**：新 `tests/r8-reflection-layout-browser.cjs` 35 / 35（9:16 / 4:5 / 1:1 × 短文字 / 文字 + 录音 / 只有录音 / 长文字，存的位置和屏幕上的框都查：问题、文字、录音卡不重叠、都在纸上；E 旧页和手动调过的页打开后位置不变）；冻结构建 17（8087）上 A 不通过（短回答在 y 6.6%，复现 Founder 的问题），随后因为构建 17 答完就收起卡片而停止。相关脚本重跑全部通过：r8-reflection 21、v184 62、v188 63、v189 40、v227 87、v221 24、v217 62、v226 30、r8-continue 33、v207 49（v207 要 Pillow venv）；`npm test` 502 / 502；Python 25 / 25；`sync_native_web.py --check` 一致。截图在 scratchpad `r8/shots233/`（不进仓库）。没有重跑全部 163 个浏览器脚本（第一阶段已跑；第二阶段只动了今日灵感 / 首页标题 / 回答页排版）。
+- **在线链接**：`build_link.py` 后把 85 个文本文件发布到同一个固定链接（版本 1796674613-ed05，共 306 个文件，标签「V10.121 今日灵感」；图片、字体、音乐和线上一致，没重发）。发布工具没有 description 参数，描述没改。
+- **决策与原因**：只在生成时排（不在打开时重排），保证旧页和手动调整不被动；长文字不动，因为它会占满整页、接到下一页另有逻辑；照片 / 视频组合先不改，等 Founder 看过文字 / 录音的截图再定方向，避免把一张参考图当成所有页的模板。
+- **已知问题**：浏览器测试，不是 iPhone；第二阶段只在在线链接（V10.121），**不上传 TestFlight**（按 Founder：体验优化另外决定是否单独上传）。
+- **未完成 / 下一步**：Founder 看截图决定照片 / 视频组合的排版（含 CAP-242）；CAP-E029 等批准；CAP-267 – 269（QA-L 发现的 P3）。
+
+### 2026-12-07 — V10.120 Beta Stabilization 第 8 轮第一阶段（Data Safety）：CAP-204 原生分段备份正式实现、CAP-251 iCloud 分段恢复、CAP-228 分层提示、CAP-247 / 215 触控区、第 7 轮独立复验、CAP-255 – 258，构建号 0.3.0 (17)
+
+- **需求**：Founder 2026-12-07「Capiday Round 8 — Data Safety & Experience Polish」（经原会话转来）：正式实现 CAP-204（原生分段写入 → 临时文件 → 完整性校验 → 原子改名，失败 / 取消 / 中断安全清理；格式兼容、不删已有备份、不静默回退、处理 WebKit buffer 范围）；100 MB – 3 GB 实测 WebKit 和原生进程峰值、整体压力、用时、大小、完整性、临时文件；取消、强退、空间不够、写入失败、校验失败、连点、新旧备份恢复、备份时编辑；新 QA 独立复验，CAP-204 仍按 P1 直到有证据。CAP-228 分层。CAP-215 / 247（记录 Xcode Skills 是否加载、用 F-01 – F-11、宽度 / 中英文 / 键盘、剩下不到 44 的逐项写）。第 7 轮修复独立复验，冻结构建 14 / 15 / 16 反向对照。之后全量回归、16 → 17 升级、Release 归档、Build 17 Internal QA。第二阶段（CAP-232 / 233 / E029）在 CAP-204 独立复验后另做、另提交。
+- **Xcode Skills**：本会话技能列表里没有 app-resizability（**没有加载**）；用兼容性审查会话写好的 F-01 – F-11。
+- **修了什么（文件）**：
+  - CAP-204：`Public/js/backup-stream.mjs`（4 MB 一块、每块独立 buffer 再转 base64，避开 subarray 范围问题；`RangeFile`）、`Public/app.js`（`runStreamedBackup`、一次一份的锁 `backupRunning`、`backupState()` 快照、`media.holdForBackup` 推迟清理、32 MiB 分界 `STREAM_FROM`、停止按钮、失败说明、不回退）、`Native/Sources/LittleDaysUI/WebShell/`（`CapidayBackupWriter` 写 `.partial` → 校验 → 原子改名 → 文件面板 / iCloud；启动清残留；iCloud `/__icloud/` 支持 Range 206；准备恢复的文件不被清理；复制失败删隐藏 `.partial`）、`Packages/LittleDaysCore`（`CapidayBackupFile` 校验、`CapidayByteRange`、测试）。Debug 参数 `-CapidayBenchKeep`、`-CapidayFakeICloud`、`-CapidayBackupFailAfterMB`、`-CapidayBackupFailWriteAt`、`-CapidayBackupCorrupt`（只在 Debug）。
+  - CAP-228：`page-ratio.mjs` `refitCheck` 分 clear / smaller / hard / blocked，按最后显示的字号（`READABLE_FONT 8`、`CLEAR_FONT 11`、`ratioDisplay()`）；整本书风格里普通说明和警告分开。
+  - CAP-247 / 215：`styles.css`（sticky 只给新建书对话框的那一行；每日一问按钮、Captain 卡片、书本风格选项、日期格、上一步 / 下一步的点击区）。
+  - CAP-255 / 256（QA-J 发现）：`continueWordsOnNextPage` 按「保持顶部」量可放的高度（只在不会重排的页）；`unscrollPaper` 打完字纸回原位。
+  - CAP-257 / 258（QA-K 发现）：`journalHasOwnWork()` 有用户自己的东西才自动备份到 iCloud；启动时把残留的「working」改成没完成。
+  - 测试：`tests/r8-backup-stream.test.mjs`、`tests/r8-ratio.test.mjs`、`tests/v228-browser.cjs`、`tests/r8-continue-browser.cjs`、`tests/r8-icloud-auto-browser.cjs`、`BackupByteRangeTests`；按新规则改的旧测试：v217 C6 夹具 14 → 10 pt、v226 E / F（警告或普通说明点名都算）、v68（字体晚到时完成先问「接到下一页」，选「直接完成」）。
+  - `whats-new.mjs` V10.120；`CURRENT_PROJECT_VERSION` 16 → 17（Bundle ID、签名、存储键、备份格式不变）。
+  - 文档：BUG_BACKLOG 第 8 轮、RELEASE_GATE、QA_TEST_PLAN、BETA_RELEASE_PLAN（冒烟测试第 11 – 14 项、Gate (17)、发布记录）、`docs/CAP204_STREAMING_BACKUP.md` 第 8 节、`docs/DEVICE_COMPAT_REVIEW.md` F-02 第 8 轮。
+- **决策与原因**：一致性用「开始时快照 + 推迟媒体清理 + 一次一份」，而不是禁止编辑——备份期间可以继续写，备份是开始那一刻的完整手帐；网页版（在线链接 / localhost）没有原生写入，保留旧办法，只适合小手帐；CAP-257 只限制「自动」备份（手动不变），避免空备份占保留位置。
+- **实测（模拟器 iOS 27.2，Debug，Mac 内存，不代表 iPhone）**：手动备份构建 17 WebContent 425 – 582 MB（500 MB – 3 GB），构建 16 1.5 GB 起崩溃；iCloud 恢复修后 300 – 376 MB（修前 3 GB 6137 MB）；故障、兼容（构建 16 / 17 文件逐字节相同、互读）见 CAP204 文档第 8 节。
+- **独立复验**：QA-J（第 7 轮修复）8 项通过、CAP-207 长文字不通过 → CAP-255；QA-K（CAP-204）全部通过（2 – 3 GB 和构建 16 iCloud 恢复未测）；QA-L（CAP-255 – 258，对照构建 16）4 项全部通过（255 / 256 Browser，257 / 258 Simulator），另发现 3 个 P3（CAP-267 – 269）。
+- **运行 / 测试**：`npm test` 502 / 502；Python 外壳 25 / 25（Pillow venv）；`swift test` 16 / 16；`sync_native_web.py --check` 一致；全量浏览器 163 个脚本 162 第一次通过（v68 字体时序，见上）；升级 16 → 17（d3aec1d）两次启动和旧版完全相同；Release 归档 ARCHIVE SUCCEEDED。
+- **已知问题**：真机全部 Pending Physical iPhone Verification；CAP-204 / 251 按 P1 记到真机通过；CAP-228 16 pt 正文改 1:1 只说明（等 Founder）；CAP-215 剩下的控件；CAP-259 – 266（P3）。
+- **上传**：2026-12-07 15:14（美东，EST）用 `ExportOptions-internal.plist`（只限 Internal Testing）从已核对的归档 `Capiday 0.3.0 (17).xcarchive`（网页与 d3aec1d 完全一致）上传：`** EXPORT SUCCEEDED **`、Uploaded LittleDays。Apple 处理和 Internal Testing 里可以安装的状态**没有确认**（这里看不到 App Store Connect），要 Founder 在 TestFlight 里看。
+- **未完成 / 下一步**：Founder 在 TestFlight 确认 0.3.0 (17) 处理完成后做真机冒烟测试；第二阶段 CAP-232 / 233 / E029 见上一条（另提交，只在在线链接）；Founder 做冒烟测试 14 项（重点第 11、12 项）。
 
 ### 2026-12-07 — 记录 Founder 每日一问补充反馈（3 张截图）、复现原始排版、登记 CAP-E029 回忆工坊续写已有手帐（只记录和方案，没改代码）
 

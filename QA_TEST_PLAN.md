@@ -122,6 +122,15 @@ Open → Fixed — Pending QA（开发者改完）→ **Fixed — Browser Verifi
   - 结果分类从本轮起固定为：第一次通过 / 重试通过 / 产品回归 / 测试基础设施问题 / 测试按旧规则写（见 `docs/TEST_INFRA_REVIEW_R7.md` 第 1 节）。
   - 回归测试：`tests/v227.test.mjs`、`tests/v227-browser.cjs`（A – I）、`tests/cap204-streaming.test.mjs`。
   - 第 8 轮（下一轮）QA 重点复验：CAP-208（集章卡、这一周）、CAP-215 本轮再修的一批、CAP-236（真拼音）、CAP-239（真机内存）；CAP-228 等 Founder 决定后再验。
+- **第 8 轮（2026-12-07，V10.119 → V10.120）说明**：
+  - 新问题 CAP-251 – 266 和处理见 BUG_BACKLOG「第 8 轮」小节；CAP-204 的实测和故障表见 `docs/CAP204_STREAMING_BACKUP.md` 第 8 节；触控区剩下的控件见 `docs/DEVICE_COMPAT_REVIEW.md` F-02。
+  - 三个新代理：QA-J 复验第 7 轮修复（冻结构建 15 / 16 对照）；QA-K 复验 CAP-204（自己建、用完删的模拟器，对照构建 16）；QA-L 复验 QA-J / QA-K 之后修的 CAP-255 – 258（冻结副本 8087，对照构建 16）。代理不能写报告 .md 文件，报告由主会话原样存到 scratchpad 和共享笔记目录。
+  - 冻结构建：8084 = 构建 14（9dc2e08）、8085 = 构建 15（49a2c2b）、8086 = 构建 16（fb18349），每条新回归测试都在构建 16 上确认会失败（故意改坏的副本即旧构建本身；CAP-228 的反向用 `git show fb18349:Public/js/page-ratio.mjs`）。
+  - 回归测试：`tests/r8-backup-stream.test.mjs`（7）、`tests/r8-ratio.test.mjs`（7）、`tests/v228-browser.cjs`（A – E）、`tests/r8-continue-browser.cjs`（33）、`tests/r8-icloud-auto-browser.cjs`（5）；LittleDaysCore 新增 `BackupByteRangeTests`。
+  - 按批准的新规则改过的旧测试（各自写明原因，并在旧构建上确认仍抓得到原来的问题）：v217 C6（「tall」页 14 pt → 10 pt）、v226 E / F（警告或普通说明里点名的页都算）。
+  - CAP-204 的性能数据：每个大小都重装 App、重新播种合成媒体（25 MB 伪随机「视频」，事先记下 SHA-256），宿主 `footprint` 每 0.4 – 1 秒量 App、WebContent、Networking 三个进程；模拟器用 Mac 内存，**不代表 iPhone 上限**。
+  - 第 9 轮（下一轮）QA 重点：CAP-204 / 251 真机（Founder Smoke Test 第 11、12 项）；CAP-255 – 258 已由 QA-L 独立通过（浏览器 / 模拟器，真机仍要看）；CAP-259 – 269 排期；第二阶段（CAP-232、233、E029）独立 QA。
+- **流程教训（第 8 轮）**：负载太高（load average 数百）时，测试种数据会超时，看起来像「手帐不见了」——先看负载再判断；全量回归要在机器空闲时跑，并且回归期间不改 `Public/`（浏览器测试直接读工作区）。修复引入的新问题（CAP-255 第一次修改让 v221 B / v227 C 不通过）是全量回归抓到的，所以每次修复后都要整套重跑，不只跑新测试。
 - **流程教训（第 7 轮）**：种测试数据要按 App 真实保存后的样子（包括 Store 顺带写的字段，例如集章记录），检查文字要对照实际显示的文案——v227 D 因为这两点没抓到 CAP-208 的集章卡。
 - **流程教训（第 6 轮，测试审计发现）**：第 4 轮为了让 v217 C6 通过，给测试数据加了一页。理由本身成立（行为按设计变了），但没有补上「这条测试原来顺带保护的东西」，于是 CAP-196（改比例后多行文字跑出纸面）漏到了构建 14。以后**改测试数据或期望时必须同时做到**：
   1. 在提交说明和 agent.md 里写清楚行为为什么变了；

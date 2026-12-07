@@ -82,6 +82,12 @@ const shots = process.env.SHOTS_DIR || "";
     await page.locator('#journal-canvas [data-inline="body"]').click();
     await page.keyboard.type("这是一段比较长的文字，".repeat(30));
     await page.locator('[data-action="save-entry"]').tap();
+    // Round 8: whether 330 characters run past the paper depends on the font
+    // being ready (a late web font under load). When they do, 完成 rightly
+    // asks about 接到下一页 first (CAP-082); 直接完成 is still the save this
+    // step is about (LocalStorage full).
+    await page.waitForSelector(".flip-page:not(.is-cover), #confirm-dialog[open]");
+    if (await page.locator("#confirm-dialog[open]").count()) await page.locator("#confirm-dialog[open] button").filter({ hasText: /直接完成|Finish anyway/ }).click();
     await page.waitForSelector(".flip-page:not(.is-cover)");
     assert.equal(await page.evaluate(() => localStorage.getItem("little-days.v1-mirror")), "off", "the mirror was dropped");
     assert.equal(await page.evaluate(() => localStorage.getItem("little-days.v1")), null);

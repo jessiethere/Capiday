@@ -425,6 +425,24 @@
 
 **上传（成功）**：Founder 在 Xcode → Settings → Accounts 重新登录（不退出 Xcode）后，2026-12-03 **13:55 EST** 用同一个归档「Capiday 0.2.0 (7)」和 `ExportOptions-internal.plist` 运行 `xcodebuild -exportArchive … -allowProvisioningUpdates`：`Upload succeeded`、`Uploaded package is processing`、**EXPORT SUCCEEDED**。分发日志（`LittleDays_2026-12-03_13-54-35.876.xcdistributionlogs`）：BundleVersion 7、0.2.0、`testFlightInternalTestingOnly: true`（只限内部测试）、发布描述文件里有 `iCloud.com.capiday.app`。下午这次会话里先失败了 3 次（13:49、13:51、13:52，其中一次在命令沙盒外运行，排除沙盒原因），原因与上午相同（Xcode 账号列表为空）；Founder 重新登录后第 4 次成功。**Apple 处理完成 TBD；发给测试者 TBD。**
 
+### Gate 检查：0.3.0 (17)（2026-12-07，V10.120，第 8 轮，提交 d3aec1d；**待验收测试版本 · Internal QA Build，不是 Release Ready**）
+
+| # | 结果 |
+|---|---|
+| 1 | ✅ 没有 P0 |
+| 2 | ⚠️ CAP-204（P1）正式实现完成：模拟器开发自测 + 新代理 QA-K 独立复验通过；本轮新发现 CAP-251（P1，iCloud 恢复整份读进内存）已修并由 QA-K 一并复验。**两条都没有真机**，按 Release Gate 仍未关闭 |
+| 3 | ✅ 浏览器 163 个脚本：162 个第一次通过；v68 第一次是字体时序（330 字在字体晚到时超出纸面，完成先问「接到下一页」——正确行为），之后单独 5 / 5 通过，测试改为遇到这个问题时选「直接完成」（检查的内容不变）。这一轮之前的一次全量回归抓到 CAP-255 第一次修改的问题（v221 B、v227 C），已修 |
+| 4 | ✅ `run-upgrade.sh fb18349 d3aec1d`，即 0.3.0 (16) → (17)。专用模拟器，合成数据：新版第一次、第二次启动读到的和旧版**完全相同**（书架顺序、自定义顺序、每页所在的书、版面、回收站、设置、书、封面、日期、正文、草稿、写一句草稿和文件、媒体） |
+| 5 | ✅ v228 A – E、r8-continue、r8-icloud-auto、v227、v226 通过；第 7 轮修复 QA-J 独立通过（一项不通过 → CAP-255 已修）；CAP-255 – 258 由 QA-L 独立复验 4 项通过（另发现 P3 CAP-267 – 269）。真机 Pending |
+| 6 | ✅ `npm test` 502 / 502；Python 外壳 25 / 25（带 Pillow 的 venv）；`sync_native_web.py --check` 一致；`swift test` 16 / 16 |
+| 7 | ✅ 从干净副本（`git archive` d3aec1d）Release 归档：ARCHIVE SUCCEEDED，`~/Library/Developer/Xcode/Archives/2026-12-07/Capiday 0.3.0 (17).xcarchive`。`com.capiday.app`、Capiday、0.3.0 (17)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`；包内网页和 `Public/` 一致（只少两个 `manifest.json`，和以前一样），V10.120 |
+| 8 | ⚠️ 已知问题见发布记录和 BUG_BACKLOG 第 8 轮；真机先做「Critical Smoke Test」14 项（构建 17 加的第 11 – 14 项） |
+| 9 | ✅ 构建号 17 > 16。Bundle ID、签名、存储键、备份格式不变；数据模型没有新字段；已有数据不迁移 |
+
+**RELEASE_GATE.md**：G1、G2、G4 未达标 → **不是 Release Ready**。
+
+**上传**：2026-12-07 15:14（美东，EST）用 `ExportOptions-internal.plist`（只限 Internal Testing）从已核对的归档 `Capiday 0.3.0 (17).xcarchive`（网页与 d3aec1d 完全一致）上传：`** EXPORT SUCCEEDED **`、Uploaded LittleDays。Apple 处理和 Internal Testing 里可以安装的状态**没有确认**（这里看不到 App Store Connect），要 Founder 在 TestFlight 里看。上传前条件：QA-J / QA-K / QA-L 都独立通过、全量回归、升级 16 → 17 通过。
+
 ### Gate 检查：0.3.0 (16)（2026-12-07，V10.119，第 7 轮，提交 15a9089；**待验收测试版本 · Internal QA Build，不是 Release Ready**）
 
 | # | 结果 |
@@ -750,7 +768,18 @@
 
 CAP-227 的「连着停了好几次」恢复页真机上很难故意触发，不要求 Founder 测；模拟器上已经看过（见 RELEASE_GATE 第 7 轮）。
 
-做完：把 7 行（构建 16 是 10 行）的结果（通过 / 不通过 + 截图）发给开发即可。都通过再做下面的完整清单。
+**构建 17 加的 4 项（第 8 轮，2026-12-07；做完上面再做）**
+
+第 7 项从构建 17 起的变化：媒体超过 32 MB 时，备份会显示「正在写入备份 第 N / M 个文件 · 已写 X MB」和「停止备份」按钮，写完先检查，再出「存到文件」面板（这时文件已经检查过）。模拟器上 3 GB 媒体时网页内存峰值约 0.5 GB（构建 16 在 1.5 GB 起就崩溃）——**真机还没测**，所以这一项现在最重要。
+
+| # | 步骤 | 期望 | 不通过时 |
+|---|---|---|---|
+| 11 · 大的备份（3 – 5 分钟；CAP-204） | 先看 设置 → 备份 里「当前引用的本机媒体：约 X MB」。设置 → 备份我的手帐 → 开始：看进度 → 存到「文件」。记下用时、文件大小、手机型号。然后再备份一次，写到一半点「停止备份」 | 不闪退、不白屏；进度在走；最后的文件大小约等于媒体大小；停止后说「已停止」「写到一半的文件已经删掉」，手帐没有改动；之前存好的备份还在「文件」里 | 闪退或白屏：再打开 App 确认手帐都在（备份只读不写），把媒体大小和机型发给开发，**P1**（CAP-204 仍未解决）。停止后「文件」里多了一个不完整的备份：P1 |
+| 12 · 从 iCloud 恢复只看对比表（2 分钟；开了 iCloud 自动备份才做） | 设置 → iCloud 自动备份 → 从 iCloud 恢复 → 选最新的一份 → **只看对比表，点「取消」** | 对比表出来前不闪退、不白屏；页数和照片 / 视频 / 录音数量和书架上一样；点取消后手帐没变 | 闪退：P1，记下那份备份的大小。**不要真的在这台手机上恢复** |
+| 13 · 小屏书页（1 分钟；CAP-247） | 打开一本看过的书的书页：点「继续翻阅 · 第 N 页」；回来再点「记录新的一页」 | 都点得中；「记录新的一页 / 分享」那一行不会盖住「继续翻阅」（在 iPhone SE / 8 这样 667 高的屏幕上最明显） | 点不中或被盖住：P2，截图 |
+| 14 · 大标题改比例（1 分钟；CAP-228） | 「冒烟测试」里一页放一个大标题（30 号左右）。整本书风格 → 1:1 | 不出现「字会太小」的警告，只在说明里写「字会变小一些，仍然清楚」；应用后标题清楚 | 仍然当成警告挡住：P3，截图 |
+
+做完：把 7 行（构建 16 是 10 行，构建 17 是 14 行）的结果（通过 / 不通过 + 截图）发给开发即可。都通过再做下面的完整清单。
 
 ### 0.3.0 (14) 真机人工验收清单（Founder，iPhone；约 40 分钟，从 TestFlight **更新**，不要删除旧 App）
 
@@ -825,6 +854,23 @@ V10.113 是四位模拟用户试用后的修改（CAP-065 – CAP-073），还�
 ## 5. 发布记录
 
 每个 Build 一条，追加在最上面。
+
+### 0.3.0 (17) · 待验收测试版本（Internal QA Build，稳定性验证版）
+
+- **Version / Build Number**：0.3.0 (17)
+- **性质**：**待验收测试版本**，给 Founder 真机验收用，**不是稳定版、不是 Release Ready**（RELEASE_GATE G1 / G2 / G4 未达标）。按 Founder 建议作为「稳定性验证版本」：只含第 8 轮第一阶段（备份和稳定性），**不含**第二阶段的体验优化（CAP-232 / 233 / E029）。构建 15、16 也保持 Internal QA。
+- **Release Date**：2026-12-07 15:14（美东）上传
+- **代码**：提交 d3aec1d，网页 V10.120（第 8 轮第一阶段）。比 (16) 多了：
+  - CAP-204：媒体超过 32 MB 的手动备份和 iCloud 自动备份都由外壳一段一段写进手机，写完校验，通过后才改名成备份；可以停止；失败、取消、强退都不会留下被当成备份的文件；不会改走旧的整份内存方式；
+  - CAP-251：从 iCloud 恢复一段一段读；
+  - CAP-228：改比例按最后的字号分层提示；CAP-247 小屏书页按钮不再重叠；CAP-215 又一批按钮到 44 pt；
+  - CAP-255 / 256：一大段字「接到下一页」一次接好；长文字框打完字纸不再错位；
+  - CAP-257 / 258：新装的空手帐不自动备份到 iCloud；强退后不一直显示「正在备份」。
+- **Known Issues**：
+  - 真机全部 Pending Physical iPhone Verification，最重要的是冒烟测试第 11 项（大备份）和第 12 项（iCloud 恢复只看对比表）；
+  - CAP-204 / 251 仍按 P1 记，直到真机通过；CAP-228 16 pt 正文改 1:1 只说明不警告（等 Founder 决定）；CAP-215 剩下的控件（打字栏 375 – 402 宽 37.5 – 41 宽等，见 DEVICE_COMPAT_REVIEW F-02）；CAP-259 – 266（P3）；网页版（在线链接）的备份仍是旧办法，只适合小手帐。
+- **Regression Test Results**：见第 3 节 Gate 0.3.0 (17)。
+- **TestFlight Status**：已上传，Internal Testing only；Apple 处理状态未确认（Founder 在 TestFlight 查看）。第二阶段（V10.121）不在这个构建里
 
 ### 0.3.0 (16) · 待验收测试版本（Internal QA Build）
 
