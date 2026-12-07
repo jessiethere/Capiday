@@ -92,6 +92,30 @@ final class LittleDaysSchemeHandler: NSObject, WKURLSchemeHandler {
         // (only our own backup file names; nothing else in the container).
         if url.path.hasPrefix("/__icloud/") {
             let name = String(url.path.dropFirst("/__icloud/".count))
+            // CAP-204 · Round 8: "Range: bytes=a-b" → only those bytes (206),
+            // read from disk; the page reads a large backup piece by piece
+            // instead of holding the whole file (2 × its size before).
+            if let range = urlSchemeTask.request.value(forHTTPHeaderField: "Range") {
+                guard let file = LittleDaysICloudBackup.file(named: name),
+                      let total = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init),
+                      let (from, to) = CapidayByteRange.parse(range, total: total),
+                      let handle = try? FileHandle(forReadingFrom: file) else {
+                    let refused = HTTPURLResponse(url: url, statusCode: 416, httpVersion: "HTTP/1.1", headerFields: ["Content-Length": "0", "Cache-Control": "no-store"])!
+                    urlSchemeTask.didReceive(refused)
+                    urlSchemeTask.didFinish()
+                    return
+                }
+                defer { try? handle.close() }
+                guard (try? handle.seek(toOffset: UInt64(from))) != nil, let data = try? handle.read(upToCount: Int(to - from + 1)), data.count == Int(to - from + 1),
+                      let response = HTTPURLResponse(url: url, statusCode: 206, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/octet-stream", "Content-Length": String(data.count), "Content-Range": "bytes \(from)-\(to)/\(total)", "Cache-Control": "no-store"]) else {
+                    urlSchemeTask.didFailWithError(URLError(.cannotOpenFile))
+                    return
+                }
+                urlSchemeTask.didReceive(response)
+                urlSchemeTask.didReceive(data)
+                urlSchemeTask.didFinish()
+                return
+            }
             guard let file = LittleDaysICloudBackup.file(named: name), let data = try? Data(contentsOf: file, options: .mappedIfSafe),
                   let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/vnd.capiday.backup+zip", "Content-Length": String(data.count), "Cache-Control": "no-store"]) else {
                 urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
@@ -141,4 +165,5 @@ final class LittleDaysSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+
 }

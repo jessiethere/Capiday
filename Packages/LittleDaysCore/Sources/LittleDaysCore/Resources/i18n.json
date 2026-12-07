@@ -10557,6 +10557,15 @@
     "zh": "备份文件没有存成。",
     "en": "The backup file was not saved."
   },
+  "bk2.streaming": {"zh": "正在写入备份：{done} / {total} 个文件 · {size}", "en": "Writing the backup: {done} of {total} files · {size}"},
+  "bk2.streamingHint": {"zh": "照片和视频一个一个写进备份文件，写完会从头检查一遍。可以随时停止，停止不会留下半个文件。", "en": "Photos and videos go into the backup file one by one, then the whole file is checked. You can stop at any time; stopping leaves no half-finished file."},
+  "bk2.stop": {"zh": "停止备份", "en": "Stop the backup"},
+  "bk2.stoppedTitle": {"zh": "备份已停止", "en": "Backup stopped"},
+  "bk2.stoppedBody": {"zh": "写到一半的文件已经删掉，没有当成备份。", "en": "The half-written file was deleted and was not counted as a backup."},
+  "bk2.verifyFailed": {"zh": "备份文件写完后检查没有通过，这份文件已经删掉，没有当成备份。可以再试一次。", "en": "The finished backup file did not pass its check, so it was deleted and not counted as a backup. You can try again."},
+  "bk2.busy": {"zh": "另一份备份（可能是自动备份到 iCloud）正在进行，等它完成后再试。", "en": "Another backup (maybe the automatic iCloud backup) is running. Try again when it has finished."},
+  "bk2.streamFailed": {"zh": "写备份文件时出了问题，没有留下文件，也没有当成备份。", "en": "Something went wrong while writing the backup file. No file was left and nothing was counted as a backup."},
+  "bk2.tooLarge4": {"zh": "这份备份超过 4 GB，现在的备份格式放不下。可以先把一部分视频移出页面再试。", "en": "This backup is over 4 GB, more than the current backup format can hold. Try again after taking some videos off pages."},
   "bk2.nothingChanged": {
     "zh": "你的手帐没有任何改动。",
     "en": "Nothing in your journal has changed."

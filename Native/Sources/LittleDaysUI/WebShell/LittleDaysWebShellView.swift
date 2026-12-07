@@ -231,7 +231,7 @@ struct LittleDaysWebView: UIViewRepresentable {
         configuration.mediaTypesRequiringUserActionForPlayback = []
         // Lets the shared CSS drop the "web preview" phone frame and use real safe areas.
         let marker = WKUserScript(
-            source: "window.littleDaysBiometry = '\(LittleDaysLockBridge.biometry())'; document.documentElement.dataset.shell = 'ios'; document.documentElement.dataset.biometric = window.littleDaysBiometry; window.capidayFiles = { saveBackup: 1, icloud: 1, photos: 1, savePhoto: 1, saveVideo: 1, saveJPEG: 1, livePhotos: 1, pickCancel: 1 };",
+            source: "window.littleDaysBiometry = '\(LittleDaysLockBridge.biometry())'; document.documentElement.dataset.shell = 'ios'; document.documentElement.dataset.biometric = window.littleDaysBiometry; window.capidayFiles = { saveBackup: 1, icloud: 1, photos: 1, savePhoto: 1, saveVideo: 1, saveJPEG: 1, livePhotos: 1, pickCancel: 1, streamBackup: 1, rangeRestore: 1 };",
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         )
@@ -249,6 +249,9 @@ struct LittleDaysWebView: UIViewRepresentable {
         configuration.userContentController.add(LittleDaysPhotoPicker.shared, name: LittleDaysPhotoPicker.name)
         // 把这一页存成图片: straight into the Photos app (V10.82).
         configuration.userContentController.add(LittleDaysPhotoSaver.shared, name: LittleDaysPhotoSaver.name)
+        // CAP-204 · Round 8: large backups written to disk in pieces, checked, then handed on.
+        configuration.userContentController.addScriptMessageHandler(LittleDaysBackupStream.shared, contentWorld: .page, name: LittleDaysBackupStream.name)
+        LittleDaysBackupStream.shared.clearLeftovers()
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         lockBridge.webView = webView
@@ -256,6 +259,8 @@ struct LittleDaysWebView: UIViewRepresentable {
         LittleDaysICloudBackup.shared.webView = webView
         LittleDaysPhotoPicker.shared.webView = webView
         LittleDaysPhotoSaver.shared.webView = webView
+        LittleDaysBackupStream.shared.webView = webView
+        LittleDaysBackupStream.shared.coordinator = context.coordinator
         context.coordinator.keyboard.start(webView)
         // QA r2 (CAP-080): going to the app switcher / Home writes the journal now.
         LittleDaysSaveOnLeave.shared.start(webView)
@@ -336,6 +341,8 @@ final class LittleDaysWebCoordinator: NSObject, WKUIDelegate, WKNavigationDelega
     static let reloadWindow: TimeInterval = 300
     static let automaticReloads = 2
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // CAP-204: a backup that was being written is dropped (its `.partial` deleted).
+        LittleDaysBackupStream.shared.abandon()
         let now = Date()
         terminations = terminations.filter { now.timeIntervalSince($0) < Self.reloadWindow } + [now]
         let count = terminations.count
@@ -566,13 +573,7 @@ final class LittleDaysWebCoordinator: NSObject, WKUIDelegate, WKNavigationDelega
         }
         if Self.isBackup(url.lastPathComponent) {
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            // The system's own "save to Files" panel (export a copy). It tells
-            // us whether the person saved it and where — no guessing.
-            let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
-            picker.delegate = self
-            picker.shouldShowFileExtensions = false
-            pendingBackup = (url, size, webView)
-            present(picker, from: webView) { [weak self] in self?.finishBackup(["status": "failed", "err": "present"]) }
+            offerBackup(url, size: size, webView: webView)
             return
         }
         let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
@@ -596,6 +597,18 @@ final class LittleDaysWebCoordinator: NSObject, WKUIDelegate, WKNavigationDelega
     }
 
     // MARK: Save a backup to Files
+
+    /// The system's own "save to Files" panel (export a copy) for a finished
+    /// backup in a temporary folder. It tells us whether the person saved it
+    /// and where — no guessing. Used for downloads (JSON backups, browsers'
+    /// way) and for streamed `.capiday` backups (CAP-204, LittleDaysBackupStream).
+    func offerBackup(_ url: URL, size: Int, webView: WKWebView) {
+        let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        picker.delegate = self
+        picker.shouldShowFileExtensions = false
+        pendingBackup = (url, size, webView)
+        present(picker, from: webView) { [weak self] in self?.finishBackup(["status": "failed", "err": "present"]) }
+    }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let pending = pendingBackup, let saved = urls.first else { return finishBackup(["status": "failed", "err": "nourl"]) }

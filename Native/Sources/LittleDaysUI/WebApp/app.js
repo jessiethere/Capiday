@@ -43,6 +43,7 @@ import { loadImage, exportJournalImage, exportJournalVideo, shareStory, renderJo
 import * as Creative from "./js/creative.mjs";
 import { bookSharePages, limitPages, dateRange, buildPdf, MAX_SHARE_PAGES } from "./js/book-share.mjs";
 import * as Capiday from "./js/capiday-format.mjs";
+import * as BackupStream from "./js/backup-stream.mjs";
 import * as Prompts from "./js/daily-prompts.mjs";
 import * as PhotoNotes from "./js/photo-notes.mjs";
 import { photoTime, reliableTime } from "./js/exif.mjs";
@@ -3384,6 +3385,7 @@ async function openBackupSheet() {
   } catch {}
 }
 const MAX_BACKUP_MEDIA = 100 * 1024 * 1024;
+const STREAM_FROM = 32 * 1024 * 1024;
 function backupStep(html, step) {
   const dialog = $("#choose-dialog");
   dialog.innerHTML = `<div class="choose-sheet bk2-sheet" data-bk2="${step}"><div class="choose-grabber" aria-hidden="true"></div>${html}</div>`;
@@ -3418,12 +3420,34 @@ function backupState() {
   if (privacyOn("hideToday")) s.prefs = { hideToday: true };
   return s;
 }
+// CAP-204 · Round 8: a second tap on 备份 while one is being made does nothing.
+let manualBackupBusy = false;
 async function runBackup() {
+  if (manualBackupBusy) return;
+  manualBackupBusy = true;
+  try {
+    await runBackupOnce();
+  } finally {
+    manualBackupBusy = false;
+  }
+}
+async function runBackupOnce() {
   if (busyMedia) return toast(t("media.busy"));
   flushDraft();
   backupStep(`<h2>${t("bk2.title")}</h2><div class="vr-line" role="status"><span class="vr-spin" aria-hidden="true"></span><b>${t("bk2.preparing")}</b></div>`, "preparing");
   let backup;
   let capidayBlob = null;
+  // CAP-204 · Round 8: in the iPhone app a journal with more than
+  // STREAM_FROM of photos, videos and sounds is streamed to disk as a
+  // `.capiday` too. The JSON way holds about 10 × the media in the page at
+  // once (measured on the Simulator: 1.1 GB for 100 MB of media).
+  if (BackupStream.streamShell()) {
+    let bytes = 0;
+    try {
+      bytes = (await media.usage(backupState())).bytes;
+    } catch {}
+    if (bytes > STREAM_FROM) return await runStreamedBackup();
+  }
   try {
     try {
       backup = await media.backup(backupState());
@@ -3433,6 +3457,10 @@ async function runBackup() {
       // instead: each file's own bytes, every size and SHA-256 checked by
       // reading it back before it is handed out. Before, no backup at all.
       if (error.code === "backup-size") {
+        // CAP-204 · Round 8: in the iPhone app a large backup is written to
+        // disk in pieces (never joined in memory), checked, then offered.
+        // If that fails, it says so — it never falls back to the in-memory way.
+        if (BackupStream.streamShell()) return await runStreamedBackup();
         backupStep(`<h2>${t("bk2.title")}</h2><div class="vr-line" role="status"><span class="vr-spin" aria-hidden="true"></span><b>${t("bk2.preparingLarge")}</b></div>`, "preparing");
         const made = await Capiday.buildCapiday(backupState(), (id) => media.readable(id), { version: UPDATES[0]?.version || "", platform: shellSavesBackup() ? "ios" : "web" });
         await Capiday.readCapiday(made.blob); // read back: every layer must pass before it counts
@@ -3482,18 +3510,7 @@ async function runBackup() {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   const size = mbText(blob.size);
   if (native) {
-    const r = await answer;
-    logEvent("backup_saved", { stage: r.status, err: r.err || "", way: r.verified ? "verified" : "" });
-    if (r.status === "saved") {
-      const folder = backupPlaceName(r);
-      recordBackup(backup, { how: r.verified ? "verified" : "system", folder, cloud: Boolean(r.cloud), size: r.size });
-      backupStep(`<h2>${t("bk2.savedTitle")}</h2><p class="save-help">${t(r.verified ? "bk2.savedVerified" : "bk2.savedUnchecked", { folder: esc(folder), size })}</p>${r.cloud ? `<p class="rs-safe">${t("bk2.cloudNote")}</p>` : ""}${r.place === "phone" ? `<p class="rs-note">${t("bk2.phoneNote")}</p>` : ""}${r.place === "app" ? `<p class="rs-note bk2-app-warn">${t("bk2.appNote")}</p>` : ""}${backup.complete ? "" : `<p class="rs-note">${t("backup.partialKept", { count: backup.missing.length })}</p>`}<button class="primary full-width" data-action="choose-close">${t("rs.ok")}</button>`, "saved");
-    } else if (r.status === "cancelled") {
-      $("#choose-dialog").close();
-      toast(t("bk2.cancelled"));
-    } else {
-      backupStep(`<h2>${t("bk2.failedTitle")}</h2><p class="save-help">${t(r.err === "space" ? "bk2.space" : "bk2.saveFailed")}</p><p class="rs-safe">${t("bk2.nothingChanged")}</p><button class="primary full-width" data-action="choose-close">${t("rs.ok")}</button>`, "failed");
-    }
+    showBackupAnswer(await answer, backup, size);
   } else {
     // A browser: nothing can see where the download went — the person says.
     backupStep(`<h2>${t("bk2.downloadedTitle")}</h2><p class="save-help">${t("bk2.downloadedBody", { name: esc(name), size })}</p><button class="primary full-width" data-bk="yes">${t("bk2.userYes")}</button><button class="choose-cancel" data-bk="no">${t("bk2.userNo")}</button>`, "downloaded");
@@ -3523,6 +3540,121 @@ async function runBackup() {
     if (page === "settings") showMediaUsage();
   }
 }
+// The Files panel's answer (iPhone app): saved where / not saved / failed.
+function showBackupAnswer(r, backup, size) {
+  logEvent("backup_saved", { stage: r.status, err: r.err || "", way: r.verified ? "verified" : "" });
+  if (r.status === "saved") {
+    const folder = backupPlaceName(r);
+    recordBackup(backup, { how: r.verified ? "verified" : "system", folder, cloud: Boolean(r.cloud), size: r.size });
+    backupStep(`<h2>${t("bk2.savedTitle")}</h2><p class="save-help">${t(r.verified ? "bk2.savedVerified" : "bk2.savedUnchecked", { folder: esc(folder), size })}</p>${r.cloud ? `<p class="rs-safe">${t("bk2.cloudNote")}</p>` : ""}${r.place === "phone" ? `<p class="rs-note">${t("bk2.phoneNote")}</p>` : ""}${r.place === "app" ? `<p class="rs-note bk2-app-warn">${t("bk2.appNote")}</p>` : ""}${backup.complete ? "" : `<p class="rs-note">${t("backup.partialKept", { count: backup.missing.length })}</p>`}<button class="primary full-width" data-action="choose-close">${t("rs.ok")}</button>`, "saved");
+  } else if (r.status === "cancelled") {
+    $("#choose-dialog").close();
+    toast(t("bk2.cancelled"));
+  } else {
+    backupStep(`<h2>${t("bk2.failedTitle")}</h2><p class="save-help">${t(r.err === "space" ? "bk2.space" : "bk2.saveFailed")}</p><p class="rs-safe">${t("bk2.nothingChanged")}</p><button class="primary full-width" data-action="choose-close">${t("rs.ok")}</button>`, "failed");
+  }
+}
+
+// ---------- CAP-204 · Round 8 · Streamed `.capiday` backups (iPhone app) ----------
+// One backup at a time (manual or automatic). The journal is captured once,
+// at the start (backupState: journal + unfinished drafts + privacy choice);
+// the media it names are held (media.holdForBackup) so nothing it needs is
+// deleted while it is written; media added later are not in it. The file is
+// written to disk by the app in 4 MB blocks, read back and checked there
+// (CRC-32 + SHA-256 of everything), and only then gets its name.
+let backupRunning = "";
+async function streamCapidayBackup({ kind, name, snapshot, onProgress, shouldStop }) {
+  if (backupRunning) throw Object.assign(new Error("busy"), { code: "busy" });
+  backupRunning = kind;
+  const held = [...mediaReferences(snapshot), ...mediaReferences(snapshot, null, { memo: true })];
+  media.holdForBackup(held);
+  let sink = null;
+  try {
+    let expected = 0;
+    try {
+      expected = Math.round((await media.usage(snapshot)).bytes * 1.01 + new Blob([JSON.stringify(snapshot)]).size);
+    } catch {}
+    sink = await BackupStream.openNativeSink({ kind, name, expected });
+    const written = await Capiday.writeCapiday(snapshot, (id) => media.readable(id), sink, { version: UPDATES[0]?.version || "", platform: "ios", onProgress, shouldStop });
+    const done = await sink.close(written.size);
+    return { manifest: written.manifest, size: done.size, check: done.check, name: done.name };
+  } catch (error) {
+    await sink?.abort();
+    throw error;
+  } finally {
+    backupRunning = "";
+    const waiting = media.releaseBackupHold();
+    if (waiting.length) removeUnusedMedia(waiting).catch(() => {});
+  }
+}
+function backupProgressHTML(done, total, bytes) {
+  return `<h2>${t("bk2.title")}</h2><div class="vr-line" role="status" aria-live="polite"><span class="vr-spin" aria-hidden="true"></span><b>${t("bk2.streaming", { done, total, size: mbText(bytes) })}</b></div><p class="save-help">${t("bk2.streamingHint")}</p><button class="choose-cancel bk2-stop" data-bk="stop">${t("bk2.stop")}</button>`;
+}
+async function runStreamedBackup() {
+  if (backupRunning) {
+    return backupStep(`<h2>${t("bk2.failedTitle")}</h2><p class="save-help">${t("bk2.busy")}</p><p class="rs-safe">${t("bk2.nothingChanged")}</p><button class="primary full-width" data-action="choose-close">${t("rs.ok")}</button>`, "failed");
+  }
+  const snapshot = backupState();
+  const clockNow = new Date();
+  const hhmm = `${String(clockNow.getHours()).padStart(2, "0")}${String(clockNow.getMinutes()).padStart(2, "0")}${String(clockNow.getSeconds()).padStart(2, "0")}`;
+  let stop = false;
+  backupStep(backupProgressHTML(0, 0, 0), "streaming");
+  const dialog = $("#choose-dialog");
+  const onClick = (event) => {
+    if (!event.target.closest('[data-bk="stop"]')) return;
+    stop = true;
+    const b = dialog.querySelector('[data-bk="stop"]');
+    if (b) b.disabled = true;
+  };
+  // Esc / a swipe can't close the sheet halfway: stopping is the button above.
+  const onCancel = (event) => event.preventDefault();
+  dialog.addEventListener("click", onClick);
+  dialog.addEventListener("cancel", onCancel);
+  let made;
+  let answer = null;
+  const started = performance.now();
+  try {
+    // The Files panel's answer is listened for before the file is finished
+    // (the app opens the panel as soon as the file has passed its check).
+    answer = new Promise((resolve) => (backupWaiter = resolve));
+    let last = 0;
+    made = await streamCapidayBackup({
+      kind: "manual",
+      name: `Capiday-Backup-${dateKey()}-${hhmm}.capiday`,
+      snapshot,
+      shouldStop: () => stop,
+      onProgress: (done, total, bytes) => {
+        const now = performance.now();
+        if (now - last < 250 && done < total) return;
+        last = now;
+        const line = dialog.querySelector('[data-bk2="streaming"] .vr-line b');
+        if (line) line.textContent = t("bk2.streaming", { done, total, size: mbText(bytes) });
+      },
+    });
+  } catch (error) {
+    backupWaiter = null;
+    const code = error?.code || "write";
+    logEvent("backup_failed", { err: String(code).slice(0, 16), way: "stream", ms: Math.round(performance.now() - started) });
+    if (code === "cancelled") {
+      return backupStep(`<h2>${t("bk2.stoppedTitle")}</h2><p class="save-help">${t("bk2.stoppedBody")}</p><p class="rs-safe">${t("bk2.nothingChanged")}</p><button class="primary full-width" data-action="choose-close">${t("rs.ok")}</button>`, "stopped");
+    }
+    const body = code === "space" ? "bk2.space" : code === "verify" ? "bk2.verifyFailed" : code === "busy" ? "bk2.busy" : code === "too-large" ? "bk2.tooLarge4" : "bk2.streamFailed";
+    return backupStep(`<h2>${t("bk2.failedTitle")}</h2><p class="save-help">${t(body)}</p><p class="rs-safe">${t("bk2.nothingChanged")}</p><button class="primary full-width" data-action="choose-close">${t("rs.ok")}</button>`, "failed");
+  } finally {
+    dialog.removeEventListener("click", onClick);
+    dialog.removeEventListener("cancel", onCancel);
+  }
+  const backup = { complete: made.manifest.complete, missing: made.manifest.missing, capiday: true };
+  logEvent("backup", { complete: backup.complete, missing: backup.missing.length, size: Math.round(made.size / 1024), way: "stream", ms: Math.round(performance.now() - started) });
+  // Files that could not be read: said here, after the fact (nothing was hidden).
+  backupStep(`<h2>${t("bk2.title")}</h2><div class="vr-line" role="status"><span class="vr-spin" aria-hidden="true"></span><b>${t("bk2.waiting")}</b></div><p class="save-help">${t("bk2.waitingHint")}</p>${backup.complete ? "" : `<p class="rs-note">${t("backup.partialKept", { count: backup.missing.length })}</p>`}`, "waiting");
+  showBackupAnswer(await answer, backup, mbText(made.size));
+  if (["home", "settings"].includes(page)) {
+    render();
+    if (page === "settings") showMediaUsage();
+  }
+}
+
 // 从备份恢复: a short word first (it REPLACES the journal here — unchanged
 // meaning), then the Files picker; the S1-1 preview and checks follow.
 function openRestoreIntro() {
@@ -16578,6 +16710,7 @@ async function refreshICloud() {
 async function runICloudBackup({ manual = false } = {}) {
   if (!icloudShell() || icloudBusy) return;
   if (busyMedia) return manual ? toast(t("media.busy")) : undefined;
+  if (backupRunning) return manual ? toast(t("bk2.busy")) : undefined;
   const info = await icloudAsk("status");
   icloudInfo = info;
   if (!info.ok || !info.available) {
@@ -16596,19 +16729,40 @@ async function runICloudBackup({ manual = false } = {}) {
   try {
     flushDraft();
     await store.stored();
-    const made = await Capiday.buildCapiday(backupState(), (id) => media.readable(id), { version: UPDATES[0]?.version || "", platform: "ios" });
-    await Capiday.readCapiday(made.blob); // every layer checked before it is handed over
     const now = new Date();
     const name = `Capiday-Auto-${dateKey(now)}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}.capiday`;
+    // The app's "saved / failed" is listened for before the file is finished;
+    // the 5-minute limit counts from when it is handed over (a large streamed
+    // backup takes longer than that to write).
+    let startLimit = () => {};
     const answer = new Promise((resolve) => {
       autoBackupWaiter = resolve;
-      setTimeout(() => {
-        if (autoBackupWaiter !== resolve) return;
-        autoBackupWaiter = null;
-        resolve({ status: "failed", err: "timeout" });
-      }, 300000);
+      startLimit = () =>
+        setTimeout(() => {
+          if (autoBackupWaiter !== resolve) return;
+          autoBackupWaiter = null;
+          resolve({ status: "failed", err: "timeout" });
+        }, 300000);
     });
-    saveBlobAs(made.blob, name);
+    // CAP-204 · Round 8: written to disk in pieces and checked by the app,
+    // which then copies it into the iCloud folder (no Blob in memory). An app
+    // without the streaming bridge (never: page and app ship together) keeps
+    // the earlier way.
+    let made;
+    if (BackupStream.streamShell()) {
+      try {
+        const streamed = await streamCapidayBackup({ kind: "auto", name, snapshot: backupState() });
+        made = { manifest: streamed.manifest, blob: { size: streamed.size } };
+      } catch (error) {
+        autoBackupWaiter = null;
+        throw error;
+      }
+    } else {
+      made = await Capiday.buildCapiday(backupState(), (id) => media.readable(id), { version: UPDATES[0]?.version || "", platform: "ios" });
+      await Capiday.readCapiday(made.blob); // every layer checked before it is handed over
+      saveBlobAs(made.blob, name);
+    }
+    startLimit();
     const result = await answer;
     const at = new Date().toISOString();
     if (result.status === "saved") {
@@ -16674,6 +16828,9 @@ async function restoreFromICloud(name) {
   const ready = await icloudAsk("prepare", { name });
   if (!ready.ok) return toast(t(ready.err === "download" ? "icloud.downloadFailed" : "icloud.unavailable"));
   try {
+    // CAP-204 · Round 8: read in place, a piece at a time (never the whole
+    // file in memory); the app answers byte ranges of the file.
+    if (BackupStream.rangeShell() && ready.size > 0) return await checkRestoreFile(new BackupStream.RangeFile(ready.url, ready.size, { name, type: Capiday.MIMETYPE }));
     const response = await fetch(ready.url);
     if (!response.ok) throw new Error("fetch");
     const blob = await response.blob();

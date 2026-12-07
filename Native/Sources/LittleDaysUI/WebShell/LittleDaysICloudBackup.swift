@@ -24,6 +24,12 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
     weak var webView: WKWebView?
     private let queue = DispatchQueue(label: "capiday.icloud", qos: .utility)
 
+    // CAP-204 · Round 8: a backup being restored is read in place, piece by
+    // piece (LittleDaysSchemeHandler answers byte ranges), so it must not be
+    // pruned meanwhile. Names prepared for a restore are kept until the app
+    // next starts. Touched only on `queue`.
+    private nonisolated(unsafe) static var beingRestored = Set<String>()
+
     nonisolated static func isAutoBackup(_ name: String) -> Bool {
         name.hasPrefix("Capiday-Auto-") && validName(name)
     }
@@ -40,6 +46,15 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
 
     /// The backups folder in the container (created if needed); nil without iCloud.
     nonisolated static func folder() -> URL? {
+        #if DEBUG
+        // Debug builds only (round 8 Simulator tests, which have no iCloud
+        // account): a folder on the Mac stands in for the iCloud folder.
+        if let fake = UserDefaults.standard.string(forKey: "CapidayFakeICloud"), !fake.isEmpty {
+            let folder = URL(fileURLWithPath: fake, isDirectory: true)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return folder
+        }
+        #endif
         guard FileManager.default.ubiquityIdentityToken != nil,
               let root = FileManager.default.url(forUbiquityContainerIdentifier: containerID) else { return nil }
         let folder = root.appendingPathComponent("Documents", isDirectory: true).appendingPathComponent("Backups", isDirectory: true)
@@ -115,7 +130,11 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
                     try FileManager.default.copyItem(at: temporary, to: part)
                     try? FileManager.default.removeItem(at: url)
                     try FileManager.default.moveItem(at: part, to: url)
-                } catch { writeError = error }
+                } catch {
+                    writeError = error
+                    // CAP-204 · Round 8: a copy cut short (iCloud full…) leaves no hidden part behind.
+                    try? FileManager.default.removeItem(at: url.deletingLastPathComponent().appendingPathComponent(".\(name).partial"))
+                }
             }
             let size = (try? destination.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1
             if coordinationError != nil || writeError != nil || size != expected || expected <= 0 {
@@ -142,7 +161,7 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
             if months.insert(month).inserted, let name = item["name"] as? String { keep.insert(name) }
         }
         for item in list {
-            guard let name = item["name"] as? String, !keep.contains(name) else { continue }
+            guard let name = item["name"] as? String, !keep.contains(name), !beingRestored.contains(name) else { continue }
             let url = folder.appendingPathComponent(name)
             var error: NSError?
             NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &error) { try? FileManager.default.removeItem(at: $0) }
@@ -164,7 +183,9 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
             for _ in 0..<120 {
                 let status = try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus
                 if status == .current || (status == nil && FileManager.default.fileExists(atPath: url.path)) {
-                    Task { @MainActor in self.reply(["id": id, "cmd": "prepare", "ok": true, "url": "\(LittleDaysWebResources.scheme)://\(LittleDaysWebResources.host)/__icloud/\(name)"]) }
+                    Self.beingRestored.insert(name)
+                    let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                    Task { @MainActor in self.reply(["id": id, "cmd": "prepare", "ok": true, "size": size, "url": "\(LittleDaysWebResources.scheme)://\(LittleDaysWebResources.host)/__icloud/\(name)"]) }
                     return
                 }
                 Thread.sleep(forTimeInterval: 0.5)

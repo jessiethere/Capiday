@@ -94,3 +94,65 @@ python3 prototypes/cap204-streaming-backup/serve.py 8090     # 单独的网址�
 ```
 
 结果写在 `serve.py` 旁边的 `results.jsonl`（或 `CAP204_LOG` 指定的文件；本轮在 scratchpad，不进仓库）。模拟器驱动和内存采样脚本在本轮的 scratchpad（`cap204-sim.py`），只用 `xcrun simctl openurl / terminate` 和 `footprint`。
+
+## 8. 第 8 轮 · 正式实现（2026-12-07，V10.120 / 0.3.0 (17)）
+
+Founder 批准：iOS 外壳原生分段写入、临时文件、写完校验、校验后原子改名、失败 / 取消 / 中断后安全清理。下面的数字**全部是正式代码在模拟器上新测的**（不是第 7 轮原型的数字）。**没有任何 iPhone 真机结果**：CAP-204 保持 P1，状态 Pending Physical iPhone Verification。
+
+### 8.1 怎么做的
+
+| 步骤 | 在哪 | 做什么 |
+|---|---|---|
+| 拍快照 | `app.js` `streamCapidayBackup` | 开始时**一次**取下手帐 + 没写完的写一句草稿 + 隐私设置（`backupState()`，深拷贝）；之后再编辑不影响这份备份。快照里提到的媒体 id 被「扣住」（`media.holdForBackup`）：备份进行时删除它们（丢弃回忆书、取消导入）会**等备份结束**才执行；没被提到的照常删。媒体记录按 id 只写一次、不改写（put-once），所以扣住 = 内容不变。 |
+| 写 | `capiday-format.mjs` `writeCapiday` → `backup-stream.mjs` `openNativeSink` | 和以前同一个 `.capiday` 1.0（stored ZIP，`buildCapiday` 现在就是 `writeCapiday` + 内存 sink，逐字节相同）。一片一片交出；sink 攒成 4 MB 一段，每段是**自己独占 buffer 的 Uint8Array**（`ownBytes` / `slice`，处理 WebKit subarray 把整个 buffer 写出去的问题），base64（`Uint8Array.toBase64`，没有时用 FileReader）后经 `capidayBackupStream`（`WKScriptMessageHandlerWithReply`）交给外壳，**等外壳回答写进磁盘后才发下一段**——任何时候最多一段在路上。 |
+| 落盘 | `LittleDaysBackupStream.swift` → LittleDaysCore `CapidayBackupWriter` | 开始前检查空间（预计大小 + 64 MB，`volumeAvailableCapacityForImportantUsage`），不够直接说，不开始。每段按序号追加到 `tmp/capiday-backup/<名字>.partial`（自动备份：`tmp/capiday-auto/`）；序号不对、大小不对、名字不合规都拒绝。 |
+| 校验 | `CapidayBackupCheck.verify` | `synchronize` + 关闭后**从磁盘重新读一遍**（每次 1 MB，`autoreleasepool`）：结尾目录必须在最后 22 字节；中央目录和每个本地头的每个字段（版本、标志、时间、大小、名字长度、额外字段、注释、属性）；条目从 0 开始首尾相接、`mimetype` 在第一个；每个条目 CRC-32（zlib）；`state.json` 和每个媒体的 SHA-256（CryptoKit）对上 manifest；header 和 manifest 的 backupId 一致；媒体数对上。单元测试把一个合成备份**在每个字节处截断（10,108 种）和每个字节翻转一位（10,109 种）**，全部被拒。 |
+| 改名 | `CapidayBackupWriter.finish` | 只有校验通过，`.partial` 才在同一目录里改成真正的名字（原子）；校验不过就删掉，回答 `verify`。 |
+| 交出 | `handOn` | 手动：现有的「存到文件」面板（`offerBackup`，和以前一样的确认与结果文字）；自动：`LittleDaysICloudBackup.save`（先复制成隐藏的 `.名字.partial`，成功才替换；复制中断时这个隐藏文件现在也删掉）。 |
+| 清理 | `clearLeftovers` / `abandon` / 看门狗 | App 启动时删掉两个临时目录里的 `.partial` 和没交出去的临时副本（只在 App 自己的 `tmp/` 里，用户存好的备份不在这里）；网页进程结束时丢弃正在写的；2 分钟没收到新的一段也丢弃。 |
+| 一次一个 | 页面 `backupRunning` + `manualBackupBusy`，外壳 `busy` | 再点「备份」或自动备份正好开始：不会开第二个。 |
+| 不悄悄退回旧办法 | `runStreamedBackup` | App 说不行（空间、写入、校验、忙）就照实告诉用户并说明手帐没有改动；**不会**改用把整份文件放在内存里的旧办法。浏览器 / 固定链接没有这个外壳，仍用原来的方式。 |
+
+**哪些备份走分段写入**：iPhone App 里媒体超过 **32 MiB** 的手动备份，以及**所有**自动（iCloud）备份。原来的分界是 100 MiB（以下用 JSON），但本轮实测 100 MB 媒体时 JSON 方式网页进程峰值约 **1.1 GB**（构建 16：1089 MB；构建 17 改分界前：1036 / 1136 MB），对内存小的 iPhone 已有风险，所以 App 里从 32 MiB 起也分段写。32 MiB 以下仍是 JSON（小、快、旧版也能读）。两种格式所有现有版本都能恢复。
+
+**格式不变**：同样输入（固定 backupId 和时间）下，构建 16 的 `buildCapiday` 和本轮的写法**逐字节相同**；构建 16 的读取器读本轮做的 1 GB 备份：40 / 40 个媒体、全部 CRC 和 SHA-256 通过（2.5 秒）；本轮读取器读构建 16 做的备份：完整、草稿和隐私设置都在（node，合成数据）。
+
+### 8.2 恢复：本轮发现并修好的问题（从 iCloud 自动备份恢复）
+
+测正式实现时同时测了恢复，发现**原来从 iCloud 恢复要把整个备份文件读进网页**（`fetch` → `response.blob()`，外壳一次把整个文件推给网页），网页进程峰值约为文件大小的 **2 倍**（3 GB 备份时 6.1 GB）。模拟器没有内存上限所以都成功了，但在 iPhone 上 1 GB 左右的备份很可能恢复到一半网页进程就被结束（恢复中断时有日志和快照，手帐会回到恢复前，**不会损坏**；但备份恢复不了）。这是**已有的问题**（第 7 轮及以前都这样），本轮一起修：
+
+- 外壳的 `littledays://app/__icloud/<名字>` 现在支持 `Range: bytes=a-b`（每次最多 32 MB，`CapidayByteRange.parse`，有单元测试），从磁盘只读那一段，回答 206。
+- 页面用 `RangeFile`（`backup-stream.mjs`）代替整份 Blob：恢复只用到 `size` / `slice` / `arrayBuffer` / `text`，每次读 8 MB，长度不对就报错（不会猜）。读取器、校验和恢复流程完全不变。
+- 准备恢复的那个 iCloud 文件在本次 App 运行期间**不会被自动备份的清理删掉**（以前整份在内存里不需要；现在是边读边用）。
+
+### 8.3 实测（iOS 27.2 模拟器 · iPhone 17 Pro 设备类型 · Debug 构建 · 合成 25 MB「视频」）
+
+方法：专用模拟器（"Capiday R8 Bench B17" / "… B16"），每个大小都重装 App、播种合成数据，`-LittleDaysCheck` 在 App 里点同样的按钮（备份我的手帐 → 开始；现在备份；从 iCloud 恢复 → 选 → 继续 → 确认）；宿主 `footprint` 每 0.4 秒量 App 进程、WebContent、Networking 的 `phys_footprint`（峰值取 `phys_footprint_peak`）。iCloud 用 DEBUG 参数 `-CapidayFakeICloud` 换成 Mac 上的文件夹；手动备份用 `-CapidayBenchKeep` 把校验过的文件移到 Mac 文件夹（代替「存到文件」面板，只在 Debug 构建里有）。空闲基线：WebContent 173 – 180 MB、App 27 MB、Networking 85 MB。
+
+**手动备份（峰值 MB；构建 16 = 旧办法）**
+
+| 媒体 | 构建 16 WebContent / Networking | 构建 17 WebContent / App / Networking | 构建 17 用时 | 输出 |
+|---|---|---|---|---|
+| 100 MB | 1089 / 304（JSON） | 1036 – 1136 / 27 / 277 – 302（JSON，改 32 MiB 分界前；改后见 8.4） | 0.5 s | — |
+| 500 MB | 2110 / 1011 | 449 – 582 / 40 / 86 – 105 | 2.3 – 2.4 s | 524,313,780 B（校验通过） |
+| 1 GB | 3648 / 2012 | 425 – 582 / 40 / 110 – 112 | 4.5 s | 1,048,625,421 B |
+| 1.5 GB | **网页进程崩溃**（2916） | 450 – 525 / 40 / 111 – 135 | 6.8 – 8.1 s | 1,572,937,061 B |
+| 2 GB | **崩溃**（4510） | 451 / 40 / 101 – 103 | 8.7 – 9.3 s | 2,097,248,701 B |
+| 3 GB | **崩溃**（4911） | 508 – 550 / 40 – 42 / 88 – 111 | 13.8 – 15.2 s | 3,145,872,085 B |
+
+**自动（iCloud）备份**：构建 17 WebContent 304 – 650、App 40 – 43、Networking 86 – 131；100 MB 0.6 s … 3 GB 13.8 – 14.5 s；全部「已保存」。
+
+**从 iCloud 恢复（含预览和逐个文件写回、每个文件 SHA-256 对照播种时记下的值）**
+
+| 备份 | 修前 WebContent / Networking | 修后 WebContent / App / Networking | 修后用时（预览） | 核对 |
+|---|---|---|---|---|
+| 100 MB | 350 / 195 | 300 / 40 / 84 | 0.6 s（0.3） | 4 / 4 |
+| 500 MB | 1137 / 588 | 308 / 40 / 85 | 2.5 s（1.5） | 20 / 20 |
+| 1 GB | 2112 / 1091 | 326 / 40 / 85 | 4.6 s（3.0） | 40 / 40 |
+| 1.5 GB | 3095 / 1589 | 318 / 40 / 85 | 6.6 s（4.4） | 60 / 60 |
+| 2 GB | 4078 / 2120 | 324 / 40 / 85 | 9.0 s（5.9） | 80 / 80 |
+| 3 GB | 6137 / 3105 | 376 / 42 / 112 | 16.6 s（10.1） | 120 / 120 |
+
+「整体内存压力」：同一时刻三个进程加起来的最大值，构建 17 备份 507 – 738 MB、恢复（修后）335 – 474 MB；构建 16 备份 1 GB 时 2973 MB。模拟器用的是 Mac 的内存，**不代表 iPhone 的上限**；用时也是 Mac 的磁盘速度。
+
+**没测到的**：从「文件」里选备份恢复（系统文件面板无法在无界面脚本里操作；那里拿到的是磁盘上的文件，读取器按段 `slice`，预计不会整份读入，**未实测**）；真机。

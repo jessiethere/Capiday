@@ -47,15 +47,19 @@ function u16(view, at, v) {
 function u32(view, at, v) {
   view.setUint32(at, v >>> 0, true);
 }
-class StoreZip {
-  constructor() {
-    this.parts = [];
+// CAP-204 · Round 8: one writer for both ways of making the file. It hands
+// every piece, in order, to `sink.write(Uint8Array)`; buildCapiday's sink
+// keeps the pieces and joins them into one Blob (the file in memory, as
+// before), the streaming sink (js/backup-stream.mjs) sends them to the iPhone
+// app, which appends them to a file on disk. Same pieces, same bytes.
+class ZipWriter {
+  constructor(sink) {
+    this.sink = sink;
     this.offset = 0;
     this.entries = [];
   }
-  add(name, bytes) {
+  async add(name, bytes, crc = crc32(bytes)) {
     const nameBytes = enc.encode(name);
-    const crc = crc32(bytes);
     if (this.offset + 30 + nameBytes.length + bytes.length > MAX_ZIP32) throw fail("too-large");
     const head = new Uint8Array(30 + nameBytes.length);
     const v = new DataView(head.buffer);
@@ -72,12 +76,14 @@ class StoreZip {
     u16(v, 28, 0);
     head.set(nameBytes, 30);
     this.entries.push({ nameBytes, crc, size: bytes.length, offset: this.offset });
-    this.parts.push(head, bytes);
+    await this.sink.write(head);
+    await this.sink.write(bytes);
     this.offset += head.length + bytes.length;
   }
-  finish(type = MIMETYPE) {
+  async finish() {
     const start = this.offset;
     let size = 0;
+    const recs = [];
     for (const e of this.entries) {
       const rec = new Uint8Array(46 + e.nameBytes.length);
       const v = new DataView(rec.buffer);
@@ -94,10 +100,11 @@ class StoreZip {
       u16(v, 28, e.nameBytes.length);
       u32(v, 42, e.offset);
       rec.set(e.nameBytes, 46);
-      this.parts.push(rec);
+      recs.push(rec);
       size += rec.length;
     }
     if (start + size + 22 > MAX_ZIP32 || this.entries.length > 0xffff) throw fail("too-large");
+    for (const rec of recs) await this.sink.write(rec);
     const end = new Uint8Array(22);
     const v = new DataView(end.buffer);
     u32(v, 0, 0x06054b50);
@@ -105,8 +112,8 @@ class StoreZip {
     u16(v, 10, this.entries.length);
     u32(v, 12, size);
     u32(v, 16, start);
-    this.parts.push(end);
-    return new Blob(this.parts, { type });
+    await this.sink.write(end);
+    return start + size + 22;
   }
 }
 
@@ -128,21 +135,26 @@ function counts(state) {
 }
 
 /**
- * Build a `.capiday` file from the journal.
+ * Write a `.capiday` file, piece by piece, into `sink` (sink.write(Uint8Array)
+ * → Promise, called in file order). At most one media file is held at a time.
  * readMedia(id) → a media record ({ bytes: ArrayBuffer | blob, mime, kind, … }) or null.
- * Returns { blob, manifest }. Media that can't be read are listed in
+ * Returns { manifest, size }. Media that can't be read are listed in
  * manifest.missing (complete: false); remembered-only references (covers'
  * memo, the wall's hidden list) go in when present and are never "missing".
+ * `shouldStop()` is asked between files (cancel): when it says yes, the
+ * write stops with error.code "cancelled".
  */
-export async function buildCapiday(state, readMedia, { app = "Capiday", version = "", platform = "web", now = new Date(), onProgress = null } = {}) {
-  const zip = new StoreZip();
-  const backupId = crypto.randomUUID();
+export async function writeCapiday(state, readMedia, sink, { app = "Capiday", version = "", platform = "web", now = new Date(), onProgress = null, shouldStop = null, backupId = crypto.randomUUID() } = {}) {
+  const zip = new ZipWriter(sink);
   const createdAt = now.toISOString();
   const writer = { app, version, platform };
-  zip.add("mimetype", enc.encode(MIMETYPE));
-  zip.add("header.json", enc.encode(JSON.stringify({ format: "capiday-backup", formatVersion: FORMAT_VERSION, backupId, createdAt, writer })));
+  const stop = () => {
+    if (shouldStop?.()) throw fail("cancelled");
+  };
+  await zip.add("mimetype", enc.encode(MIMETYPE));
+  await zip.add("header.json", enc.encode(JSON.stringify({ format: "capiday-backup", formatVersion: FORMAT_VERSION, backupId, createdAt, writer })));
   const stateBytes = enc.encode(JSON.stringify(state));
-  zip.add("state.json", stateBytes);
+  await zip.add("state.json", stateBytes);
   const required = mediaReferences(state);
   const remembered = [...mediaReferences(state, null, { memo: true })].filter((id) => !required.has(id));
   const media = [];
@@ -150,6 +162,7 @@ export async function buildCapiday(state, readMedia, { app = "Capiday", version 
   let mediaBytes = 0;
   const ids = [...required, ...remembered];
   for (let i = 0; i < ids.length; i++) {
+    stop();
     const id = ids[i];
     const optional = !required.has(id);
     let record = null;
@@ -164,15 +177,20 @@ export async function buildCapiday(state, readMedia, { app = "Capiday", version 
     const mime = String(record?.mime || record?.blob?.type || "");
     if (!record || !bytes || !bytes.length || !MEDIA_MIME.test(mime) || !/^[A-Za-z0-9-]{1,64}$/.test(id)) {
       if (!optional) missing.push({ id, kind: record?.kind || "", reason: record ? "unreadable" : "not-found" });
+      onProgress?.(i + 1, ids.length, mediaBytes);
       continue;
     }
     const path = `media/${id}.${extOf(mime)}`;
-    zip.add(path, bytes);
+    const sha256 = await sha256Hex(bytes);
+    await zip.add(path, bytes);
     const { bytes: _b, blob: _l, ...rest } = record;
-    media.push({ id, path, kind: kindOf(mime, record.kind), mime, size: bytes.length, sha256: await sha256Hex(bytes), record: rest });
+    media.push({ id, path, kind: kindOf(mime, record.kind), mime, size: bytes.length, sha256, record: rest });
     mediaBytes += bytes.length;
-    onProgress?.(i + 1, ids.length);
+    bytes = null; // let go before the next file
+    record = null;
+    onProgress?.(i + 1, ids.length, mediaBytes);
   }
+  stop();
   const manifest = {
     format: "capiday-backup",
     formatVersion: FORMAT_VERSION,
@@ -187,8 +205,19 @@ export async function buildCapiday(state, readMedia, { app = "Capiday", version 
     missing,
     totals: { mediaCount: media.length, mediaBytes, referencedCount: required.size },
   };
-  zip.add("manifest.json", enc.encode(JSON.stringify(manifest)));
-  return { blob: zip.finish(), manifest };
+  await zip.add("manifest.json", enc.encode(JSON.stringify(manifest)));
+  const size = await zip.finish();
+  return { manifest, size };
+}
+
+/**
+ * Build a `.capiday` file in memory (the browser / pinned link, and every
+ * build before round 8). Returns { blob, manifest }.
+ */
+export async function buildCapiday(state, readMedia, options = {}) {
+  const parts = [];
+  const { manifest } = await writeCapiday(state, readMedia, { write: async (bytes) => void parts.push(bytes) }, options);
+  return { blob: new Blob(parts, { type: MIMETYPE }), manifest };
 }
 
 // ---------- reading ----------

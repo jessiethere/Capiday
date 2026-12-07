@@ -278,8 +278,29 @@ export class MediaStore {
   // used anywhere — an import that was cancelled, or a new memory book the
   // person chose not to keep. The caller checks the references first; this is
   // never used to clean up older files (they stay, for undo and restore).
+  // CAP-204 · Round 8 · Snapshot consistency: while a backup is being
+  // written, the files its snapshot names are held — a removal of one of them
+  // (a memory book discarded, an import cancelled) waits until the backup
+  // has finished, so the backup never names a file it can no longer read.
+  // Files the snapshot does not name are removed as before.
+  holdForBackup(ids) {
+    this.backupHold = new Set([...(this.backupHold || []), ...ids]);
+  }
+  releaseBackupHold() {
+    const waiting = [...(this.backupDeferred || [])];
+    this.backupHold = null;
+    this.backupDeferred = null;
+    return waiting;
+  }
   async remove(ids) {
-    const list = [...new Set(ids)].filter(Boolean);
+    let list = [...new Set(ids)].filter(Boolean);
+    if (this.backupHold?.size) {
+      const held = list.filter((id) => this.backupHold.has(id));
+      if (held.length) {
+        this.backupDeferred = new Set([...(this.backupDeferred || []), ...held]);
+        list = list.filter((id) => !this.backupHold.has(id));
+      }
+    }
     if (!list.length) return 0;
     await this.open();
     await new Promise((resolve, reject) => {
