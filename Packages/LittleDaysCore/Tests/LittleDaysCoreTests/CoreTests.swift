@@ -234,6 +234,13 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(tagged.phoneVariant, 2)
         XCTAssertEqual(tagged.dateTag?.custom, "2026-12-01")
         XCTAssertNil(paperPage.dateTag)
+        // Round 9 (CAP-233): where a 今日灵感 page's question sits — optional;
+        // pages made before have none, and it survives a round trip.
+        let reflect = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"m4","title":"晚霞像橘子汽水","body":"","captureDate":"2026-12-07","prompt":{"id":"q1","text":"今天有什么小事让你觉得还不错？"},"promptSpot":{"y":24.5,"rule":31.2}}"#.utf8))
+        XCTAssertEqual(reflect.promptSpot?.y, 24.5)
+        XCTAssertEqual(reflect.promptSpot?.rule, 31.2)
+        XCTAssertEqual(try JSONDecoder().decode(JournalMoment.self, from: JSONEncoder().encode(reflect)).promptSpot, reflect.promptSpot)
+        XCTAssertNil(tagged.promptSpot)
         // V10.112 (CAP-E006 / CAP-063): a book's page shape, square pages and
         // looks chosen by hand — all optional; older books and pages have none.
         XCTAssertNil(plain.pageRatio)

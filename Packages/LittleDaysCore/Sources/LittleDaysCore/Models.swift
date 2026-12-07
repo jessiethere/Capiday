@@ -574,6 +574,11 @@ public struct JournalMoment: Codable, Identifiable, Equatable {
     public var savedAt: String?
     /// V10.80: the 每日一问 this page answers (shown as a small line); nil = none.
     public var prompt: JournalPrompt?
+    /// Round 9 (CAP-233): on a 今日灵感 page laid out from round 9 on, where
+    /// its question sits (top, % of the page height) and the light rule under
+    /// it; the question is then shown centred. nil = the small line at the top
+    /// (every page made before). Optional; older builds ignore it.
+    public var promptSpot: ReflectionPromptSpot?
     /// V2 · a story page of the book: its story's id, the part (0…), and
     /// "moment" / "day" / "book".
     public var storyId: String?
@@ -608,6 +613,13 @@ public struct PageRatioOrigin: Codable, Equatable {
     /// Round 6 (CAP-165): how much the first fit scaled the page (optional;
     /// older origins have none). Used to map moved items back to the original shape.
     public var scale: Double?
+}
+
+/// Round 9 (CAP-233) · the question's place on a 今日灵感 page (% of the
+/// page height): its top, and the light rule between it and the answer.
+public struct ReflectionPromptSpot: Codable, Equatable {
+    public var y: Double
+    public var rule: Double?
 }
 
 /// V10.80 · 每日一问 / Daily prompt: the question's id in the app's question

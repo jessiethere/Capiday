@@ -7712,6 +7712,9 @@ function layoutStoryPage(target, isCover, date = null) {
   if (!isCover && target.pageRatio === "1:1") Ratio.refitLayers(target, "1:1", "4:5");
   const styleNotes = isCover ? new Set() : applyBookStyleLook(target, bs, { keepBg, ...(bookStyleRun || {}), auto: true });
   if (result) result.styleNotes = styleNotes;
+  // Round 9 (CAP-233): a 今日灵感 page laid out this way keeps its look when it
+  // is laid out again (the date shown or hidden, a new shape, 换个排版).
+  if (!isCover && target.prompt && target.promptSpot) layoutReflectionPage(target);
   target.layoutEdited = false;
   // V10.34: how this page did against the quality rules (kept on the story while it is made, not in the data).
   if (!isCover && story && result.quality && editor && findMoment(editor, target.id) === target) (story.quality ||= {})[target.id] = result.quality;
@@ -9423,6 +9426,10 @@ function buildJotMoment(j = jot, { book = j.book } = {}) {
   // V10.112 (CAP-E006): 写一句 / 每日一问 pages take the journal's shape (9:16 in new journals).
   Ratio.setPageRatio(moment, newPageRatioFor(book));
   if (j.prompt) moment.prompt = { id: j.prompt.id, text: j.prompt.text };
+  // Round 9 (CAP-233): a 今日灵感 page shows its day at the bottom — the date
+  // tag every page can have (shown or hidden for the page or the whole book
+  // in 日期, in the app's language). Its day is the day it answers.
+  if (j.prompt && DateTag.validDate(j.date)) moment.captureDate = j.date;
   j.photos.forEach((p, order) => moment.layers.push(photoLayer(p.reference, p.name, { ...photoTimeFields(p, order), ...(p.aspect ? { aspect: Math.round(p.aspect * 1000) / 1000 } : {}) })));
   if (j.voice) {
     const clip = { id: id(), kind: "audio", name: j.voice.name || t("media.voiceName"), mime: j.voice.mime || "", size: j.voice.size || 0, duration: j.voice.duration || 0, source: `media:${j.voice.mediaId}`, poster: "", origin: "recording" };
@@ -9435,58 +9442,115 @@ function buildJotMoment(j = jot, { book = j.book } = {}) {
 }
 // Round 8 (CAP-233, Founder): a page answering 今日灵感 with only words, a
 // voice note, or both used the ordinary story layout, which knows nothing of
-// the question: on 9:16 everything sat in the top fifth of the page; on 4:5
-// and 1:1 the words were at the top, the voice card at the bottom and the
-// middle empty. Now the question stays the small line at the top (context)
-// and the answer is the page's centre of attention: short words larger and
-// centred, a little above the middle; a voice note right under them (or
-// alone, in the middle). Long words and pages with photos or videos keep
-// the usual layout (photos already give a page its shape; long words fill
-// it, and 接到下一页 handles more). Only when the page is made: a page
-// changed by hand is never laid out again (layoutEdited), and pages made
-// before are not touched. Not a fixed template — it follows what the page
-// holds and its shape.
-const REFLECT_TOP = 15; // % of the height: under the question line
-const REFLECT_BOTTOM = 90;
+// the question. Round 9 (Founder's visual brief): a page worth keeping, not a
+// form or a chat — the question centred at the head, soft and readable (in
+// the app's language, drawn by the page), a light rule, then the answer as
+// the page's subject in a plain modern 黑体 (the system's PingFang / SF, the
+// `hei` face every page already offers: no font fetched): short answers
+// larger, by how much room the page shape gives (9:16 gives more); long ones
+// at a comfortable reading size with more line spacing. The voice note right
+// under the words (or in their place). The day at the bottom — the page's
+// date tag, shown or hidden for the page or the whole book (日期), in the
+// app's language. No card, no border, no labels, no stickers. Only when the
+// page is made, or laid out again by the person (换个排版, 日期, a new shape):
+// a page changed by hand (layoutEdited) and pages made before are never laid
+// out again. Photos and videos keep the usual layout (round 9, phase C).
+const REFLECT = {
+  qSize: 13, // the question (design points: 13 / 320 of the page width)
+  qWidth: 76, // % of the page width
+  qLine: 1.45, // its line height (styles.css .canvas-prompt.is-reflect)
+  aLine: 1.55, // the answer's line height (styles.css .reflect-page)
+  ink: "#2F2A26",
+  soft: "#8A8072",
+};
+const reflectFit = new WeakMap(); // page → its answer fitted its place (not stored)
+// Height of words in page widths, at line height `lh` (measured in their real
+// face when it is there; counted otherwise).
+function reflectWordsWidths(text, size, width, fontId, weight, lh) {
+  if (!String(text || "").trim()) return 0;
+  const measured = measureWords(String(text), size, width, fontId, weight);
+  if (Number.isFinite(measured) && measured > 0) return (measured / 100) * (1 / PAGE_RATIO) * (lh / 1.35);
+  const em = Math.min(60, Math.max(10, size)) / 320;
+  let lines = 0;
+  for (const para of String(text).split("\n")) lines += Ratio.lineCount(para, ((width / 100) / em) * 0.95);
+  return lines * lh * em;
+}
+// The answer's sizes to try, largest first (design points), by its length.
+function reflectSizes(text, tall) {
+  const n = [...text.trim()].length;
+  const lines = text.trim().split("\n").length;
+  const up = (list) => (tall ? list.map((x) => Math.min(44, Math.round(x * 1.12))) : list);
+  if (lines === 1 && n <= 8) return { sizes: up([40, 36, 32, 28]), short: true, maxLines: 2 };
+  if (lines === 1 && n <= 18) return { sizes: up([34, 30, 28, 26]), short: true, maxLines: 3 };
+  if (lines <= 2 && n <= 40) return { sizes: up([27, 25, 23, 21]), short: true, maxLines: 4 };
+  if (n <= 120) return { sizes: [20, 19, 18, 17], short: false };
+  return { sizes: [17, 16, 15], short: false };
+}
 function layoutReflectionPage(m) {
   const layers = m.layers || [];
-  if (layers.some((l) => l.kind === "photo" || l.kind === "video")) return;
+  reflectFit.delete(m);
+  // Photos and videos keep the usual layout (phase C) and the small line.
+  if (layers.some((l) => (l.kind === "photo" && l.mediaRef) || l.kind === "video")) return void delete m.promptSpot;
   const words = jotTitleLayer(m);
   const voice = layers.find((l) => l.kind === "audio");
-  if (!words && !voice) return;
-  // Kept so a page that would no longer fit goes back to the usual layout.
-  const before = layers.map((l) => ({ l, x: l.x, y: l.y, fontSize: l.fontSize, align: l.align, rotation: l.rotation }));
-  const restore = () => before.forEach((k) => Object.assign(k.l, { x: k.x, y: k.y, fontSize: k.fontSize, align: k.align, rotation: k.rotation }));
-  const aspect = Ratio.aspectOf(Ratio.ratioKey(m));
+  if (!words && !voice) return void delete m.promptSpot;
+  // No stickers on these pages (the brief: no decoration for its own sake).
+  m.layers = layers.filter((l) => !l.deco);
+  const aspect = Ratio.aspectOf(Ratio.ratioKey(m)); // width / height
+  const tall = aspect < 0.7;
   const pct = (widths) => widths * aspect * 100; // page widths → % of the height
-  const text = String(words?.text || "");
-  // Short words (one thought, no paragraphs) are larger and centred.
-  if (words && !text.includes("\n") && [...text].length <= 40) {
-    words.fontSize = Math.min(30, Math.round((Number(words.fontSize) || 18) * ([...text].length <= 16 ? 1.35 : 1.15)));
-    words.align = "center";
-  }
-  const wordsH = words ? pct(Ratio.wordsHeight(words, m)) : 0;
-  const voiceH = voice ? pct(0.12) : 0;
-  const gap = words && voice ? 4 : 0;
-  const total = wordsH + gap + voiceH;
-  if (total > REFLECT_BOTTOM - REFLECT_TOP) return restore(); // long words: the usual layout
-  let y = Math.max(REFLECT_TOP, REFLECT_TOP + (REFLECT_BOTTOM - REFLECT_TOP) * 0.45 - total / 2);
   const round = (n) => Math.round(n * 100) / 100;
+  // The question, as tall as it is in either language (it follows the app's).
+  // It is drawn with a little letter spacing (0.04em, about 7% of a line of
+  // 35 letters), so it is measured narrower: a line that only just fits
+  // would otherwise wrap and run into the rule.
+  const qH = Math.max(
+    ...["zh", "en"].map((lang) => pct(reflectWordsWidths(Prompts.pagePromptText(m, lang), REFLECT.qSize, REFLECT.qWidth / 1.12, "hei", 400, REFLECT.qLine))),
+  );
+  const date = m.layers.find((l) => l.kind === "text" && l.bind === "date");
+  const top = tall ? 9 : 8;
+  const bottom = date ? (tall ? 89 : 87) : 93;
+  const gapQ = tall ? 3.2 : 3.6; // question → rule → answer
+  const voiceH = voice ? pct(0.13) : 0;
+  const gapV = words && voice ? (tall ? 3 : 4) : 0;
+  const bs = bookOfPage(m)?.bookStyle || {};
+  const text = String(words?.text || "");
+  let aH = 0;
+  let fits = true;
   if (words) {
-    words.x = 50;
-    words.y = round(y + wordsH / 2);
-    y += wordsH + gap;
+    const { sizes, short, maxLines } = reflectSizes(text, tall);
+    const width = short ? 80 : 84;
+    const font = bs.font ? words.fontId : "hei";
+    const weight = short ? 500 : 400;
+    const room = bottom - top - qH - 2 * gapQ - gapV - voiceH;
+    let size = sizes.at(-1);
+    for (const s of sizes) {
+      const h = pct(reflectWordsWidths(text, s, width, font, weight, REFLECT.aLine));
+      const lines = h / pct((s / 320) * REFLECT.aLine);
+      if (h <= room && (!maxLines || lines <= maxLines + 0.2)) {
+        size = s;
+        break;
+      }
+    }
+    aH = pct(reflectWordsWidths(text, size, width, font, weight, REFLECT.aLine));
+    fits = aH <= room + 0.5;
+    Object.assign(words, { fontSize: size, fontId: font, weight, w: width, align: short && !text.includes("\n") ? "center" : "left", color: words.color && bs.color ? words.color : REFLECT.ink, rotation: 0, scale: 1, x: 50 });
   }
-  if (voice) {
-    voice.x = 50;
-    voice.y = round(y + voiceH / 2);
-    voice.rotation = 0;
+  const group = qH + 2 * gapQ + aH + gapV + voiceH;
+  // Above the middle when there is room to spare (a page's optical centre);
+  // from the top when the answer fills the page.
+  let y = top + Math.max(0, (bottom - top - group) * (tall ? 0.4 : 0.42));
+  m.promptSpot = { y: round(y), rule: round(y + qH + gapQ) };
+  y += qH + 2 * gapQ;
+  if (words) {
+    words.y = round(y + aH / 2);
+    y += aH + gapV;
   }
-  // The time line goes with the answer (just above it), not left at the top.
-  const time = layers.find((l) => l.kind === "text" && l.bind === "time");
-  if (time && words) time.y = round(Math.max(REFLECT_TOP - 4, words.y - wordsH / 2 - 4));
-  // Never make words that fitted spill onto another page.
-  if (!jotWordsFit(m)) restore();
+  if (voice) Object.assign(voice, { x: 50, y: round(y + voiceH / 2), rotation: 0 });
+  if (date) Object.assign(date, { x: 50, y: tall ? 94 : 93, w: 70, align: "center", fontId: DateTag.DATE_TAG_FONT, fontSize: 10, weight: 400, spacing: 0.6, color: REFLECT.soft, rotation: 0, scale: 1 });
+  // The time line has no place here (the date says the day).
+  m.layers = m.layers.filter((l) => !(l.kind === "text" && l.bind === "time"));
+  reflectFit.set(m, fits);
 }
 // V10.113 (CAP-065): words longer than one page continue on the pages after
 // it (the same day and journal, in order), cut between sentences — never cut
@@ -9496,6 +9560,8 @@ function jotTitleLayer(m) {
   return (m.layers || []).find((l) => l.kind === "text" && l.bind === "title" && String(l.text || "").trim());
 }
 function jotWordsFit(m) {
+  // Round 9 (CAP-233): a 今日灵感 page knows whether its answer fitted its place.
+  if (reflectFit.has(m)) return reflectFit.get(m);
   const line = jotTitleLayer(m);
   if (!line) return true;
   if (m.pageRatio === PHONE_RATIO) return Number(line.fontSize) >= JOT_PHONE_MIN;
@@ -9549,7 +9615,9 @@ function jotMoments(j = jot, opts = {}) {
   let texts = null,
     parts = null;
   try {
-    if (first.pageRatio === PHONE_RATIO) texts = jotPhoneTexts(j, opts);
+    // Round 9 (CAP-233): a 今日灵感 answer with no photos is cut against its own
+    // layout (the question and the rule above it), sentence by sentence.
+    if (first.pageRatio === PHONE_RATIO || (first.promptSpot && !visualLayers(first).length)) texts = jotPhoneTexts(j, opts);
     else {
       const photos = visualLayers(first);
       const day = new Date(`${j.date}T12:00:00`);
@@ -10488,6 +10556,8 @@ function jotToStudio(picked = "") {
     if (m === editor) return;
     Object.assign(m, { title: built.title, layers: built.layers, media: built.media, layoutTemplate: built.layoutTemplate, layoutStyle: built.layoutStyle, layoutVariant: 0, template: built.template });
     if (built.prompt) m.prompt = built.prompt;
+    if (built.promptSpot) m.promptSpot = built.promptSpot;
+    if (built.captureDate && !m.captureDate) m.captureDate = built.captureDate;
     if (built.backdrop) m.backdrop = built.backdrop;
   });
   flushDraft();

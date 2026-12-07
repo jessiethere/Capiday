@@ -33360,3 +33360,36 @@ button[data-action="greeting-name"]::after {
   text-align: center;
   text-wrap: balance;
 }
+
+
+/* Round 9 (CAP-233): a 今日灵感 page — the question centred at its head, soft
+   and readable (the system 黑体), a light rule under it, the answer below in
+   more generous line spacing. Only pages laid out from round 9 on
+   (promptSpot); the small line at the top stays on every page made before. */
+.journal-canvas .canvas-prompt.is-reflect {
+  left: 12%;
+  right: 12%;
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  font-size: calc(13cqw / 3.2);
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  text-align: center;
+  color: var(--t-8a8072, #8a8072);
+  text-wrap: balance;
+}
+.journal-canvas .canvas-prompt-rule {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  width: 8%;
+  height: 0;
+  border-top: max(1px, 0.28cqw) solid rgba(47, 42, 38, 0.2);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.journal-canvas.reflect-page .bound-text:has(> .layer-text[data-bind="title"]) {
+  line-height: 1.55;
+}
+.journal-canvas.reflect-page .bound-text:has(> .layer-text[data-bind="title"]) .layer-text {
+  text-wrap: pretty;
+}

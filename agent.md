@@ -103,6 +103,21 @@
 
 ## 更新日志
 
+### 2026-12-07 — V10.122 第 9 轮 B 阶段：今日灵感页面的视觉层（CAP-233）
+
+- **需求**：Founder 第 9 轮 B：问题居中、柔和、可读；问题和回答之间一条轻分隔；回答是视觉主体（短回答更大、长回答字号舒适行距宽松）；底部日期默认显示、可按页 / 按本隐藏、跟随中英文；现代黑体（用已有字体，不抓字体）；9:16 动态分配空间；不加多余装饰、边框、标签；新字段可选、向后兼容。
+- **文件**：
+  - `Public/js/canvas.mjs`：`reflectSpot(page)`；有 `promptSpot` 的页把问题画在保存的位置（居中，`.canvas-prompt.is-reflect`），下面一条 `.canvas-prompt-rule`，画布加 `reflect-page`。问题仍在显示时按界面语言取（不是图层），旧版本打开新页只会看到原来那行小字问题，不会重复。
+  - `Public/app.js`：`layoutReflectionPage` 重写（`REFLECT` 常量、`reflectWordsWidths`、`reflectSizes`：≤ 8 字 40 / 36…，≤ 18 字 34…，≤ 40 字 27…，≤ 120 字 20…，更长 17 / 16 / 15；9:16 × 1.12）；问题按中英两种语言里较高的一种量（含 0.04em 字距，按 76% / 1.12 宽量）；问题 + 线 + 回答 + 语音这一组放在页面光学中心（上方留 40 – 42%）；回答用 `hei`（书设了字体就用书的）、短回答 500 字重居中、长回答 400 左对齐行距 1.55；语音紧跟回答；日期图层在页底居中淡色；去掉贴纸和时间行；`promptSpot = {y, rule}`。`buildJotMoment` 给今日灵感页记 `captureDate`；`jotWordsFit` / `jotMoments` 对这种页用同一套量法切页。
+  - `Public/styles.css`：`.canvas-prompt.is-reflect`、`.canvas-prompt-rule`、`.reflect-page` 回答 `text-wrap: pretty`。
+  - `Packages/LittleDaysCore/.../Models.swift`：`JournalMoment.promptSpot: ReflectionPromptSpot?`（可选）；`CoreTests` 加解码 / 往返测试。
+  - 测试：新 `tests/r9-reflection-look-browser.cjs`（130 项：9:16 / 4:5 / 1:1 × 中 / 英 × 390，另 375 宽；A 外观、B 光学中心和 9:16 大字、C 日期显示 / 隐藏 / 再显示、D 语音 + 字 / 只有语音 / 长文、E 旧页不重排）。
+  - `whats-new.mjs` V10.122 加一条；`sync_native_web.py`。
+- **决策与原因**：问题不做成图层（`bind` 新值在构建 16 / 17 里会被当成回答，显示两遍），只加一个可选的 `promptSpot` 记录位置，旧版本忽略它。旧页（没有 `promptSpot`）不重排，保持原来的小字问题。日期沿用已有的 `dateTag`（按页 / 按本隐藏都已有），不新增字段。
+- **运行 / 测试**：r9-reflection-look 130 / 130；r8-reflection-layout 35 / 35（第 8 轮的断言不用改）；相关浏览器脚本 r8-reflection、v184 / 188 / 189 / 190 / 205 / 213 / 214 / 215 / 216 / 217 / 218 / 220 / 221 / 222 / 224 / 225 / 227 通过（v217 / 188 / 218 / 227 在 4 个并行时超时，单独重跑通过）；`npm test` 505 / 505；`swift test` 23 / 23。截图在会话草稿区（不进仓库）。
+- **已知问题**：英文问题按中英两种语言中较高的量，中文界面下英文较长的问题会让线和回答之间多一点空。**没有真机结果。**
+- **下一步**：C 阶段（照片 / 视频 / 语音组合）。
+
 ### 2026-12-07 — V10.122 第 9 轮 A 阶段（Release Stabilization）：CAP-257 备份保留、CAP-228 Founder 分层、CAP-267 – 269
 
 - **需求**：Founder 批准第 9 轮（经原会话转来，覆盖旧指示）：A 稳定性和发布阻塞项（CAP-257 额外验证空 / 失败 / 取消的备份不会清掉有效的旧备份；CAP-228 统一可读性分层：16 pt 以上正常、12 – 16 轻提示、10 – 12 可读性提示、10 以下明确警告但不强制阻止、有裁切或丢失风险强警告；结合实际渲染字号、设备尺寸、字体、阅读器缩放验证；保持原排版 / 自动优化排版 / 手动调整三个选择；不经确认不改手动编辑过的页；CAP-267 – 269；CAP-204 / 251 / 215 / 247 和所有未关闭的 Release Gate；旧版本 iCloud 备份恢复兼容）。

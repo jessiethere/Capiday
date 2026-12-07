@@ -202,6 +202,16 @@ export function layerHTML(layer, ctx, options = {}) {
   return `<span class="${classes}"${interactive} style="${esc(layerGeometry(layer) + extraStyle)}">${inner}</span>`;
 }
 
+// Round 9 (CAP-233): where a 今日灵感 page's question sits (% of the page's
+// height: its top, and the rule under it), or null (the small line at the top).
+export function reflectSpot(page) {
+  const s = page?.prompt && page.promptSpot;
+  const y = Number(s?.y);
+  if (!s || !Number.isFinite(y) || y < 0 || y > 90) return null;
+  const rule = Number(s.rule);
+  return { y: Math.round(y * 100) / 100, rule: Number.isFinite(rule) && rule > y && rule < 95 ? Math.round(rule * 100) / 100 : null };
+}
+
 // The page's background picture, if it has one: original artwork
 // ("scene:<id>", library.json "scenes") or a library photo ("photo:<id>").
 export function backdropOf(page, ctx) {
@@ -292,6 +302,7 @@ export function canvasHTML(page, ctx, options = {}) {
     !dayPage && page.layoutTemplate === "smart" ? "smart-page" : "",
     backdrop ? "has-backdrop" : "",
     backdrop?.dark ? "dark-backdrop" : "",
+    reflectSpot(page) ? "reflect-page" : "",
     readOnly ? "read-only" : "",
     !readOnly && options.selectedId ? "has-selection" : "",
   ]
@@ -302,8 +313,15 @@ export function canvasHTML(page, ctx, options = {}) {
   const own = backdrop?.kind === "media";
   const ownPhoto = own ? `<div class="backdrop-fill" aria-hidden="true" style="background-image:url('${esc(backdrop.src)}')"></div><img class="backdrop-whole" src="${esc(backdrop.src)}" alt="">` : "";
   // V10.80: a page answering 每日一问 shows the question as a small line at the top.
+  // Round 9 (CAP-233): a page laid out from round 9 on says where its question
+  // sits (promptSpot): centred there, soft and readable, a light rule under it.
   const askedText = typeof ctx.promptText === "function" ? ctx.promptText(page) : "";
-  const asked = askedText ? `<div class="canvas-prompt">${esc(askedText)}</div>` : "";
+  const spot = reflectSpot(page);
+  const asked = !askedText
+    ? ""
+    : spot
+      ? `<div class="canvas-prompt is-reflect" style="top:${spot.y}%">${esc(askedText)}</div>${spot.rule != null ? `<span class="canvas-prompt-rule" aria-hidden="true" style="top:${spot.rule}%"></span>` : ""}`
+      : `<div class="canvas-prompt">${esc(askedText)}</div>`;
   return `<div class="${classes}${own ? " own-backdrop" : ""}" ${readOnly ? "" : 'id="journal-canvas"'} style="font-family:${esc(fontFamily(font, catalog))}${backdrop && !own ? `;background-image:url('${esc(backdrop.src)}')` : ""}">${ownPhoto}${asked}${fixed}${(page.layers || []).map((layer) => layerHTML(layer, ctx, { ...options, page, defaultFont: font })).join("")}</div>`;
 }
 
