@@ -63,7 +63,10 @@ function makeLives(dir) {
     if (built.status !== 0) throw new Error(built.stderr);
   }
   const make = (name, w, h, when, zone, hue) => {
-    const r = spawnSync(tool, [path.join(dir, name), String(w), String(h), "2.4", when, zone, String(hue)], { encoding: "utf8" });
+    // Round 7: never wait for ever on the helper (it used to hang about 1 run
+    // in 12); a stuck helper is a test-infrastructure failure, said as such.
+    const r = spawnSync(tool, [path.join(dir, name), String(w), String(h), "2.4", when, zone, String(hue)], { encoding: "utf8", timeout: 60000, killSignal: "SIGKILL" });
+    if (r.error?.code === "ETIMEDOUT" || r.signal) throw new Error(`TEST INFRASTRUCTURE: capiday-make-live did not finish in 60 s (${r.signal || r.error?.code})`);
     if (r.status !== 0) throw new Error(r.stderr);
     return { still: path.join(dir, `${name}.jpg`), motion: path.join(dir, `${name}.mov`), captured: when + zone.replace(":", "") };
   };

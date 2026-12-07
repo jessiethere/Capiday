@@ -122,15 +122,29 @@ const ownDays = (s) => s.entries.filter((e) => !e.isDemo);
       await fire(page, "today-write");
       await page.waitForSelector("#jot-text");
       await page.locator("#jot-text").focus();
+      // Round 7 (2026-12-07) · changed with the Founder's rule of 2026-12-07:
+      // 「对于超过4000字的粘贴或输入，优先在输入阶段明确阻止超限，不能先让用户认为内容已经被
+      // 接受，再通过提示解释内容被截断。」 The old check was
+      //   "pasting 5,000 characters into 4,000 says 1,000 did not fit" (a toast
+      //   AFTER 4,000 went in). Now a paste that does not fit is asked about
+      //   BEFORE anything goes in. A real paste fires `paste` and then
+      //   `beforeinput` (insertFromPaste); both are sent here, in that order.
+      // Not loosened: the numbers (5,000 / 4,000) must still be said, and the
+      // box must stay empty until the person chooses; 先不放 leaves it empty.
       await page.evaluate((text) => {
         const el = document.querySelector("#jot-text");
         const data = new DataTransfer();
         data.setData("text/plain", text);
-        el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+        const go = el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+        if (go) el.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromPaste", dataTransfer: data, bubbles: true, cancelable: true }));
       }, "字".repeat(5000));
       await wait(page, 400);
-      const said = await toastText(page);
-      check("B: pasting 5,000 characters into 4,000 says 1,000 did not fit", /1,000|1000/.test(said) && /4,000|4000/.test(said), said);
+      const asked = (await page.locator("#confirm-dialog[open]").count()) ? await page.locator("#confirm-message").innerText() : "";
+      const before = await page.locator("#jot-text").inputValue();
+      check("B: pasting 5,000 characters into 4,000 is asked about first (5,000 / 4,000 named, nothing in yet)", /5,?000/.test(asked) && /4,?000/.test(asked) && before === "", `${asked} | in the box: ${before.length}`);
+      await page.locator("#confirm-cancel").click();
+      await wait(page, 400);
+      check("B: 先不放 puts nothing in", (await page.locator("#jot-text").inputValue()) === "");
       check("B: no page errors", !errors.length, errors.join(" | "));
       await context.close();
     }

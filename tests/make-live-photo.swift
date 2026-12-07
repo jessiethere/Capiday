@@ -105,11 +105,15 @@ writer.startSession(atSourceTime: .zero)
 let fps: Int32 = 15
 let frames = Int(seconds * Double(fps))
 let colours: [(UInt8, UInt8, UInt8)] = [(70, 140, 220), (90, 200, 120), (230, 200, 80), (220, 110, 90), (170, 120, 210), (240, 240, 235)]
-for n in 0..<frames {
-    while !video.isReadyForMoreMediaData { usleep(1000) }
+// Round 7 (2026-12-07): the three inputs are fed in turn, each only when it
+// is ready. Before, all video went first and then all sound: AVAssetWriter
+// interleaves non-real-time inputs, so it could stop taking video until sound
+// came — and the video loop waited for ever (about 1 run in 12 hung, leaving
+// `capiday-make-live` processes behind and v210 / v212 timing out).
+func appendFrame(_ n: Int) {
     var buffer: CVPixelBuffer?
     CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &buffer)
-    guard let pixel = buffer else { continue }
+    guard let pixel = buffer else { return }
     CVPixelBufferLockBaseAddress(pixel, [])
     let ptr = CVPixelBufferGetBaseAddress(pixel)!.assumingMemoryBound(to: UInt8.self)
     let row = CVPixelBufferGetBytesPerRow(pixel)
@@ -123,16 +127,12 @@ for n in 0..<frames {
     CVPixelBufferUnlockBaseAddress(pixel, [])
     adaptor.append(pixel, withPresentationTime: CMTime(value: CMTimeValue(n), timescale: fps))
 }
-video.markAsFinished()
 
 let marker = AVMutableMetadataItem()
 marker.identifier = AVMetadataIdentifier(rawValue: "mdta/com.apple.quicktime.still-image-time")
 marker.value = NSNumber(value: Int8(-1))
 marker.dataType = "com.apple.metadata.datatype.int8"
-while !stillInput.isReadyForMoreMediaData { usleep(1000) }
 let mid = CMTime(seconds: seconds / 2, preferredTimescale: 600)
-stillAdaptor.append(AVTimedMetadataGroup(items: [marker], timeRange: CMTimeRange(start: mid, duration: CMTime(value: 1, timescale: 600))))
-stillInput.markAsFinished()
 
 // Tone: 440 Hz, quiet, in 1024-sample buffers.
 var format: CMAudioFormatDescription?
@@ -140,8 +140,7 @@ var asbd = AudioStreamBasicDescription(mSampleRate: rate, mFormatID: kAudioForma
 CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: &asbd, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &format)
 let totalSamples = Int(seconds * rate)
 var written = 0
-while written < totalSamples {
-    while !audio.isReadyForMoreMediaData { usleep(1000) }
+func appendTone() {
     let count = min(1024, totalSamples - written)
     var samples = [Int16](repeating: 0, count: count)
     for i in 0..<count { samples[i] = Int16(3000 * sin(2 * Double.pi * 440 * Double(written + i) / rate)) }
@@ -153,7 +152,34 @@ while written < totalSamples {
     audio.append(sample!)
     written += count
 }
-audio.markAsFinished()
+
+var frame = 0
+var stillDone = false
+let deadline = Date().addingTimeInterval(30)
+while frame < frames || !stillDone || written < totalSamples {
+    var moved = false
+    if frame < frames && video.isReadyForMoreMediaData {
+        appendFrame(frame); frame += 1; moved = true
+        if frame == frames { video.markAsFinished() }
+    }
+    if !stillDone && stillInput.isReadyForMoreMediaData {
+        stillAdaptor.append(AVTimedMetadataGroup(items: [marker], timeRange: CMTimeRange(start: mid, duration: CMTime(value: 1, timescale: 600))))
+        stillInput.markAsFinished(); stillDone = true; moved = true
+    }
+    if written < totalSamples && audio.isReadyForMoreMediaData {
+        appendTone(); moved = true
+        if written >= totalSamples { audio.markAsFinished() }
+    }
+    if writer.status == .failed { break }
+    if !moved {
+        // Never wait for ever: a stuck writer is an error the test reports.
+        if Date() > deadline {
+            FileHandle.standardError.write("stuck: writer did not take more data in 30 s\n".data(using: .utf8)!)
+            exit(3)
+        }
+        usleep(1000)
+    }
+}
 
 let done = DispatchSemaphore(value: 0)
 writer.finishWriting { done.signal() }

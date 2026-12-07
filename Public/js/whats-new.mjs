@@ -4,6 +4,38 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.119",
+    date: "2026-12-07",
+    zh: {
+      title: "待验收测试版：超过 4000 字先问你，改比例看最后的字有多大，按钮更好点",
+      items: [
+        "粘贴或打字会超过 4000 字时，先问你：只放进能放下的前面那部分，还是先不放。选「先不放」就什么都没放进去；已经写满时再打的字不会进来，并告诉你可以在新的一页接着写。",
+        "整本书改比例时，按改完以后字实际有多大来判断：分两次改（比如 9:16 → 4:5 → 1:1）也会先提示；本来就很小的字（比如 10 号）缩到看不清前也会提示。改回原来的比例，页面完全回到原样。",
+        "小屏 iPhone 上，存好、完成、返回、全屏阅读的翻页、工作室底部页条、打字栏、弹出面板的关闭 ×、整本书风格的应用 / 取消、书架上抽出的书的按钮更容易点中，不再挤在一起或被挡住。",
+        "很长的字接到下一页时，最后一页的字也会重新排好，不再超出纸面。",
+        "还没做完的回忆书不再算进首页的「今天」、集章卡、日历的记录日和每周回顾；做完以后照常算。",
+        "用输入法（比如拼音）打到写满 4000 字时，没放进去的字也会告诉你，不会悄悄不见；书里一天有好几页时，小图里的照片看到才加载，更省内存。",
+        "回答每日一问后点「更多编辑」，如果还没选手帐，会先问你放进哪本，不再自动放进最近编辑过的那本。",
+        "如果 App 在几分钟里连着停了好几次，不再一直自动重开，而是告诉你东西都还在，可以「重新打开」或「简单模式打开」（先不读照片，更省内存）。什么都不会被清掉。",
+        "这是待验收的测试版本，不是稳定版；请先备份，再从 TestFlight 更新（不要删除旧 App）。",
+      ],
+    },
+    en: {
+      title: "Build for checking: past 4,000 characters you're asked first, page shapes judged by the final text size, easier buttons",
+      items: [
+        "Pasting or typing that would go past 4,000 characters asks you first: put in just the part that fits, or nothing for now. Choose nothing and nothing goes in; once the text is full, more typing doesn't go in and you're told you can go on on a new page.",
+        "Changing a whole book's page shape is judged by how big the words end up: changing in two steps (say 9:16 → 4:5 → 1:1) is pointed out too, and so are small words (say 10 pt) that would get too small to read. Changing back gives the page back exactly.",
+        "On small iPhones, Save, Done, Back, the full-screen reader's page turns, the Studio's page strip, the typing bar, the close × on panels, Book Style's Apply / Cancel and the buttons of a book pulled off the shelf are easier to hit and no longer crowd or hide each other.",
+        "When long text goes on to the next pages, the last page is laid out again too, so its words stay on the paper.",
+        "An unfinished memory book no longer counts toward Home's today, the stamp card, the calendar's kept days or the week review; once finished, it counts as usual.",
+        "Typing with an input method (such as pinyin) up to the 4,000-character limit now tells you what didn't go in instead of dropping it quietly; in a book, a day's small page pictures load their photos only when you reach them, which uses less memory.",
+        "After answering the daily prompt, More editing asks which journal it goes into when none is chosen yet, instead of using the journal you edited last.",
+        "If the App stops several times within a few minutes, it no longer keeps reopening by itself: it tells you everything is still there and offers Open again or Open in safe mode (photos aren't read, so it uses less memory). Nothing is cleared.",
+        "This is a build for checking, not a stable release: back up first, then update from TestFlight (don't delete the old App).",
+      ],
+    },
+  },
+  {
     version: "10.118",
     date: "2026-12-06",
     zh: {

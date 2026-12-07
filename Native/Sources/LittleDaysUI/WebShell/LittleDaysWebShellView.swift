@@ -321,17 +321,110 @@ final class LittleDaysWebCoordinator: NSObject, WKUIDelegate, WKNavigationDelega
     /// froze). The web view then stays blank, which looks like a crash with no
     /// way back. Load the app again: what was written is already in the page's
     /// own storage (drafts are kept while typing), and the start of the app
-    /// finds an unfinished page by itself. If it keeps ending, wait a little
-    /// longer each time instead of reloading in a tight loop.
+    /// finds an unfinished page by itself.
+    ///
+    /// Round 7 (CAP-227): reloading is capped. Within 5 minutes the page is
+    /// opened again by itself twice (at once, then after 3 s); if it ends a
+    /// third time, nothing reloads by itself any more (a start that ends the
+    /// page every time would otherwise reload for ever). A screen over the
+    /// page says the journal is still on this iPhone and offers two ways on,
+    /// each only from a tap: open again as usual, or open in safe mode
+    /// (`safe=1`: no photos read at the start and no background jobs; see
+    /// Public/app.js). Nothing is cleared, reset or written here.
     private var terminations: [Date] = []
+    private weak var recoveryView: UIView?
+    static let reloadWindow: TimeInterval = 300
+    static let automaticReloads = 2
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         let now = Date()
-        terminations = terminations.filter { now.timeIntervalSince($0) < 120 } + [now]
-        let wait = terminations.count <= 1 ? 0 : min(10, Double(terminations.count - 1) * 2)
-        NSLog("[LittleDays] web content process ended (%d in 2 min); reloading in %.0f s", terminations.count, wait)
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak webView] in
-            webView?.load(URLRequest(url: LittleDaysWebResources.launchURL))
+        terminations = terminations.filter { now.timeIntervalSince($0) < Self.reloadWindow } + [now]
+        let count = terminations.count
+        if count > Self.automaticReloads {
+            NSLog("[LittleDays] web content process ended (%d in 5 min); not reloading by itself, showing the recovery screen", count)
+            showRecovery(over: webView)
+            return
         }
+        let wait: TimeInterval = count <= 1 ? 0 : 3
+        NSLog("[LittleDays] web content process ended (%d in 5 min); reloading in %.0f s", count, wait)
+        let url = LittleDaysWebResources.launchURL
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak webView] in
+            webView?.load(URLRequest(url: url))
+        }
+    }
+
+    /// The safe-mode address: the same page with `safe=1` added.
+    static func safeURL(_ url: URL) -> URL {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        var items = (parts.queryItems ?? []).filter { $0.name != "safe" }
+        items.append(URLQueryItem(name: "safe", value: "1"))
+        parts.queryItems = items
+        return parts.url ?? url
+    }
+
+    private func showRecovery(over webView: WKWebView) {
+        recoveryView?.removeFromSuperview()
+        let english = Locale.preferredLanguages.first?.hasPrefix("en") == true
+        let cover = UIView()
+        cover.backgroundColor = UIColor(red: 0.98, green: 0.96, blue: 0.93, alpha: 1)
+        cover.translatesAutoresizingMaskIntoConstraints = false
+        cover.accessibilityIdentifier = "capiday-recovery"
+
+        let title = UILabel()
+        title.text = english ? "Capiday stopped a few times" : "开铺手帐刚才停了几次"
+        title.font = .preferredFont(forTextStyle: .title2)
+        title.adjustsFontForContentSizeCategory = true
+        title.numberOfLines = 0
+        title.textAlignment = .center
+        let body = UILabel()
+        body.text = english
+            ? "Your journal, photos and unfinished pages are still on this iPhone; nothing was cleared. Open it again, or open it in safe mode (photos are not read this time, so it uses less memory)."
+            : "你的手帐、照片和没写完的页都还在这台 iPhone 上，没有被清空。可以再打开一次；如果还是停，可以用简单模式打开（这次先不读照片，用的内存更少）。"
+        body.font = .preferredFont(forTextStyle: .body)
+        body.adjustsFontForContentSizeCategory = true
+        body.numberOfLines = 0
+        body.textAlignment = .center
+        body.textColor = .secondaryLabel
+
+        func button(_ text: String, filled: Bool, action: @escaping () -> Void) -> UIButton {
+            var config: UIButton.Configuration = filled ? .filled() : .bordered()
+            config.title = text
+            config.cornerStyle = .large
+            config.baseBackgroundColor = filled ? UIColor(red: 0.18, green: 0.16, blue: 0.15, alpha: 1) : nil
+            config.baseForegroundColor = filled ? .white : UIColor(red: 0.18, green: 0.16, blue: 0.15, alpha: 1)
+            let b = UIButton(configuration: config, primaryAction: UIAction { _ in action() })
+            b.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
+            return b
+        }
+        let again = button(english ? "Open again" : "重新打开", filled: true) { [weak self, weak webView] in
+            guard let webView else { return }
+            self?.recoveryView?.removeFromSuperview()
+            webView.load(URLRequest(url: LittleDaysWebResources.launchURL))
+        }
+        again.accessibilityIdentifier = "capiday-recovery-again"
+        let safe = button(english ? "Open in safe mode" : "简单模式打开", filled: false) { [weak self, weak webView] in
+            guard let webView else { return }
+            self?.recoveryView?.removeFromSuperview()
+            webView.load(URLRequest(url: Self.safeURL(LittleDaysWebResources.launchURL)))
+        }
+        safe.accessibilityIdentifier = "capiday-recovery-safe"
+
+        let stack = UIStackView(arrangedSubviews: [title, body, again, safe])
+        stack.axis = .vertical
+        stack.spacing = 16
+        stack.setCustomSpacing(28, after: body)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        cover.addSubview(stack)
+        webView.addSubview(cover)
+        NSLayoutConstraint.activate([
+            cover.leadingAnchor.constraint(equalTo: webView.leadingAnchor),
+            cover.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
+            cover.topAnchor.constraint(equalTo: webView.topAnchor),
+            cover.bottomAnchor.constraint(equalTo: webView.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: cover.safeAreaLayoutGuide.leadingAnchor, constant: 28),
+            stack.trailingAnchor.constraint(equalTo: cover.safeAreaLayoutGuide.trailingAnchor, constant: -28),
+            stack.centerYAnchor.constraint(equalTo: cover.safeAreaLayoutGuide.centerYAnchor),
+        ])
+        recoveryView = cover
     }
 
     // MARK: Debug: open a screen from the command line

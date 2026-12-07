@@ -157,7 +157,16 @@ const shots = process.env.SHOTS_DIR || "";
       assert.equal(empty.play, 0, L("R5 no Auto Play, page turning or page count for a book with no pages"));
       assert.doesNotMatch(empty.words, zh ? /还没有页面/ : /no pages yet/, L("R5 no 'no pages' line"));
       if (shots) await page.screenshot({ path: `${shots}/v203-${lang}-empty.png` });
-      await click('.reader-first [data-action="book-write"]');
+      // Round 7 (test timing, not the App): under load the reader can draw
+      // its cover again between reading the button above and clicking it, so
+      // a click on the old (detached) button did nothing and the wait timed
+      // out (regression run 3, 3 suites in parallel; alone it passes). Click
+      // the button that is there now until the sheet opens (at most 5 tries);
+      // what is checked is unchanged.
+      for (let i = 0; i < 5 && !(await page.locator("#choose-dialog[open]").count()); i++) {
+        await click('.reader-first [data-action="book-write"]');
+        await page.waitForSelector("#choose-dialog[open]", { timeout: 3000 }).catch(() => {});
+      }
       await page.waitForSelector('#choose-dialog[open] [data-action="quick-book"][data-book="b-empty"][aria-pressed="true"]');
       await page.evaluate(() => document.querySelector("#choose-dialog").close());
       await click('[data-action="reader-back"]');

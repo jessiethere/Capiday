@@ -135,10 +135,17 @@ async function partA(browser) {
     });
     await toasts(page);
     await page.keyboard.insertText(text);
+    await wait(page, 500);
+    // Round 7 (Founder, 2026-12-07): words past the limit are stopped before
+    // they go in; more than there is room for is asked about first. The
+    // tests below answer 只放前 N 个字 (what round 6 did by itself).
+    const ask = (await page.locator("#confirm-dialog[open]").count()) ? await page.locator("#confirm-message").innerText() : "";
+    if (ask) await page.locator("#confirm-ok").click();
     await wait(page, 1200);
     return {
       shown: await page.evaluate(() => document.querySelector('#journal-canvas [data-inline-layer="tb"]').innerText.replace(/\n$/, "")),
       notes: await toasts(page),
+      ask,
     };
   };
   const lone = (s) => /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
@@ -148,7 +155,10 @@ async function partA(browser) {
   const a1 = await stored("b1", "2026-11-10");
   check("A: 3990 + 20 typed: exactly 4000 kept", a1.length === 4000, String(a1.length));
   check("A: the paper shows only what is kept (no 4010 on screen)", a.shown.length === 4000 && a.shown === a1, `${a.shown.length}`);
-  check("A: a note says 10 characters did not go in", a.notes.some((n) => /最多放 4,000 个字/.test(n) && /还有 10 个字/.test(n)), JSON.stringify(a.notes));
+  // Round 7 change (was: "a note says 10 characters did not go in" after they
+  // were cut). Founder 2026-12-07: stop before they go in — asked first, with
+  // the count, the limit and the room; nothing went in until answered (v227 F).
+  check("A: asked first: 20 to paste, up to 4,000, room for 10", /20/.test(a.ask) && /4,000/.test(a.ask) && /10/.test(a.ask), JSON.stringify(a.ask));
   // QA-E: after words were left out, the 看全文 button no longer says 字都在.
   await wait(page, 600);
   const overText = await page.evaluate(() => document.querySelector(".words-over")?.textContent || "");
@@ -165,7 +175,9 @@ async function partA(browser) {
   const b = await typeAtEnd("b2", "2026-11-11", "😀🌼");
   const b1 = await stored("b2", "2026-11-11");
   check("A: an emoji at the limit is not cut in half (no lone surrogate)", !lone(b1) && !lone(b.shown), `${b1.length} ${JSON.stringify(b1.slice(-3))}`);
-  check("A: 3999 + emoji keeps the 3999 and says so", b1.length === 3999 && b.notes.some((n) => /还有/.test(n)), `${b1.length} ${JSON.stringify(b.notes)}`);
+  // Round 7 change (was: the note "还有 N 个字没放进来" after the cut): no whole
+  // character fits, so nothing goes in and the box says it is full.
+  check("A: 3999 + emoji keeps the 3999 and says nothing went in", b1.length === 3999 && !b.ask && b.notes.some((n) => /写满/.test(n) && /没有放进来/.test(n)), `${b1.length} ${JSON.stringify(b.notes)}`);
   await fire(page, "studio-back");
   await wait(page, 1500);
 
@@ -182,7 +194,8 @@ async function partA(browser) {
   const d = await typeAtEnd("b4", "2026-11-13", "开头加上十三个字一二三四五", true);
   const d1 = await stored("b4", "2026-11-13");
   check("A: QC-2 · typing at the start never pushes out the end of what was written", d1.length === 4000 && d1.endsWith(before) && d1.startsWith("开头加上十"), `${d1.length} start ${JSON.stringify(d1.slice(0, 8))} end ok ${d1.endsWith(before)}`);
-  check("A: QC-2 · the paper shows the same, and a note says 8 did not go in", d.shown === d1 && d.notes.some((n) => /还有 8 个字/.test(n)), JSON.stringify(d.notes));
+  // Round 7 change (was: a note "还有 8 个字" after the cut): asked first (13, room 5).
+  check("A: QC-2 · the paper shows the same, and it asked first (13 to put in, room for 5)", d.shown === d1 && /13/.test(d.ask) && /5/.test(d.ask), JSON.stringify(d.ask));
   check("A: no page errors", !errors.length, errors.join(" | "));
   await context.close();
 }

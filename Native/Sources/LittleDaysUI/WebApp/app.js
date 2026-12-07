@@ -1003,7 +1003,7 @@ function dayCoverHTML(day) {
     .map(({ item, at }) => {
       const page = item.moment || item.entry;
       const label = [t("reader.pageShort", { n: at }), item.moment?.time || "", String(page.title || "").trim()].filter(Boolean).join(" · ");
-      return `<div class="day-page-thumb" role="button" tabindex="0" data-action="reader-open" data-book="${esc(selectedBook)}" data-key="${esc(Reader.keyOf(item))}" aria-label="${esc(label)}"><span class="reader-thumb-paper" inert>${sharedCanvasHTML(page, ctx(), { readOnly: true, dayPage: !item.moment })}</span><small><b>${esc(t("reader.pageShort", { n: at }))}</b>${item.moment?.time ? `<i>${esc(item.moment.time)}</i>` : ""}</small></div>`;
+      return `<div class="day-page-thumb" role="button" tabindex="0" data-action="reader-open" data-book="${esc(selectedBook)}" data-key="${esc(Reader.keyOf(item))}" aria-label="${esc(label)}"><span class="reader-thumb-paper" inert>${lazyImages(sharedCanvasHTML(page, ctx(), { readOnly: true, dayPage: !item.moment }))}</span><small><b>${esc(t("reader.pageShort", { n: at }))}</b>${item.moment?.time ? `<i>${esc(item.moment.time)}</i>` : ""}</small></div>`;
     })
     .join("");
   return `<div class="day-group">${card}<div class="day-pages" role="group" aria-label="${esc(t("day.pagesOf", { date: date.toLocaleDateString(locale(), { month: "long", day: "numeric" }) }))}">${thumbs}</div></div>`;
@@ -1112,7 +1112,7 @@ function dayStatsLine(entry) {
 // The most recent day the user really kept (never a sample day).
 function recentStoryEntry() {
   const today = dateKey();
-  return state()
+  return homeState()
     .entries.filter((e) => e.date < today && !e.isDemo && storyPagesOf(e).length)
     .sort((x, y) => (x.date < y.date ? 1 : -1))[0];
 }
@@ -1120,9 +1120,11 @@ function sectionTitleHTML(key, sub, aside = "") {
   return `<div class="hs-head"><h2 class="hs-title ${languageCode()}">${t(key)}${sub ? `<small>${esc(sub)}</small>` : ""}</h2>${aside}</div>`;
 }
 function todayStoryHTML() {
-  const entry = todayEntry();
+  // Round 7 (CAP-208): 今天的故事 leaves out a memory book still being made.
+  const kept = homeState();
+  const entry = kept.entries.find((e) => e.date === dateKey() && !isSampleDay(e));
   const card = entry ? storyCardHTML(entry) : "";
-  const count = entry ? dayCounts(state(), entry.date).pages : 0;
+  const count = entry ? dayCounts(kept, entry.date).pages : 0;
   const head = sectionTitleHTML("ts.title", card ? t("ts.sub", { count }) : t("ts.subEmpty"), streakChipHTML());
   if (card) return `<div class="v9-today hs-remember">${head}${card}</div>`;
   // Nothing yet today: a quiet invitation, then the latest real story (if any).
@@ -1138,7 +1140,9 @@ function todayStoryHTML() {
 // visual language) and the week page only read it, and a stamp whose pages
 // were deleted opens that date's empty day — never a page that is gone.
 let weekView = null; // Monday (YYYY-MM-DD) of the week shown on the week page
-const hasTodayContent = () => stampContentDays(state()).has(dateKey());
+// Round 7 (CAP-208, after CAP-163): a memory book still being made (not yet
+// 完成，留下这本) does not make today "kept" either.
+const hasTodayContent = () => stampContentDays(homeState()).has(dateKey());
 const monthLabel = (year, month, withYear = false) => new Date(year, month - 1, 1).toLocaleDateString(locale(), withYear ? { year: "numeric", month: "long" } : { month: "long" });
 const stampCount = (key, count) => t(count === 1 && languageCode() === "en" ? `${key}One` : key, { count });
 // One stamp's face. `photos: false` (首页不显示今天的内容) keeps pictures out.
@@ -1202,6 +1206,18 @@ function homeState() {
     if (own && moments.length === (e.moments || []).length) entries.push(e);
     else if (moments.length || (own && hasDayPageContent(e))) entries.push({ ...e, moments, ...(own ? {} : { title: "", body: "", photo: "", backdrop: "", layers: [], media: [] }) });
   }
+  // Round 7 (CAP-208, QA-H): the stamp record (state.recordedDays) already
+  // holds a date whose only pages are in the unfinished book (the record is
+  // written on every save). Read only: such a date is left out here, so the
+  // stamp card and this week do not count it; once the book is finished its
+  // pages count again. The record itself is never changed.
+  const recorded = s.recordedDays;
+  if (recorded && typeof recorded === "object" && !Array.isArray(recorded)) {
+    const kept = stampContentDays({ entries });
+    const all = stampContentDays(s);
+    const only = Object.keys(recorded).filter((d) => all.has(d) && !kept.has(d));
+    if (only.length) return { ...s, entries, recordedDays: Object.fromEntries(Object.entries(recorded).filter(([d]) => !only.includes(d))) };
+  }
   return { ...s, entries };
 }
 function homeWeek() {
@@ -1251,7 +1267,8 @@ function weekPage() {
   // weekReview marks the days after its `today` as still to come; a past
   // week is seen from its Sunday, so all of it has been.
   const thisWeek = start === Stamps.weekStartKey(today);
-  const shown = Stamps.weekReview(state(), thisWeek ? today : Stamps.addDaysKey(start, 6));
+  // Round 7 (CAP-208): the same days as Home's 这一周 card (no memory book still being made).
+  const shown = Stamps.weekReview(homeState(), thisWeek ? today : Stamps.addDaysKey(start, 6));
   const range = `${shortDate(shown.start)} – ${shortDate(shown.end)}`;
   const photos = shown.photos.slice(0, 5);
   const collage = photos.length ? `<div class="wp-collage" data-n="${photos.length}">${photos.map((p, i) => `<span class="wp-pol p${i}"><img src="${esc(safePhoto(p.ref))}" alt="" loading="lazy" decoding="async"></span>`).join("")}</div>` : "";
@@ -2037,12 +2054,14 @@ function calendarPage() {
   // V10.94 · Calendar × Stamp: the month's stamps come from the one source
   // (stamps.mjs over recorded-days.mjs) — the same as Home's stamp card. A
   // date whose pages were all deleted keeps its (empty) stamp.
-  const stamps = calendarMode === "memory" ? Stamps.stampsByDate(state()) : {};
+  // Round 7 (CAP-208): a memory book still being made gives no stamp and is
+  // not one of 这个月留下了 N 天 (its pages still open from the day).
+  const stamps = calendarMode === "memory" ? Stamps.stampsByDate(homeState()) : {};
   const monthPrefix = `${year}-${String(monthIndex + 1).padStart(2, "0")}-`;
   // QA r3 (CAP-130): 这个月留下了 N 天 counts the chosen journal's days.
   // QA r4 (Z4-6 / C9): a deleted day (its stamp only a date now) is not one
   // of the days kept.
-  const monthKept = calendarMode !== "memory" ? 0 : only ? [...only.keys()].filter((k) => k.startsWith(monthPrefix)).length : Stamps.monthStamps(state(), year, monthIndex + 1, stamps).days.filter((d) => d.stamp && d.stamp.kind !== "empty").length;
+  const monthKept = calendarMode !== "memory" ? 0 : only ? [...only.keys()].filter((k) => k.startsWith(monthPrefix)).length : Stamps.monthStamps(homeState(), year, monthIndex + 1, stamps).days.filter((d) => d.stamp && d.stamp.kind !== "empty").length;
   const cells = Array.from({ length: count }, (_, i) => {
     const key = dateKey(new Date(year, monthIndex, i + 1)),
       recorded = only && !only.has(key) ? null : state().entries.find((e) => e.date === key && !isSampleDay(e)),
@@ -2384,6 +2403,12 @@ function keeperPerchHTML() {
 // V9.0 Home: the three secondary ways to start use the same quiet line
 // icons as the rest of the app (stationery 3D art is still to be made; no
 // emoji or drawn "3D" stand-ins).
+// Round 7 (CAP-239, QA-G): a book page's small page pictures (days with
+// two or more pages) load their photos only when scrolled near, like the
+// day covers (CAP-205); before, every photo of the book loaded at once.
+function lazyImages(html) {
+  return html.replace(/<img (?![^>]*\bloading=)/g, '<img loading="lazy" decoding="async" ');
+}
 function v9Icon(kind) {
   const paths = {
     write: '<path d="M6 4.5h9.5a2 2 0 0 1 2 2V19a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1Z"/><path d="M8.5 4.5V20"/><path d="M11 9h4M11 12.5h4"/>',
@@ -3699,6 +3724,8 @@ document.addEventListener(
     if (!el?.matches?.("textarea[maxlength], input[maxlength]")) return;
     const max = Number(el.maxLength);
     if (!(max > 0)) return;
+    // Round 7: the long-words boxes stop such a paste before it goes in (beforeinput).
+    if (wordsLimitOf(el)) return;
     const text = event.clipboardData?.getData("text") || "";
     const after = el.value.length - Math.max(0, (el.selectionEnd ?? 0) - (el.selectionStart ?? 0)) + text.length;
     if (after > max) setTimeout(() => toast(t("paste.cut", { count: (after - max).toLocaleString(locale()), max: max.toLocaleString(locale()) })), 0);
@@ -6019,6 +6046,125 @@ function wordsOverLimit(target, text, kept, max, caret = null) {
   placeCaret(target, caret ?? kept.length);
   toast(t("paste.cut", { count: (text.length - kept.length).toLocaleString(locale()), max: max.toLocaleString(locale()) }));
 }
+// Round 7 (Founder, 2026-12-07): words past the limit (4000) are stopped
+// before they go in, instead of showing and then being cut with a note.
+//  · Typing (or Return) when the box is full: nothing goes in, and the
+//    person is told so (at most once in a few seconds).
+//  · Pasting / dropping more than there is room for: nothing goes in yet.
+//    The person is asked first: put in only the first part (cut between
+//    whole characters, an emoji is never halved) or nothing at all.
+// Words typed through an input method (pinyin and the like) cannot be
+// stopped while they are being composed; when they are committed they are
+// still kept to the limit with the note of wordsOverLimit (iPhone: to be
+// checked on a device).
+const LIMIT_INPUTS = /^insert(Text|FromPaste|FromDrop|ReplacementText|LineBreak|Paragraph|FromYank)$/;
+let limitToldAt = 0;
+function wordsLimitOf(el) {
+  if (!el || el.nodeType !== 1) return 0;
+  if (el.matches("textarea[maxlength], input[maxlength]")) {
+    const m = Number(el.getAttribute("maxlength"));
+    return m >= 1000 ? m : 0; // the long-words limit (short fields keep their own way)
+  }
+  if (el.isContentEditable && el.matches("#journal-canvas [data-inline-layer], #journal-canvas [data-inline]")) return el.dataset.bind === "date" ? 0 : Number(el.dataset.max) || WORDS_MAX;
+  return 0;
+}
+function wordsSpot(el) {
+  if (el.matches("textarea, input")) return { start: el.selectionStart ?? el.value.length, end: el.selectionEnd ?? el.value.length };
+  // Words on the paper: where the caret is, as characters (the box may be
+  // drawn again, and stops being typed in while the question is open).
+  const at = selectionIn(el);
+  const length = el.innerText.replace(/\n$/, "").length;
+  return { start: at?.start ?? length, end: at?.end ?? length, layer: el.dataset.inlineLayer || "", field: el.dataset.inline || "" };
+}
+function wordsRoom(el, max, spot = wordsSpot(el)) {
+  const length = el.matches("textarea, input") ? el.value.length : el.innerText.replace(/\n$/, "").length;
+  return max - (length - Math.max(0, (spot?.end ?? 0) - (spot?.start ?? 0)));
+}
+function putWordsAt(el, spot, words) {
+  if (el.matches("textarea, input")) {
+    if (!el.isConnected) return;
+    el.focus({ preventScroll: true });
+    if (spot) el.setSelectionRange(spot.start, spot.end);
+    if (!document.execCommand("insertText", false, words)) {
+      el.setRangeText(words, el.selectionStart, el.selectionEnd, "end");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    return;
+  }
+  // The box as it is now (typing it again, as a double tap does), the caret
+  // where it was, then the words go in the usual way.
+  if (spot.layer) editTextLayer(spot.layer);
+  const box = spot.layer ? document.querySelector(`#journal-canvas [data-inline-layer="${CSS.escape(spot.layer)}"]`) : document.querySelector(`#journal-canvas [data-inline="${CSS.escape(spot.field)}"]`);
+  if (!box) return;
+  box.focus({ preventScroll: true });
+  selectOffsets(box, spot.start, spot.end);
+  document.execCommand("insertText", false, words);
+}
+// True when the words were stopped (the caller puts nothing in).
+function stopWordsPastLimit(el, incoming) {
+  const max = wordsLimitOf(el);
+  incoming = String(incoming || "");
+  if (!max || !incoming) return false;
+  const spot = wordsSpot(el);
+  const room = wordsRoom(el, max, spot);
+  if (incoming.length <= room) return false;
+  const part = room > 0 ? cutWords(incoming, room) : "";
+  const n = (v) => v.toLocaleString(locale());
+  if (!part) {
+    if (Date.now() - limitToldAt > 3000) {
+      limitToldAt = Date.now();
+      toast(t("limit.full", { max: n(max) }));
+    }
+    logEvent("words_limit", { kind: "full" });
+    return true;
+  }
+  logEvent("words_limit", { kind: "ask" });
+  askConfirm(t("limit.ask", { count: n(incoming.length), room: n(part.length), max: n(max) }), { ok: t("limit.askPart", { room: n(part.length) }), cancel: t("limit.askNone") }).then((ok) => {
+    if (!ok) return;
+    // What was left out by this choice is not "all the words" (the later
+    // notes say so, as after a cut: Round 6 QA-E).
+    if (editor && part.length < incoming.length && el.closest?.("#journal-canvas")) wordsCutIn.set(editor, true);
+    putWordsAt(el, spot, part);
+  });
+  return true;
+}
+document.addEventListener(
+  "beforeinput",
+  (event) => {
+    if (!event.cancelable || !LIMIT_INPUTS.test(event.inputType)) return;
+    const el = event.target;
+    if (!wordsLimitOf(el)) return;
+    const incoming = /LineBreak|Paragraph/.test(event.inputType) ? "\n" : event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
+    if (stopWordsPastLimit(el, incoming)) event.preventDefault();
+  },
+  true,
+);
+// Round 7 (CAP-236, QA-G): an input method (pinyin…) choosing characters in
+// a long box (写一句) cannot be stopped before they go in — the browser keeps
+// what fits under maxlength and drops the rest without a word. Now it is
+// said, the same words as when typing into a full box. (Text on the paper
+// has its own check at the end of composing, CAP-158.)
+let composeLimit = null;
+document.addEventListener("compositionstart", (event) => {
+  const el = event.target;
+  composeLimit = el?.matches?.("textarea, input") && wordsLimitOf(el) ? { el, before: el.value.length - Math.abs((el.selectionEnd ?? 0) - (el.selectionStart ?? 0)) } : null;
+});
+document.addEventListener("compositionend", (event) => {
+  const was = composeLimit;
+  composeLimit = null;
+  const el = event.target;
+  if (!was || was.el !== el) return;
+  const max = wordsLimitOf(el);
+  const wanted = String(event.data || "").length;
+  setTimeout(() => {
+    const got = el.value.length - was.before;
+    if (wanted && got < wanted && el.value.length >= max) {
+      limitToldAt = Date.now();
+      toast(t("limit.full", { max: max.toLocaleString(locale()) }));
+      logEvent("words_limit", { way: "ime", left: wanted - got });
+    }
+  }, 0);
+});
 function inlineInput(target, event) {
   const text = target.innerText.replace(/\n$/, "");
   const composing = Boolean(event?.isComposing) || composeBase?.el === target;
@@ -6162,6 +6308,8 @@ for (const type of ["paste", "drop"])
     const plain = String(data?.getData("text/plain") || "").replace(/\r\n?/g, "\n");
     if (!plain) return;
     if (document.activeElement !== el) el.focus({ preventScroll: true });
+    // Round 7: more than there is room for is asked about first (nothing goes in yet).
+    if (stopWordsPastLimit(el, plain)) return;
     document.execCommand("insertText", false, plain);
   });
 document.addEventListener("focusout", (event) => {
@@ -9421,6 +9569,23 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
     if (!again && here !== editor && here.wordsFrom && !visualLayers(here).length) room = (c.height - 2 * pad) / (zoomOf(el) || 1);
   }
   const cut = placed && room <= 8 ? 0 : charsThatFit(el, text, room);
+  // Round 7 (CAP-207): a page that only carries on the words was measured as
+  // if it used the paper's whole height, but only a page that passed words on
+  // was laid out again. When everything fits that way, this page kept its old
+  // place and size (made for fewer or smaller words: A+ on the page before)
+  // and still ran past the paper; 接到下一页 then did nothing, and 完成 asked
+  // the same question again. It is laid out for what it holds, then looked at
+  // again where it really sits (and words that still do not fit go on).
+  if (placed && !again && here !== editor && here.wordsFrom && !visualLayers(here).length && cut >= text.length) {
+    if (!made) continueStart = continueStart || structuredClone(editor);
+    changeEditor((entry) => {
+      const p = findMoment(entry, here.id);
+      if (!p) return;
+      const own = (p.layers || []).find((l) => l.kind === "text" && l.bind === "title");
+      layoutWordsPage(p, entry.date, own ? { ...own } : null);
+    }, false);
+    return requestAnimationFrame(() => continueWordsOnNextPage(field, made + 1, true));
+  }
   if (cut <= 0 || cut >= text.length) return made ? continueAlong(here, placed, made) : ((continueStart = null), toast(t("words.cannotSplit")));
   // QA r4 (CAP-155): many words typed into a page's name line. What does not
   // fit there goes to the start of the same page's words (the name stays a
@@ -9936,10 +10101,26 @@ async function jotAction(actionName, target) {
   }
 }
 // 更多编辑: the same words, photos and voice, as a page in the Journal Studio.
-function jotToStudio() {
+// Round 7 (CAP-231, Founder device feedback on 每日一问): with words, a
+// voice or photos and no journal chosen yet, 更多编辑 asks which journal —
+// the same sheet as 保存. Before, it silently used the journal the Studio last
+// started a page in (lastQuickBook), so a 每日一问 answer could land in, say,
+// a pet journal that happened to be edited last. Nothing is guessed from
+// journal names; one journal on the shelf needs no question.
+function jotToStudio(picked = "") {
   const j = jot;
+  const chosen = (picked && state().books.some((b) => b.id === picked) && picked) || (j?.book && state().books.some((b) => b.id === j.book) && j.book) || "";
+  if (!chosen && jotHasContent(j) && writableBooks().length > 1)
+    return openBookPicker({ title: t("pick.title"), current: "", kind: "jot", onPick: (bookId) => {
+      rememberPickedBook(bookId);
+      if (jot) {
+        jot.book = bookId;
+        keepJotDraft();
+      }
+      jotToStudio(bookId);
+    } });
   stopTake(true);
-  const book = (j?.book && state().books.some((b) => b.id === j.book) && j.book) || lastQuickBook() || todayEntry()?.bookId || state().books[0]?.id || "daily";
+  const book = chosen || lastQuickBook() || todayEntry()?.bookId || state().books[0]?.id || "daily";
   const date = j?.date || dateKey();
   jot = null;
   page = "home";
@@ -20224,6 +20405,29 @@ document.addEventListener(
   true,
 );
 
+// Round 7 (CAP-227) · opened in safe mode (index.html?safe=1, from the iPhone
+// app's recovery screen): see start().
+const SAFE_START = new URLSearchParams(location.search).get("safe") === "1";
+// A line at the top says so for as long as the app is open this way, with a
+// way back to the usual start (the same page without safe=1).
+function showSafeBanner() {
+  if (document.querySelector(".safe-banner")) return;
+  const bar = document.createElement("div");
+  bar.className = "safe-banner";
+  bar.setAttribute("role", "status");
+  bar.innerHTML = `<span>${esc(t("safe.banner"))}</span><button type="button" class="safe-banner-open">${esc(t("safe.leave"))}</button>`;
+  bar.querySelector("button").addEventListener("click", () => {
+    const url = new URL(location.href);
+    url.searchParams.delete("safe");
+    location.replace(url.toString());
+  });
+  // In the page's own scroll, above everything (round 7, simulator: a bar
+  // fixed on top covered the masthead and the settings gear, so a backup
+  // could not be started in safe mode). It scrolls away with the page.
+  const scroll = document.getElementById("app-scroll");
+  if (scroll) scroll.prepend(bar);
+  else document.body.append(bar);
+}
 async function start() {
   const names = ["design-tokens", "features", "seed", "library", "i18n"];
   const responses = await Promise.all(
@@ -20324,22 +20528,28 @@ async function start() {
   let warning = "";
   try {
     await media.open();
-    // V10.114: the app opens at once; photos appear as they are read (a quiet
-    // placeholder until then), then everything is drawn once more.
-    media.hydrate(state()).then(() => {
-      if (!drag) render();
-    });
-    // My uploaded avatar lives in the media store too (demo profile data).
-    const avatarRef = social().profile?.avatarPhoto || "";
-    if (avatarRef.startsWith("media:")) await media.acquire([avatarRef.slice(6)], "app");
-    await migrateLegacyPhotos(store, media);
-    // V10.97: files of a memory-book import the app was closed in the middle of.
-    await cleanupMemoryImport().catch(() => {});
-    // V10.105: 最近删除 keeps things 30 days; older ones go now (the app does
-    // not run in the background, so this happens when it starts).
-    await purgeExpiredTrash().catch(() => {});
-    // V2: covers for videos that have none (or a black one), in the background.
-    setTimeout(() => fixVideoPosters().catch(() => {}), 2500);
+    // Round 7 (CAP-227): safe mode (the iPhone app offers it after the page
+    // stopped three times in a few minutes) reads no photos at the start and
+    // runs none of the jobs below; the journal opens as it is, nothing is
+    // cleared or written, and the next usual start does them all.
+    if (!SAFE_START) {
+      // V10.114: the app opens at once; photos appear as they are read (a quiet
+      // placeholder until then), then everything is drawn once more.
+      media.hydrate(state()).then(() => {
+        if (!drag) render();
+      });
+      // My uploaded avatar lives in the media store too (demo profile data).
+      const avatarRef = social().profile?.avatarPhoto || "";
+      if (avatarRef.startsWith("media:")) await media.acquire([avatarRef.slice(6)], "app");
+      await migrateLegacyPhotos(store, media);
+      // V10.97: files of a memory-book import the app was closed in the middle of.
+      await cleanupMemoryImport().catch(() => {});
+      // V10.105: 最近删除 keeps things 30 days; older ones go now (the app does
+      // not run in the background, so this happens when it starts).
+      await purgeExpiredTrash().catch(() => {});
+      // V2: covers for videos that have none (or a black one), in the background.
+      setTimeout(() => fixVideoPosters().catch(() => {}), 2500);
+    }
   } catch (error) {
     warning = t("media.migrationFailed");
     console.warn("Media initialization incomplete", error.name);
@@ -20352,8 +20562,13 @@ async function start() {
   if (warning) toast(warning);
   // S1-1: a restore cut short last time is settled first; then today's snapshot.
   await recoverInterruptedRestore().catch(() => {});
-  if (!volatile) dailySnapshot().then(pruneBeforeRestore).catch(() => {});
-  maybeStartOnboarding();
+  if (SAFE_START) {
+    showSafeBanner();
+    logEvent("safe_start", {});
+  } else {
+    if (!volatile) dailySnapshot().then(pruneBeforeRestore).catch(() => {});
+    maybeStartOnboarding();
+  }
   // The iPhone app: refresh the reminders, and hear about a tapped one.
   syncReminder();
   try {

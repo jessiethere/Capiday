@@ -11,6 +11,7 @@
 
 ## 当前状态
 
+- **Beta Stabilization 第 7 轮（2026-12-07，V10.119，构建号 0.3.0 (16)）**：修了 CAP-224、227（模拟器验证）、207、208（第二次）、215（部分）、4000 字「先拦再放」、CAP-231（Founder 真机反馈：每日一问回答不再自动放进最近编辑的手帐）、236、239；CAP-204 原型 + 压力测试，定为 P1，方案等 Founder；独立复验 QA-G / H / I（浏览器），QA-H 后再修的 208、215 一批是开发复测；CAP-228 一半、CAP-232 / 233（每日一问首页入口和排版）等 Founder / 第 7 轮后。**没有真机结果**，不是 Release Ready。
 - **Beta Stabilization 第 6 轮（2026-12-06，V10.118，构建号 0.3.0 (15)）**：独立复验（QA-C / D / E / F，新代理，流程独立）发现新 P1 CAP-194 – 198（CAP-194 + 195 是离线崩溃 CAP-172 的原因），都已修；CAP-196 第一次只修好中文，QA-E 发现后第二次修。CAP-165 回原比例时没动过的东西完全恢复（方案 B 等 Founder）。设备兼容性审查记为 CAP-215 – 223（F-02 触控区本版不修）。CAP-204 备份内存 P1 候选等真机。CAP-196 / 198 第二次修经 QA-F 独立确认。G1 / G2 / G4 未达标，**不是 Release Ready**；(15) 是待验收测试版本，2026-12-06 21:48 EST 已上传（提交 5d5e7c1，模拟器升级 (14) → (15) 逐字节一致），固定链接 V10.118。真机全部 Pending Physical iPhone Verification。
 - **TestFlight 0.3.0 (14) 已上传（2026-12-05 11:49 EST，待验收测试版本 / Internal QA Build）**：Release 归档 c9977a1 通过；模拟器升级 (13) → (14) 数据逐字节一致；Upload succeeded，Apple 处理中（完成时间 TBD）。**不是 Release Ready**；真机全部 Pending，清单见 BETA_RELEASE_PLAN「0.3.0 (14) 真机人工验收清单」。
 - **Beta Stabilization 第 3 轮复验 + 第 4 / 5 轮（2026-12-05，V10.117，构建号 0.3.0 (14)）**：Founder 决定 CAP-132（首页先显示最近写过内容的那本）、CAP-105（「今天」默认保留）、CAP-120（独立复验，发现 N1 / N2 达到 P0 条件，已修）、E025（不自动接页，但四项保证）、CAP-126（行距技术债；PDF 漏字按数据完整性另修 → CAP-154）。修了 P1 4 条（CAP-154、157、158、159）、P2 / P3 十几条（CAP-155、156、160 – 171，继续 111、127、136）。全部 Browser Tested；CAP-158 另有 iOS Simulator Verified；**没有独立 QA 复验、没有真机**；不是 Release Ready，0.3.0 (14) 只作「待验收测试版本」。详见 BUG_BACKLOG「Beta Stabilization」小节、RELEASE_GATE 第 4 节、BETA_RELEASE_PLAN Gate (14)。
@@ -99,6 +100,46 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-07 — V10.119 Beta Stabilization 第 7 轮：CAP-224 / 227 / 215 / 207 / 208、4000 字先拦再放、CAP-204 原型与压力测试、测试质量审查、Founder 真机反馈「每日一问」（CAP-231 – 233），构建号 0.3.0 (16)
+
+- **需求**：Founder 2026-12-07「第 7 轮 Beta Stabilization」：
+  - CAP-165 方案 B 不批准；先修 CAP-224；CAP-204 只做调查 + 隔离原型（合成数据，100 MB / 500 MB / 1 GB 及以上压力测试，不换正式备份、不改格式、不迁移，不虚构结果）；CAP-219 延后。
+  - 修 CAP-224、227、215、207、208；4000 字新规则：「对于超过4000字的粘贴或输入，优先在输入阶段明确阻止超限，不能先让用户认为内容已经被接受，再通过提示解释内容被截断。」
+  - 独立复验第 6 轮修复；测试质量审查（第一次通过 / 重试通过 / 产品回归 / 测试基础设施），改断言要写原因；更新构建 15 冒烟测试；构建 15 保持 Internal QA；有实质修复才在回归、升级 15 → 16、归档后上传构建 16（只 Internal QA）。
+  - 中途（原会话转来）：Founder 真机（构建 15）反馈「每日一问」：回答被放进「毛孩子」、回答后首页入口消失、页面内容堆在顶部。要求：查根因，手帐归属小而安全就修（回归测试 + 独立 QA），大的改动排在第 7 轮后并给方案；不改存储结构、不移动已保存的记录、不新建手帐、不改书架顺序、不动第 6 / 7 轮的数据安全修复。
+- **怎么测的（如实）**：QA-G（复验第 6 轮）、QA-H（复验第 7 轮修复）、QA-I（复验 CAP-231）都是新开的代理（同一个模型的新实例），没参与修复、不看修复说明，只用合成数据，每个结论都在冻结的构建 15（8083）/ 构建 14（8082）上做反面对照。环境分开：Browser（Mac 无头 Chrome，iPhone 尺寸）/ Unit / Simulator（iOS 27.2 模拟器 Debug、Mac 内存）。**没有真机结果。**
+- **修了什么（文件）**：
+  - CAP-224 / 228（P2 / P3）：`Public/js/page-ratio.mjs` `wordsAfter()` 按「最后的字相对原设计」和「最后的字号 pt」判断，分两步改比例也提示字会太小；`refitSafe()` 用它。
+  - CAP-227（P2）：`Native/Sources/LittleDaysUI/WebShell/LittleDaysWebShellView.swift` 网页进程被结束后 5 分钟内最多自动重开 2 次，第 3 次显示恢复页（重新打开 / 简单模式打开），简单模式 `?safe=1` 不读照片、不做后台整理；不清任何数据。CAP-234：简单模式提示条从固定在最顶上改成页面顶部（`Public/styles.css` `.safe-banner`、`showSafeBanner` 放进 `#app-scroll`），不再盖住设置齿轮。
+  - CAP-215（P2）：工作室、写一句、打字栏、阅读器等高频按钮点击区到 44 pt（`styles.css`）；没到 44 的如实列在 BUG_BACKLOG。
+  - CAP-207（P2）：长字接到下一页时最后一页也重新排版并再检查一次。
+  - CAP-208（P2）：首页今天、今天的故事、最近一篇、每周回顾、日历都用 `homeState()`（不含没做完的回忆书）。
+  - CAP-197 / 198 规则更新：打字 / 粘贴 / 拖进来之前先算；放不下先问「只放前 N 个字 / 先不放」，问的时候什么都没放进去；写满后再打的字不进来并提示。CAP-236：输入法组字结束后放不下的字不再悄悄丢掉，提示写满了。
+  - CAP-231（P2，Founder 真机）：`jotToStudio`（「在工作室继续创作」）以前用 `j.book || lastQuickBook() || …`，`little-days.quick-book` 是最近在工作室开过页的那本，所以回答进了「毛孩子」。现在：有内容、没选手帐、书架不止一本 → 先弹出和「保存」同一个选手帐面板（「上次选的」只做标记）；取消不丢字、不建页。
+  - CAP-239（P2）：书页上一天多页的小图里照片也 `loading="lazy"`（`lazyImages()`）。
+  - CAP-208 第二次（QA-H）：`homeState()` 在显示时把集章记录 `recordedDays` 里只属于没做完的回忆书的日期拿掉（只读，不改记录）。
+  - CAP-215 再一批（QA-H）：`styles.css` 末尾「Round 7 (CAP-215, after QA-H)」：`.sheet-close::after`、`.hs-aside`、`.pulled-actions`、`put-back`、`.dt-sheet .bg-head .primary`、`.bg-cancel`、`.reader-start-hint .text-button`、`.book-filter-row` 到 44。
+  - CAP-204：只做原型 `prototypes/cap204-streaming-backup/`（不进 App）和单元测试 `tests/cap204-streaming.test.mjs`；报告 `docs/CAP204_STREAMING_BACKUP.md`。
+  - 测试工具：`tests/make-live-photo.swift` 轮流写视频 / 声音 + 30 秒自检；`tests/v210-browser.cjs`、`v212-browser.cjs` 调用加 60 秒上限（CAP-235）。
+  - `tests/v203-browser.cjs` R5 点法改为「点现在的按钮直到面板打开」（时序，检查不变）。
+  - 新测试：`tests/v227.test.mjs`（CAP-224 7 项）、`tests/v227-browser.cjs` A – H（79 项）。改过的断言：`tests/v226-browser.cjs` A、`tests/v220-browser.cjs` B（按新 4000 字规则）、v227 E（提示条位置），原因和旧断言写在测试注释和 `docs/TEST_INFRA_REVIEW_R7.md` 第 4 节。
+  - `Public/js/whats-new.mjs` V10.119；i18n；`sync_native_web.py` 同步；`CURRENT_PROJECT_VERSION` 15 → 16（Bundle ID、签名、存储键不变）。
+  - 文档：BUG_BACKLOG 第 7 轮、RELEASE_GATE、QA_TEST_PLAN、BETA_RELEASE_PLAN（冒烟测试更新、构建 16 的 3 项）、`docs/CAP204_STREAMING_BACKUP.md`、`docs/TEST_INFRA_REVIEW_R7.md`。
+- **CAP-204 结果（模拟器 Safari，同一个 WebKit，合成媒体）**：现在的备份方式网页进程峰值 100 MB → 476 MB、500 MB → 2,686 MB、1 GB → 4,444 MB；1.5 / 2 / 3 GB 网页进程崩溃（只读，不影响手帐）。原型边读边写：约 250 MB 不随大小增长，3 GB 19.6 秒，取消 / 强退 / 磁盘满不留下能被当成备份的文件。**定为 P1（确认）**；正式做法「原生分段写入 + 原子改名」等 Founder 批准。原型「磁盘满」100 MB / 500 MB / 1 GB 三条是测试脚本错误（WebKit 不让改原型），不算结果。
+- **独立复验**：
+  - QA-G（第 6 轮修复）：194、196、197 / 198 / 199（打字、粘贴）、201、202、203、189、185 / 186（单本）、191（主要情况）确认；205 部分（→ CAP-239）。新问题 CAP-236 – 245（236、239 已修，其余 P3 / 排版改动延后）。
+  - QA-I（CAP-231）：13 项全部通过；构建 15 上「在工作室继续创作」不问就放进毛孩子（复现 Founder 情况）。另发现旧问题 CAP-246（P2，草稿标签写错手帐名，没放错手帐）。
+  - QA-H（第 7 轮修复，对照构建 15）：CAP-224、207、4000 字先拦再放、CAP-227 简单模式、来回改比例通过；**CAP-228 一半不通过**（30 号标题最后 16.9 pt 直接改 1:1 仍提示）、**CAP-215 部分**、**CAP-208 部分**（集章卡、这一周仍算没做完的回忆书）。之后当轮再修 CAP-208（集章记录在显示时过滤，只读，记录不改）和 CAP-215 一批（弹出面板 ×、「全部 ›」、抽出的书的按钮、整本书风格应用 / 取消、书页从封面开始 / 按月份 / 选日期 → 44），复测是开发做的（QA-H 同一套脚本 + v227 I），不算独立。CAP-228 剩下的一半要 Founder 决定（只看字号会让 9:16 → 1:1 时大部分页被直接缩到 0.56），本构建不改。新记录 CAP-247 – 250。
+- **Founder 真机反馈 · 每日一问**：CAP-231 已修（见上）；CAP-232（回答后首页入口消失，根因 `done ? "" : dailyPromptHTML()`，今天写了任何东西卡片都消失）、CAP-233（回答页用通用 `layoutStoryPage`，内容堆在顶部）是体验优化，排在第 7 轮后，方案见 BUG_BACKLOG 第 7 轮；「今日灵感 / Daily Reflection」改名等 Founder 定。
+- **运行 / 测试**：
+  - `npm test` 488 / 488；Python 外壳 25 / 25；LittleDaysCore `swift test` 9 / 9；`sync_native_web.py --check` 一致。
+  - 全量浏览器回归 3 次（160 个脚本，3 个并行，v210 / v212 最后单独）：第 1 次 159 第一次通过 + v220「测试按旧规则写」；第 2 次（修 CAP-231 / 236 / 239 后）160 第一次通过；第 3 次（最终代码）159 第一次通过 + v203「测试基础设施（时序）」1 个——负载下点到被重画掉的旧按钮，改了测试的点法（检查内容不变），之后 9 个相关脚本在 3 个并行下全部第一次通过。0 产品回归；结束后没有残留的 `capiday-make-live`。详见 `docs/TEST_INFRA_REVIEW_R7.md` 第 9 节。
+  - 反面对照：v227 A、C、D、F、G、H 和 v226 A、v220 B 在构建 15（8083）上失败；v227 E 浏览器不敏感（模拟器截图作证）。
+  - 模拟器：CAP-227 连杀网页进程 3 次（前两次自动回来、第 3 次恢复页、简单模式和正常打开都对，前后手帐指纹相同）；CAP-234 修前 / 修后截图。
+  - **真机：没有任何结果。**
+- **已知问题**：真机全部 Pending Physical iPhone Verification；CAP-204 P1 Open（等方案批准）；CAP-215 部分（写一句长打字栏 I / U 38 宽等）；CAP-232 / 233 / 242 体验优化；CAP-228 一半（等 Founder）、CAP-247（小屏书页按钮重叠，旧问题）、CAP-237、238、240、241、243 – 246、248 – 250 等 P3 / P2 Open（理由见 BUG_BACKLOG）。
+- **下一步**：Founder 从 TestFlight 更新到 (16)，做 BETA_RELEASE_PLAN 冒烟测试（含构建 16 新加的 3 项），确认每日一问回答先问放哪本；决定 CAP-204 方案、CAP-232 / 233 体验优化和改名。
 
 ### 2026-12-06 — TestFlight 0.3.0 (15) 已上传：待验收测试版本（Internal QA Build，V10.118，提交 5d5e7c1）
 

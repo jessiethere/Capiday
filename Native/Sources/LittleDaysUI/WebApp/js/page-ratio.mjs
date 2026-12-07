@@ -138,16 +138,53 @@ export function contentScale(page, from, to) {
   const room = hB / 2 - 0.02;
   return Math.max(full, Math.min(1, need > 0 ? room / need : 1));
 }
+// Round 7 (CAP-224 / CAP-228): the smallest words still read on a phone, in
+// points of the 320-wide page (a 12 pt caption at 0.7 is 8.4 and still reads;
+// at 0.56 it is 6.7 and does not).
+export const READABLE_FONT = 8;
+// The person's own words on the page (not the date tag or words the App adds).
+const ownWords = (page) =>
+  (page?.layers || []).filter((l) => l.kind === "text" && !l.gen && !l.dateTag && l.bind !== "date" && l.bind !== "time" && wordsOf(l, page).trim());
+// Round 7 (CAP-224 / CAP-228): how the words would end up after this change,
+// judged against the page as it was designed, not only this one step. A page
+// changed 9:16 -> 4:5 (words 0.8) and then 4:5 -> 1:1 (0.7) ends at 0.56 of
+// its design — each step alone looked safe. The design is what the page
+// keeps in ratioOrigin.before (saved with the page, so it holds after a
+// restart and comes back with undo); without it, the words' size now.
+// Returns { scale: the smallest size against the design, font: the smallest
+// size in points, step: this change alone } (scale 1 when nothing gets smaller).
+export function wordsAfter(page, to, from = ratioKey(page)) {
+  const s = contentScale(page, from, to);
+  const origin = page?.ratioOrigin || {};
+  let scale = 1;
+  let font = Infinity;
+  for (const l of ownWords(page)) {
+    const now = Number(l.scale) || 1;
+    // Words resized by hand since the last change: their new size is the design.
+    const kept = origin.before?.[l.id] && samePlace(l, origin.after?.[l.id]);
+    const designed = kept ? Number(origin.before[l.id].scale) || 1 : now;
+    const end = now * s;
+    scale = Math.min(scale, end / designed);
+    font = Math.min(font, Math.min(60, Math.max(10, Number(l.fontSize) || 16)) * end);
+  }
+  return { step: s, scale: Math.min(scale, s), font };
+}
 // Would the page still read well in the new shape?
 export function refitSafe(page, to) {
   const from = ratioKey(page);
   if (from === to) return true;
-  // Back to the shape it had, with nothing moved since: it is given back as it was.
-  if (page.ratioOrigin?.ratio === to && samePlaces(page.layers || [], page.ratioOrigin.after)) return true;
+  const origin = page.ratioOrigin;
+  // Back to the shape it was designed in: whatever was not moved is given back
+  // as it was and what was moved grows back to its size — words never get smaller.
+  if (origin?.ratio === to && (samePlaces(page.layers || [], origin.after) || (origin.before && origin.after))) return true;
   const s = contentScale(page, from, to);
-  if (s >= SAFE_SCALE) return true;
+  if (s >= 1) return true;
   // Pages without words (photos / videos only) only get smaller, never unreadable.
-  return !(page.layers || []).some((l) => l.kind === "text" && !l.gen && String(l.text || "").trim());
+  if (!ownWords(page).length) return true;
+  const end = wordsAfter(page, to, from);
+  if (end.scale < SAFE_SCALE) return false;
+  // Words that were designed small (a 10 pt caption) get too small sooner.
+  return end.font >= READABLE_FONT;
 }
 // Fit every layer of `page` from its shape into `to`: one scale factor about
 // the centre (s = 1 when the new page is taller; the composition then keeps

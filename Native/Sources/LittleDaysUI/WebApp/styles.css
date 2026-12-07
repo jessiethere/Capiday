@@ -32991,3 +32991,265 @@ button[data-action="greeting-name"]::after {
   flex-wrap: wrap;
   row-gap: 8px;
 }
+/* Round 7 (CAP-227) · safe mode: a line at the top while the app is open this way. */
+.safe-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
+  padding: 6px 8px 6px 14px;
+  border-radius: 14px;
+  background: var(--c-3c4035ed, #3c4035ed);
+  color: var(--t-fffdf6, #fffdf6);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.safe-banner span {
+  flex: 1;
+}
+.safe-banner-open {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+/* =====================================================================
+   Round 7 (CAP-215 · DEVICE_COMPAT_REVIEW F-02) · touch targets of at
+   least 44 pt on the controls used most: 完成, the Studio's page strip,
+   放进《…》, B I U S and the typing bar, the backup reminder, 编辑书本.
+   Where the look should stay as it is, a transparent ::after makes the
+   tappable area bigger; it never reaches into a neighbour's (each one is
+   kept inside the gap next to it, so no two areas overlap) and never
+   leaves its bar. Measured with tests/v227-browser.cjs at 375 / 402 / 440
+   wide, in Chinese and English. (An ::after is placed from inside the
+   button's border: buttons with a 1px border reach 1px further.)
+   ===================================================================== */
+/* Studio top bar: 完成 (36 tall) gets 44. */
+.phone.sv .sv-top .primary[data-action="save-entry"] {
+  position: relative;
+}
+.phone.sv .sv-top .primary[data-action="save-entry"]::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+/* 放进《…》 under the top bar (32 tall): 44, more below than above (the bar). */
+.phone.sv .sv-where .story-book-btn {
+  position: relative;
+}
+.phone.sv .sv-where .story-book-btn::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0 -9px;
+}
+/* The page strip: the thumbnails keep their 30 × 38 look; the gap between
+   them is wider (14) so each one's area can be 44 × 44 without touching
+   the next. */
+.phone.sv .stage-bar .chapter-chips {
+  gap: 16px;
+  padding-inline: 9px;
+}
+.phone.sv .stage-bar .chapter-chip::after {
+  content: "";
+  position: absolute;
+  left: -8px;
+  right: -8px;
+  top: 50%;
+  height: 44px;
+  margin-top: -22px;
+}
+/* The typing bar: B I U S grow toward 44 wide where the row has room (they
+   never go under the old 30) and are 44 tall to touch; the group no longer
+   clips (its end buttons carry the rounded corners themselves). */
+.type-bar .type-row > .type-marks {
+  flex: 0 1 auto;
+  min-width: 122px;
+  overflow: visible;
+}
+.type-bar .type-marks button {
+  position: relative;
+  flex: 0 1 44px;
+  width: 44px;
+  min-width: 30px;
+}
+.type-bar .type-marks button:first-child {
+  border-radius: 9px 0 0 9px;
+}
+.type-bar .type-marks button:last-child {
+  border-radius: 0 9px 9px 0;
+}
+.type-bar .type-marks button::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+/* With the fonts row above (8 apart): 4 into that gap, 6 into the bar's
+   own room below. */
+.type-bar .type-row > button[data-type-size]::after,
+.type-bar .type-row > .type-align-cycle::after,
+.type-bar .type-row > .type-color-now::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0 -7px;
+}
+/* The fonts row (and 转为自由文字框) scrolls sideways, which clips what
+   sticks out: it gets the room inside itself (padding, taken back with a
+   negative margin so nothing moves), 6 above into the bar's edge and 4
+   below into the gap. */
+.type-bar .type-fonts {
+  padding-block: 6px 4px;
+  margin-block: -6px -4px;
+}
+.type-bar .type-fonts button::after,
+.type-bar .type-fonts .type-to-box::after {
+  inset: -7px 0 -5px;
+}
+.type-bar .type-fonts button {
+  position: relative;
+}
+.type-bar .type-fonts button::after {
+  content: "";
+  position: absolute;
+}
+.type-bar .type-row > button[data-type-size],
+.type-bar .type-row > .type-align-cycle,
+.type-bar .type-row > .type-color-now {
+  position: relative;
+}
+/* A− / A+ / alignment grow toward 44 wide too, sharing the row's room. */
+.type-bar .type-row > button[data-type-size],
+.type-bar .type-row > .type-align-cycle {
+  flex: 0 1 44px;
+  width: 44px;
+  min-width: 34px;
+}
+/* 样式 and 完成 above the keyboard (40 tall): 44. */
+.type-bar .type-style-open,
+.type-bar .type-done {
+  position: relative;
+}
+.type-bar .type-style-open::after,
+.type-bar .type-done::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+/* Home: the backup reminder's 现在备份 (34 tall) and × (32 × 32). */
+.backup-nudge-go,
+.backup-nudge-later {
+  position: relative;
+}
+.backup-nudge-go::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+.backup-nudge-later::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+/* The Reader: 编辑书本 (40 tall). */
+.reader-edit {
+  position: relative;
+}
+.reader-edit::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+/* The Reader's ‹ › keep 44 wide; a longer English date / page line gives
+   way instead (cut with … if it ever has to be). */
+.reader-nav [data-action="flip"] {
+  flex: none;
+}
+.reader-nav .reader-pos {
+  min-width: 0;
+  overflow: hidden;
+}
+.reader-nav .reader-pos > * {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* The typing bar's long row (a note's words, 375 – 402 wide phones): the
+   keys cannot all be 44 wide in one row, so each also reaches into half of
+   the 6 px gap beside it (no two areas overlap). */
+.type-bar .type-row > button[data-type-size]::after,
+.type-bar .type-row > .type-align-cycle::after {
+  left: -3px;
+  right: -3px;
+}
+.type-bar .type-row > .type-marks button:first-child::after {
+  left: -3px;
+}
+.type-bar .type-row > .type-marks button:last-child::after {
+  right: -3px;
+}
+/* 写一句's ‹ (40 × 40): 44 × 44. */
+.studio-back[data-action="jot-back"] {
+  position: relative;
+}
+.studio-back[data-action="jot-back"]::after {
+  content: "";
+  position: absolute;
+  inset: -3px; /* -2 plus its 1px border */
+}
+/* Narrow phones: 样式 and 完成 give a little of their padding so B I U S
+   above the keyboard are 44 wide in English too. */
+@media (max-width: 380px) {
+  .type-bar .type-style-open {
+    padding: 0 10px;
+  }
+  .type-bar .type-done {
+    padding: 0 13px;
+  }
+}
+
+/* Round 7 (CAP-215, after QA-H): more controls reach 44 pt without changing
+   how they look where a transparent ::after is enough. */
+/* The sheet close ✕ (36 × 36 in the Studio, 32 elsewhere). */
+.sheet-close {
+  position: relative;
+}
+.sheet-close::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.phone.sv .sheet-close::after {
+  inset: -2px -4px -6px;
+}
+/* Home's 「全部 ›」 / "All ›" next to a section title. */
+.hs-head .hs-aside {
+  min-width: 44px;
+  min-height: 44px;
+  text-align: end;
+}
+/* The pulled-out book: 打开这本 / 写一页 / 放回书架. */
+.pulled-actions button,
+.pulled-copy .text-button {
+  min-height: 44px;
+}
+/* Book Style and the other bottom sheets: 应用 / 取消. */
+.dt-sheet .bg-head .primary,
+.pulled-book .text-button[data-action="put-back"],
+.bg-sheet .bg-cancel,
+.bg-sheet .bg-apply,
+.dt-sheet .bg-cancel {
+  min-height: 44px;
+}
+/* Book detail: 从封面开始, 按月份查看, 选择日期. */
+.reader-start-hint .text-button,
+.book-filter-row select,
+.book-filter-row input {
+  min-height: 44px;
+}
