@@ -425,6 +425,24 @@
 
 **上传（成功）**：Founder 在 Xcode → Settings → Accounts 重新登录（不退出 Xcode）后，2026-12-03 **13:55 EST** 用同一个归档「Capiday 0.2.0 (7)」和 `ExportOptions-internal.plist` 运行 `xcodebuild -exportArchive … -allowProvisioningUpdates`：`Upload succeeded`、`Uploaded package is processing`、**EXPORT SUCCEEDED**。分发日志（`LittleDays_2026-12-03_13-54-35.876.xcdistributionlogs`）：BundleVersion 7、0.2.0、`testFlightInternalTestingOnly: true`（只限内部测试）、发布描述文件里有 `iCloud.com.capiday.app`。下午这次会话里先失败了 3 次（13:49、13:51、13:52，其中一次在命令沙盒外运行，排除沙盒原因），原因与上午相同（Xcode 账号列表为空）；Founder 重新登录后第 4 次成功。**Apple 处理完成 TBD；发给测试者 TBD。**
 
+### Gate 检查：0.3.0 (19)（2026-12-08，V10.124，第 10 轮 A – E 阶段，提交 bbec419；**待验收测试版本 · Internal QA Build，Not Release Ready**）
+
+| # | 结果 |
+|---|---|
+| 1 | ✅ 没有 P0（功能、视觉、语音三位独立 QA 和复验都没有发现） |
+| 2 | ⚠️ 第 10 轮新 P1 三条，都已修并**独立复验通过**：QA-R10-1（创建新手帐时没有日期的照片放到今天，功能 QA 复验通过）、QA-R10A-1（阅读里拖动语音页进度条会翻页，语音 QA 复验 12 种页通过）、VQA-R10-1（今日灵感中等回答切页、第一页一半大字居中；构建 18 就有）——视觉 QA 复验判定**部分修好、剩下的降为 P2**（每部分都左对齐 15 pt；1:1 仍有 3 种切两页）。「连续两轮没有新 P0 / P1」从第 11 轮重新计 |
+| 3 | ✅ 浏览器 174 个脚本在 bbec419 上**第一次全部通过**（含 v210、v3；打印出来的检查项合计 2599 项） |
+| 4 | ✅ `run-upgrade.sh b02589d bbec419`，即 0.3.0 (18) → (19)，专用模拟器、合成数据：新版第一次、第二次启动读到的和旧版完全相同（34 项：书架和自定义顺序、每页所在的书、版面哈希、回收站、设置、正文、草稿、写一句草稿和文件、页面媒体等） |
+| 5 | ✅ 旧备份兼容（模拟器，构建 19 的 Debug 包，经 App 自己的恢复界面）：构建 16 / 17 / 18 的合成 `.capiday` 备份（构建 18 的用冻结副本 b02589d 的代码生成）各恢复 3 页、4 / 4 个媒体、自定义顺序、9:16 书、写一句草稿；1000 MB 备份 40 / 40 个媒体、9.1 秒。浏览器：功能 QA 用构建 18 的备份在本轮恢复，10 页图层完全一样 |
+| 6 | ✅ `npm test` 505 / 505；Python 外壳 25 / 25；`sync_native_web.py --check` 一致；`swift test` 23 / 23 |
+| 7 | ✅ 从干净副本（`git archive` bbec419）Release 归档：ARCHIVE SUCCEEDED，`~/Library/Developer/Xcode/Archives/2026-12-08/Capiday 0.3.0 (19).xcarchive`。`com.capiday.app`、0.3.0 (19)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`；包内网页和 `Public/` 一致（只少两个 `manifest.json`，同构建 18），含本轮的 `REFLECT_SPLIT_TIER` 和拖动修复 |
+| 8 | ⚠️ 已知问题见发布记录和 BUG_BACKLOG 第 10 轮（P2：VQA-R10-1 剩余、VQA-R10-D1（D 阶段引入）、VQA-R10-5 / 6 / 7、QA-R10D-1、QA-R10-2 / 4）；真机先做 Critical Smoke Test 26 项（构建 19 加的第 20 – 26 项） |
+| 9 | ✅ 构建号 19 > 18。Bundle ID、签名、存储键、备份格式不变；数据模型只加一个可选字段 `reflectLayout`（A 阶段，今日灵感页的样子，旧版忽略），Swift `Models.swift` 已同步；已有数据不迁移、旧页不重排 |
+
+**RELEASE_GATE.md**：G1、G2、G4 未达标 → **Not Release Ready**。
+
+**上传**：2026-12-08 03:54（美东，EST）用 `ExportOptions-internal.plist`（`testFlightInternalTestingOnly`，只限 Internal Testing）从已核对的归档 `Capiday 0.3.0 (19).xcarchive`（提交 bbec419）上传：`Upload succeeded`、`Uploaded package is processing`、`EXPORT SUCCEEDED`；不需要 Apple 登录。Apple 处理完成时间 TBD。**没有提交 App Store。**
+
 ### Gate 检查：0.3.0 (18)（2026-12-07，V10.122，第 9 轮 A – E 阶段，提交 c7380be；**待验收测试版本 · Internal QA Build，Not Release Ready**）
 
 | # | 结果 |
@@ -902,6 +920,23 @@ V10.113 是四位模拟用户试用后的修改（CAP-065 – CAP-073），还�
 ## 5. 发布记录
 
 每个 Build 一条，追加在最上面。
+
+### 0.3.0 (19) · 待验收测试版本（Internal QA Build，Not Release Ready）
+
+- **Version / Build Number**：0.3.0 (19)
+- **性质**：**待验收测试版本**，给 Founder 真机验收用，**不是稳定版、Not Release Ready**（RELEASE_GATE G1 / G2 / G4 未达标；没有真机结果）。
+- **包含**：第 10 轮 **A、B、C、D、E 全部阶段**（网页 V10.124，提交 bbec419）。比 (18) 多了：
+  - A：今日灵感页三种样子（CAP-293）、接续页不多时间行和贴纸（CAP-297）、改比例三个选择真的不同（CAP-285 / 295）、整本书风格整批撤销（CAP-296）；
+  - B：多日导入（创建新手帐 / 导入已有手帐；没有日期的先问，QA-R10-1）；
+  - C：随手写 / 录音 / 表单视频和今日灵感一套排版、纯语音页、写一句加视频、视频不裁不拉（CAP-275）；
+  - D：切开的回答每页同样大小、统一播放器、阅读里拖动进度条不翻页（QA-R10A-1）、读屏「暂停」；
+  - E：构建号 19。
+- **Known Issues**：
+  - 真机全部 Pending Physical iPhone Verification；冒烟测试 26 项，构建 19 重点第 20 – 26 项和以前没做的第 11、12 项；
+  - CAP-204 / 251 仍按 P1 记，直到真机通过；P2：VQA-R10-1 剩余（1:1 部分仍切两页）、VQA-R10-D1（一页放下回答时播放器挤到日期 / 纸边，本轮引入）、VQA-R10-5 / 6 / 7、QA-R10D-1、QA-R10-2 / 4；P3 若干（BUG_BACKLOG 第 10 轮）；
+  - 导入已有手帐的预览强退后不保留（已知限制）。
+- **Regression Test Results**：见第 3 节 Gate 0.3.0 (19)。
+- **TestFlight Status**：2026-12-08 03:54（美东，EST）Upload succeeded（只限 Internal Testing，提交 bbec419）；Apple 处理完成时间 TBD；没有提交 App Store。
 
 ### 0.3.0 (18) · 待验收测试版本（Internal QA Build，Not Release Ready）
 

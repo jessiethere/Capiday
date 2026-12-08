@@ -11,6 +11,7 @@
 
 ## 当前状态
 
+- **Feature Freeze & Release Stabilization 第 10 轮（2026-12-08，V10.124，构建号 0.3.0 (19)，以构建 18 b02589d 为基线）**：A 第 9 轮 P2（CAP-285 / 293 / 295 / 296 / 297，独立复验通过）、B 多日导入（V10.123）、C 快速记录一套排版 / 纯语音页 / 表单视频、D 功能 / 视觉 / 语音三位独立 QA 和复验、E 回归（浏览器 174 / 174 第一次通过）、升级 18 → 19、旧备份恢复、归档、TestFlight 0.3.0 (19) 2026-12-08 03:54 EST 上传（bbec419，只限 Internal），**Not Release Ready**。新 P1 三条都已修并独立复验（VQA-R10-1 部分，剩下的 P2）；「连续两轮」从第 11 轮重新计。没有真机结果。AGENTS.md 本轮没改成（编辑被权限拒绝），建议加的一条写在第 10 轮 E 阶段日志里。
 - **Release Stabilization 第 9 轮（2026-12-07 起，V10.122，以构建 17 为基线）**：分 A – E 阶段、各自提交。A 阶段（稳定性）：CAP-257 空 / 失败 / 取消的备份不触发清理（空手帐手动备份也不交文件；保留规则搬到 Core 并有单元测试）、CAP-228 按 Founder 分层（16 / 12 / 10 pt + 裁切强警告，三个选择，按手机上实际显示的字号）、CAP-267 – 269。B 今日灵感视觉、C 媒体组合、D CAP-E029、E 发布准备见后续条目。E 阶段完成：TestFlight 0.3.0 (18)（c7380be，含 A – E）2026-12-07 21:39 EST 已上传，只限 Internal，Not Release Ready。没有真机结果。
 - **Beta Stabilization 第 8 轮第一阶段（2026-12-07，V10.120，构建号 0.3.0 (17)）**：CAP-204 原生分段备份正式实现（模拟器 + 独立 QA-K 通过，真机 Pending，仍按 P1）、CAP-251 iCloud 分段恢复、CAP-228 分层提示、CAP-247 / 215 触控区、第 7 轮修复 QA-J 独立复验、CAP-255 – 258。本轮有新 P1（CAP-251），连续两轮计数重新开始。详见更新日志第 8 轮。
 - **Beta Stabilization 第 7 轮（2026-12-07，V10.119，构建号 0.3.0 (16)）**：修了 CAP-224、227（模拟器验证）、207、208（第二次）、215（部分）、4000 字「先拦再放」、CAP-231（Founder 真机反馈：每日一问回答不再自动放进最近编辑的手帐）、236、239；CAP-204 原型 + 压力测试，定为 P1，方案等 Founder；独立复验 QA-G / H / I（浏览器），QA-H 后再修的 208、215 一批是开发复测；CAP-228 一半、CAP-232 / 233（每日一问首页入口和排版）等 Founder / 第 7 轮后。**没有真机结果**，不是 Release Ready。TestFlight 0.3.0 (16) 2026-12-07 11:25 EST 已上传（Internal QA），模拟器升级 (15) → (16) 逐字节一致。
@@ -102,6 +103,21 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-08 — V10.124 第 10 轮 E 阶段：回归、升级 18 → 19、旧备份、归档、TestFlight 0.3.0 (19)
+
+- **需求**：Founder 第 10 轮 E：完整回归、单元 / Swift / Python；构建号 18 → 19；升级和旧备份兼容；归档；更新 Founder Critical Smoke Test；v210 真实失败日志和原因；「连续两轮」重新计；全部通过、没有 P0 / P1 才上传 TestFlight（只限 Internal）；不是 Release Ready；不提交 App Store。
+- **复验结果（D 阶段之后）**：语音 QA 复验 QA-R10A-1 / 2 / 3 / 4 全部通过（新 P3 三条：13 px 以内拖动不动、第一次播放前没有 `aria-pressed`、读屏名称仍带日期）；视觉 QA 复验 R10-2 / 3 / 4 / 8 / 12 通过、R10-1 部分（剩下的 P2）、R10-6 没变（P2），新 P2 VQA-R10-D1（D 阶段为了留在一页把播放器挤到日期 / 纸边，**本轮引入**，下一轮第一项）。报告在会话草稿区 `r10/qaD-visual/addendum.md`、`r10/qaD-audio/reverify-report.md`。
+- **回归**：浏览器 174 个脚本在 bbec419 上第一次全部通过（含 v210、v3）；`npm test` 505、Python 25、Swift 23、`sync_native_web.py --check` 一致。
+- **v210**：第 9 轮真实失败日志（会话草稿区 `r10/v210/round9-regressG-failure.log`，`boundingBox` 取到 null）；原因：工作室打开时渲染三次（`openStudio`、选页、媒体读好后的 `loadScope`），负载下元素在 `count()` 和 `boundingBox()` 之间被替换，是测试的竞争；A 阶段（5e44269）改成等位置稳定再取；本轮第一次通过。
+- **升级**：`run-upgrade.sh b02589d bbec419` → 0.3.0 (18) → (19)，第一次、第二次启动读到的 34 项和旧版完全相同。
+- **旧备份**（模拟器，构建 19 Debug，App 自己的恢复界面）：构建 16 / 17 / 18（构建 18 的用冻结副本的 `capiday-format.mjs` 生成）的合成备份各 3 页、4 / 4 媒体、自定义顺序、写一句草稿；1000 MB 备份 40 / 40 媒体、9.1 秒。
+- **归档 / 上传**：干净副本（`git archive` bbec419）ARCHIVE SUCCEEDED（`Capiday 0.3.0 (19).xcarchive`，`com.capiday.app`、0.3.0 (19)、iOS 17.0；包内网页与 `Public/` 一致，只少两个 `manifest.json`）；2026-12-08 03:54 EST `ExportOptions-internal.plist` 上传 Upload succeeded，不需要 Apple 登录；Apple 处理完成 TBD；没有提交 App Store。
+- **构建 19 包含**：第 10 轮 A、B、C、D、E 全部（V10.124，bbec419）。
+- **在线链接**：同一个链接，版本 1796719458-2614（V10.124，label「V10.124」；这次的发布工具没有 description 参数，没能写「V10.124 · …」描述）。
+- **文档**：BETA_RELEASE_PLAN（Gate 0.3.0 (19)、发布记录、冒烟测试第 20 – 26 项）、RELEASE_GATE（第 10 轮记录和结论）、BUG_BACKLOG（第 10 轮、Experience Polish / Founder Experience Backlog）、DEVICE_COMPAT_REVIEW、NON_DESTRUCTIVE_LAYOUT、APPEND_TO_BOOK_PLAN。**AGENTS.md 没改成**：编辑被本会话的权限分类拒绝，没有绕过。建议加的一条：「快速记录一套排版（随手写、录音、表单视频、今日灵感走 `layoutReflectionPage`，只有今日灵感多问题和分隔线；新排版只用在新页，构建 18 及以前的页和 `layoutEdited` 页不重排）；回忆工坊对外叫多日导入（内部键名不改）；独立 QA 测冻结的副本」。
+- **已知问题**：见 RELEASE_GATE 第 10 轮 G4；CAP-204 / 251 仍等真机；**没有任何真机结果**。
+- **下一步**：Founder 在 TestFlight 确认处理完成后做 Critical Smoke Test 26 项（重点 20 – 26 和 11、12）；第 11 轮先修 VQA-R10-D1，再按 Experience Polish 列表；Founder 决定 QA-R10D-1、VQA-R10-5 / 6、CAP-299、QA-R10-2 / 4、D4。
 
 ### 2026-12-08 — V10.124 第 10 轮 D 阶段：独立 QA（功能 / 视觉 / 语音）与修复
 
