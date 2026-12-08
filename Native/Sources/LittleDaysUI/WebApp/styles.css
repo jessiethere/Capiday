@@ -33945,3 +33945,131 @@ button[data-action="greeting-name"]::after {
 .cs-preview .brand-no-room {
   font-size: 12.5px;
 }
+
+/* ---------- Round 11 · Capiday Originals (Public/js/originals.mjs) ----------
+   The paper sits behind everything on the page (the canvas isolates its own
+   stacking, so z-index -1 stays inside it); sizes are in cqw of the page. */
+.orig-paper {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.orig-paper > i,
+.orig-paper > img {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.orig-paper .op-fibre {
+  inset: 0;
+  background-image: url("originals/paper-fibre.png");
+  background-repeat: repeat;
+}
+.orig-paper .op-dots {
+  background-repeat: repeat;
+}
+.orig-paper .op-frame {
+  box-sizing: border-box;
+}
+.orig-paper .op-shadow {
+  background: radial-gradient(closest-side, rgba(120, 100, 80, 0.3), rgba(120, 100, 80, 0));
+}
+.orig-paper .op-art {
+  height: auto;
+  max-width: none;
+}
+/* the 原创纸品 group in 背景与纸张: same-shape thumbnails, four to a row */
+.orig-picker {
+  display: grid;
+  gap: 6px;
+}
+.orig-picker h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.orig-picker h4 small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--t-8a8174, #8a8174);
+}
+.orig-picker h5 {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--t-6f675d, #6f675d);
+}
+.orig-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 8px;
+  padding: 4px 6px 4px;
+}
+.orig-option {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  justify-items: stretch;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.orig-thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  isolation: isolate;
+  container-type: inline-size;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: var(--c-fcf6ef, #fcf6ef);
+  box-shadow: 0 1px 4px rgba(47, 42, 38, 0.14);
+}
+.orig-thumb .orig-paper {
+  z-index: 0;
+}
+.orig-name {
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--t-5d554b, #5d554b);
+  overflow-wrap: anywhere;
+}
+.orig-option.selected .orig-thumb {
+  border-color: var(--c-6c7b56, #6c7b56);
+  box-shadow: 0 0 0 2px var(--c-ffffff, #ffffff), 0 0 0 4px var(--c-6c7b56, #6c7b56);
+}
+.orig-option.selected .orig-name {
+  color: var(--t-4a5431, #4a5431);
+  font-weight: 600;
+}
+.orig-option.selected::after {
+  content: "✓";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--c-6c7b56, #6c7b56);
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+.bg-orig-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--t-8a5a2b, #8a5a2b);
+}

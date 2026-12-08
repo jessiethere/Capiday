@@ -5,6 +5,7 @@ import { cropView } from "./crop.mjs";
 import { runsOf } from "./rich-text.mjs";
 import { FILM, fitRect, sameShape, signCard } from "./creative.mjs";
 import { BRAND_WORDS, BRAND_FONTS, MARK, brandModeOf, occupancy, findSpot } from "./brand-mark.mjs";
+import { originalOf, drawPaper as drawOriginalPaper, keepClear } from "./originals.mjs";
 const safePhoto = (photo) =>
   typeof photo !== "string"
     ? ""
@@ -129,7 +130,11 @@ export async function stampBrandMark(canvas, paper, mode, options = {}) {
     const a = ctx.getImageData(0, bandTop, W, bandH).data;
     const b = paper.getContext("2d").getImageData(0, bandTop, W, bandH).data;
     const cell = Math.max(1, Math.round(MARK.cell * u));
+    // Round 11: a Capiday Original's decorations (Captain, the seal, the corners)
+    // are paper, not content, but the mark keeps clear of them too.
+    const keep = (options.keep || []).map((r) => ({ x0: r.x * u, y0: r.y * u - bandTop, x1: (r.x + r.w) * u, y1: (r.y + r.h) * u - bandTop }));
     const grid = occupancy(W, bandH, cell, (x, y) => {
+      if (keep.some((r) => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1)) return true;
       const i = (y * W + x) * 4;
       return Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 18;
     });
@@ -194,7 +199,9 @@ export async function stampBrandMark(canvas, paper, mode, options = {}) {
 // A page picture with the chosen mark (options.brand; none when absent).
 export async function renderJournalBranded(editor, options = {}) {
   const canvas = await renderJournalCanvas(editor, options);
-  canvas.brandMark = options.brand && options.brand !== "none" ? await stampBrandMark(canvas, await paperOf(editor, options, canvas), options.brand) : { placed: false, mode: "none", reason: "none" };
+  const original = originalOf(editor.backdrop);
+  const keep = original ? keepClear(original, Math.round(canvas.height / (canvas.width / 1080))) : [];
+  canvas.brandMark = options.brand && options.brand !== "none" ? await stampBrandMark(canvas, await paperOf(editor, options, canvas), options.brand, { keep }) : { placed: false, mode: "none", reason: "none" };
   return canvas;
 }
 // Alignment chosen for a page's title / words (V10.1): where the text starts
@@ -511,8 +518,12 @@ export async function renderJournalCanvas(editor, options = {}) {
     }
   }
   drawPaper(ctx, editor.template);
+  // Round 11 · Capiday Originals: the paper (colour, fibre, decorations) as on screen.
+  const original = originalOf(editor.backdrop);
+  if (original) await drawOriginalPaper(ctx, original, 1080, PH, (src) => loadImage(resolvePhoto(src) || src));
   const backdropMatch = /^(scene|photo|media):([a-z0-9-]+)$/i.exec(editor.backdrop || "");
   const backdrop =
+    !original &&
     backdropMatch &&
     (backdropMatch[1] === "media"
       ? resolvePhoto(editor.backdrop) && { tone: "light" }

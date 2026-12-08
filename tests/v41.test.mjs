@@ -9,13 +9,17 @@ const seed = JSON.parse(readFileSync(new URL("seed.json", R)));
 const library = JSON.parse(readFileSync(new URL("library.json", R)));
 
 test("every scene is listed with an original-art notice and its file exists", () => {
-  assert.equal(library.scenes.length, 33);
-  // Two background collections, each listed with names and a line about it.
+  // Round 11: + the 12 Capiday Originals (开铺原创纸品), three series.
+  assert.equal(library.scenes.length, 45);
+  // Two background collections, each listed with names and a line about it,
+  // and the Originals' three series (drawn by originals.mjs; the SVG is a
+  // plain-colour stand-in for older readers of the catalogue).
   // Retired (kept for older pages, not offered): the hand-drawn "life" scenes,
   // kaleidoscopes, ribbons and the cartoon sky.
-  assert.deepEqual(library.sceneCollections.map((c) => c.id), ["color", "pattern"]);
+  assert.deepEqual(library.sceneCollections.map((c) => c.id), ["color", "pattern", "orig-signature", "orig-captain", "orig-seasons"]);
+  assert.deepEqual(library.sceneCollections.filter((c) => c.original).map((c) => c.id), ["orig-signature", "orig-captain", "orig-seasons"]);
   assert.deepEqual([...new Set(library.scenes.filter((s) => s.retired).map((s) => s.collection))], ["life", "ribbons", "kaleido", "sky"]);
-  assert.equal(library.scenes.filter((s) => !s.retired).length, 10);
+  assert.equal(library.scenes.filter((s) => !s.retired).length, 22);
   for (const c of library.sceneCollections) {
     assert.ok(c.nameZh && c.nameEn && c.descZh && c.descEn);
     assert.ok(library.scenes.some((s) => s.collection === c.id), c.id);
@@ -26,6 +30,7 @@ test("every scene is listed with an original-art notice and its file exists", ()
     assert.match(readFileSync(new URL(`Scenes/${scene.file}`, R), "utf8"), /^<svg /);
   }
   assert.match(readFileSync(new URL("Scenes/LittleDays-Original-Scenes.txt", R), "utf8"), /Original artwork/);
+  assert.match(readFileSync(new URL("Scenes/Capiday-Originals.txt", R), "utf8"), /Ma Shan Zheng[\s\S]*SIL Open Font\s+License/);
   // seed.dailyScenes (only for an old "scene:daily" sample) lists the life scenes.
   assert.deepEqual(seed.dailyScenes, library.scenes.filter((s) => s.collection === "life").map((s) => s.id));
 });

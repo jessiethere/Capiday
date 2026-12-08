@@ -66,7 +66,7 @@ import * as CaptainAI from "./js/captain-ai.mjs";
 // the module and its pictures stay in the repo until every capability is replaced.
 import { suggestGroups, oneGroup, movePhotoTo, mergeWithPrevious, movePhoto, splitAt, removePhoto, clockLabel, partOfDay, timelineLayers } from "./js/day-story.mjs";
 import { kitList, findKit, kitForBook, kitName, applyKit, firstLook, decorate } from "./js/story-style.mjs";
-import { STYLES, STYLE_LOOK, styleOf, layoutMoment, layoutDay, heroIndex, fitPhoto, applyType, typeScale, TYPE_SCALES, textBlock, pickFont, PAGE_RATIO, PAIR_KINDS, suggestSplit, suggestTextSplit, setDateLabelResolver, setKickerResolver, partWord, measuredBlock, sentencePieces } from "./js/scrapbook-layout.mjs";
+import { STYLES, STYLE_LOOK, styleOf, layoutMoment, layoutDay, heroIndex, fitPhoto, applyType, typeScale, TYPE_SCALES, textBlock, pickFont, PAGE_RATIO, PAIR_KINDS, suggestSplit, suggestTextSplit, setDateLabelResolver, setKickerResolver, partWord, measuredBlock, sentencePieces, isFolio } from "./js/scrapbook-layout.mjs";
 import { createMusicPlayer, musicTracks, findTrack, trackName, trackMood, clock, dayMusic, bookMusic, pageMusic, musicChipHTML, loadVolume, saveVolume } from "./js/music.mjs";
 import {
   backdropOf,
@@ -168,6 +168,7 @@ import * as Cap from "./js/captain.mjs";
 import * as Mem from "./js/memory-book.mjs";
 import { layoutPhonePage, PHONE_RATIO, PHONE_VARIANTS, DATE_TAG_SPOT } from "./js/phone-layout.mjs";
 import * as Ratio from "./js/page-ratio.mjs";
+import * as Originals from "./js/originals.mjs";
 import * as DateTag from "./js/date-tag.mjs";
 import * as Stories from "./js/stories.mjs";
 import { StoryRecorder, clock as recClock } from "./js/story-recorder.mjs";
@@ -6909,19 +6910,39 @@ function backdropHTML(page, action = "backdrop") {
   const en = languageCode() === "en";
   const current = /^(scene|photo):/.test(page.backdrop || "") ? page.backdrop : "";
   const option = (reference, inner, label) =>
-    `<button class="backdrop-option ${current === reference ? "selected" : ""}" data-action="${action}" data-backdrop="${esc(reference)}" aria-pressed="${current === reference}" aria-label="${esc(label)}">${inner}</button>`;
+    `<button class="backdrop-option ${current === reference && !Originals.isOriginal(reference) ? "selected" : ""}" data-action="${action}" data-backdrop="${esc(reference)}" aria-pressed="${current === reference}" aria-label="${esc(label)}">${inner}</button>`;
   const thumb = (reference) => `<img src="${esc(safePhoto(reference))}" alt="" loading="lazy">`;
   const photoMood = libraryPhotos().filter((photo) => photo.backdrop);
   const groups = [
     photoMood.length ? `<h4>${t("backdrop.photos")}</h4><div class="backdrop-row">${photoMood.map((photo) => option(`photo:${photo.id}`, thumb(`photo:${photo.id}`), sceneName(photo))).join("")}</div>` : "",
-    ...(catalog.sceneCollections || []).map((c) => {
+    // Round 11: the Originals' collections are shown by originalsPickerHTML.
+    ...(catalog.sceneCollections || []).filter((c) => !c.original).map((c) => {
       const items = backdrops().filter((scene) => scene.collection === c.id);
       return items.length
         ? `<h4>${esc(en ? c.nameEn : c.nameZh)}</h4><div class="backdrop-row">${items.map((scene) => option(`scene:${scene.id}`, thumb(`scene:${scene.id}`), sceneName(scene))).join("")}</div>`
         : "";
     }),
   ];
-  return `<section class="backdrop-picker"><div class="scene-head"><b>${t("backdrop.title")}</b><small>${t("backdrop.note")}</small></div><div class="backdrop-row backdrop-row-none">${option("", `<span class="backdrop-none">${t("backdrop.none")}</span>`, t("backdrop.none"))}</div>${groups.join("")}</section>`;
+  return `<section class="backdrop-picker"><div class="scene-head"><b>${t("backdrop.title")}</b><small>${t("backdrop.note")}</small></div><div class="backdrop-row backdrop-row-none">${option("", `<span class="backdrop-none">${t("backdrop.none")}</span>`, t("backdrop.none"))}</div>${originalsPickerHTML(current, action)}${groups.join("")}</section>`;
+}
+// Round 11 · Capiday Originals / 开铺原创纸品: the 12 papers, by series, as
+// same-shape (4:5) thumbnails drawn like the page; all free.
+function originalsPickerHTML(current, action) {
+  const en = languageCode() === "en";
+  const names = new Map((catalog.scenes || []).map((s) => [s.id, s]));
+  const series = Originals.SERIES.map((sr) => {
+    const tiles = Originals.ORIGINALS.filter((p) => p.series === sr.id)
+      .map((paper) => {
+        const ref = Originals.originalRef(paper);
+        const item = names.get(ref.slice(6));
+        const name = item ? sceneName(item) : paper.id;
+        const on = current === ref;
+        return `<button class="orig-option ${on ? "selected" : ""}" data-action="${action}" data-backdrop="${esc(ref)}" aria-pressed="${on}" aria-label="${esc(name)}"><span class="orig-thumb" aria-hidden="true">${Originals.paperHTML(paper, 0.8)}</span><span class="orig-name">${esc(name)}</span></button>`;
+      })
+      .join("");
+    return `<h5>${esc(en ? sr.nameEn : sr.nameZh)}</h5><div class="orig-grid">${tiles}</div>`;
+  });
+  return `<div class="orig-picker"><h4>${t("orig.title")}<small>${t("orig.free")}</small></h4>${series.join("")}</div>`;
 }
 function sceneLibraryHTML() {
   const en = languageCode() === "en";
@@ -7752,7 +7773,8 @@ function layoutStoryPage(target, isCover, date = null) {
   target.layoutStyle = style;
   // V10.79: a background the person chose in 页面背景 stays when the page is
   // laid out again (换个排版 / 换风格) in this story.
-  const keepBg = Boolean(story?.bgChosen?.[isCover ? "cover" : target.id]);
+  // Round 11: a Capiday Original stays too (it is the page's paper).
+  const keepBg = Boolean(story?.bgChosen?.[isCover ? "cover" : target.id]) || Originals.isOriginal(target.backdrop);
   target.template = keepBg && target.backdrop ? "minimal" : result.paper;
   if (keepBg) {
     // as chosen
@@ -7772,6 +7794,9 @@ function layoutStoryPage(target, isCover, date = null) {
   // Round 10 (phase C): and so does a quick page (随手写 / 录一段音: promptSpot, no question).
   if (!isCover && target.promptSpot) layoutReflectionPage(target);
   if (!isCover && target.wordsFrom) settleContinuation(target);
+  // Round 11 · Capiday Originals: the composition stays inside the paper's safe area.
+  const paper = Originals.originalOf(target.backdrop);
+  if (paper && !(!isCover && target.promptSpot)) Originals.fitIntoSafe(target, paper, pageAspectOf(target), paperMeasure(target), isFolio);
   target.layoutEdited = false;
   // V10.34: how this page did against the quality rules (kept on the story while it is made, not in the data).
   if (!isCover && story && result.quality && editor && findMoment(editor, target.id) === target) (story.quality ||= {})[target.id] = result.quality;
@@ -9667,8 +9692,20 @@ function layoutReflectionPage(m) {
     ...["zh", "en"].map((lang) => pct(reflectWordsWidths(Prompts.pagePromptText(m, lang), REFLECT.qSize, REFLECT.qWidth / 1.12, "hei", 400, REFLECT.qLine))),
   );
   const date = m.layers.find((l) => l.kind === "text" && l.bind === "date");
-  const top = tall ? 9 : 8;
-  const bottom = date ? (tall ? 89 : 87) : 93;
+  // Round 11 · Capiday Originals: everything stays in the paper's safe area
+  // (clear of Captain, the seal and the corners), the date included.
+  const paper = Originals.originalOf(m.backdrop);
+  const paperSafe = paper ? Originals.safeArea(paper, aspect) : null;
+  // The date line (narrow, centred) keeps its usual place when the paper's
+  // art is only in the corners there; otherwise it goes up to the safe area's foot.
+  const dateHome = tall ? 94 : 93;
+  const dateFree = paper && Originals.clearAt(paper, aspect, { l: 31, r: 69, t: dateHome - 2.2, b: dateHome + 2.2 });
+  const dateY = paperSafe && !dateFree ? Math.min(dateHome, round(paperSafe.b - 1.6)) : dateHome;
+  const top = paperSafe ? Math.max(tall ? 9 : 8, paperSafe.t + 1) : tall ? 9 : 8;
+  // (A voice player keeps a little more room above the paper's art: the
+  // Studio draws its play button larger than the page does.)
+  const safeFoot = paperSafe ? paperSafe.b - 1 - (layers.some((l) => l.kind === "audio") ? 3 : 0) : 100;
+  const bottom = date ? Math.min(tall ? 89 : 87, dateY - (tall ? 5 : 6), safeFoot) : paperSafe ? Math.min(93, safeFoot) : 93;
   const gapQ = m.prompt ? (tall ? 3.2 : 3.6) : 0; // question → rule → answer (a quick page has neither)
   const text = String(words?.text || "");
   // Round 10 (phase C, Founder): a quick page that is only a voice note (with
@@ -9732,6 +9769,15 @@ function layoutReflectionPage(m) {
       room = roomWith(share);
       size = pick(room) || (smaller.length ? pick(room, smaller) : undefined);
     }
+    // Round 11 · Capiday Originals: a paper's safe area is smaller than the
+    // page (clear of Captain, the seal, the corners), so the words may go a
+    // little smaller there (to 12, the size a 9:16 page's words may reach)
+    // before they would run onto the paper's art. Other papers: as before.
+    if (!size && paperSafe) {
+      const below = [];
+      for (let x = Math.min(sizes.at(-1), smaller.at(-1) ?? 99) - 1; x >= JOT_PHONE_MIN; x--) below.push(x);
+      size = pick(room, below);
+    }
     size ??= sizes.at(-1);
     // Round 10 (phase C): a short line keeps to one line when one of its
     // sizes allows it ("合成：好开心！" had "心！" alone on a second line at
@@ -9759,8 +9805,12 @@ function layoutReflectionPage(m) {
     const room = bottom - top - qH - 2 * gapQ - aH - (words ? gapM : 0) - gapV - voiceH - (voice && !words ? gapM : 0);
     // 照片为主: the pictures may be wider; 文字为主: they keep to about a
     // third of the room and a narrower measure, under the answer.
-    const wide = look === "photo" ? (tall ? 94 : 92) : look === "words" ? 72 : tall ? 88 : 84;
-    const high = look === "words" ? Math.min(Math.max(18, room), Math.max(18, avail * 0.34)) : Math.max(18, room);
+    const wide = Math.min(look === "photo" ? (tall ? 94 : 92) : look === "words" ? 72 : tall ? 88 : 84, paperSafe ? paperSafe.r - paperSafe.l : 100);
+    // Round 11 · Capiday Originals: on a paper with a smaller safe area the
+    // pictures may go smaller than usual (to 10 %) rather than push the
+    // player or the words down onto the date.
+    const least = paperSafe ? 10 : 18;
+    const high = look === "words" ? Math.min(Math.max(least, room), Math.max(least, avail * 0.34)) : Math.max(least, room);
     ({ boxes, height: mediaH } = reflectMediaRows(visuals.map((l) => reflectVisualShape(l, m, aspect).aspect), high, wide, aspect));
   }
   const group = qH + 2 * gapQ + mediaH + (visuals.length && (words || voice) ? gapM : 0) + aH + gapV + voiceH;
@@ -9794,7 +9844,7 @@ function layoutReflectionPage(m) {
   if (voice) Object.assign(voice, { x: 50, y: round(y + voiceH / 2), rotation: 0 });
   // The player as wide on the paper as the words' measure (84 %), scaled up.
   if (voice && !m.prompt) Object.assign(voice, focusVoice ? { scale: voiceScale, w: Math.round(84 / voiceScale) } : { scale: 1 });
-  if (date) Object.assign(date, { x: 50, y: tall ? 94 : 93, w: 70, align: "center", fontId: DateTag.DATE_TAG_FONT, fontSize: 10, weight: 400, spacing: 0.6, color: REFLECT.soft, rotation: 0, scale: 1 });
+  if (date) Object.assign(date, { x: 50, y: dateY, w: 70, align: "center", fontId: DateTag.DATE_TAG_FONT, fontSize: 10, weight: 400, spacing: 0.6, color: REFLECT.soft, rotation: 0, scale: 1 });
   // The time line has no place here (the date says the day).
   m.layers = m.layers.filter((l) => !(l.kind === "text" && l.bind === "time"));
   reflectFit.set(m, fits);
@@ -10045,14 +10095,22 @@ function openFullWords(canvas) {
 }
 // The Studio: a text page (or the day page's own words) that holds more than fits.
 // The words' box and the date tag at the bottom of the paper: the words reach into it.
-function dateFloor(canvas) {
+function dateFloor(canvas, page = null) {
   const c = canvas?.getBoundingClientRect();
   const d = canvas?.querySelector('.layer-text[data-bind="date"]')?.closest(".layer")?.getBoundingClientRect();
-  return c && d && d.height > 0 && d.top > c.top + c.height * 0.7 ? d.top : null;
+  // Round 11: on a Capiday Original the words' room of a page the App laid
+  // out ends at the paper's safe area (above Captain / the corners) or the
+  // date, whichever is higher (a page arranged by hand: the date only; it
+  // gets a note, never "words past the paper"). The date may sit higher.
+  const paperId = canvas?.querySelector(".orig-paper")?.dataset.paper;
+  const low = paperId ? 0.5 : 0.7;
+  if (!(c && d && d.height > 0 && d.top > c.top + c.height * low)) return null;
+  const paper = paperId && page && !page.layoutEdited ? Originals.originalOf(Originals.ORIGINAL_PREFIX + paperId) : null;
+  return paper ? Math.min(d.top, c.top + (c.height * Originals.safeArea(paper, c.width / c.height).b) / 100) : d.top;
 }
-function wordsIntoDate(canvas) {
+function wordsIntoDate(canvas, page = null) {
   const el = boundWordsEl(canvas);
-  const floor = dateFloor(canvas);
+  const floor = dateFloor(canvas, page);
   if (!el || floor == null || !String(el.textContent || "").trim()) return false;
   return (el.closest(".layer") || el).getBoundingClientRect().bottom > floor + 2;
 }
@@ -10068,7 +10126,7 @@ function studioWordsOver() {
   if (!field && p && p !== editor && p.layoutTemplate !== "text" && wordsClipped(boundWordsEl(canvas), canvas)) field = "words";
   // Round 10 (phase C): on a page in the shared layout (随手写 / 今日灵感) the
   // words' room ends at the date at the bottom: words that reach it run over too.
-  if (!field && p && p !== editor && sharedLayoutPage(p) && wordsIntoDate(canvas)) field = "words";
+  if (!field && p && p !== editor && sharedLayoutPage(p) && wordsIntoDate(canvas, p)) field = "words";
   // QA r4 (L1b / CAP-E025): a free text box that grows past the paper. The
   // words are all kept (they do not flow on by themselves yet); the person
   // sees it here and can read them all.
@@ -10268,11 +10326,15 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
       r = (el.closest(".layer") || el).getBoundingClientRect(),
       pad = c.height * 0.05,
       mid = r.top + r.height / 2;
+    // Round 11 · Capiday Originals: the words' room starts under the paper's
+    // top decorations (its safe area), as the page's layout keeps it.
+    const paperOf = Originals.originalOf(here.backdrop);
+    const padT = paperOf && !here.layoutEdited ? Math.max(pad, (Originals.safeArea(paperOf, pageAspectOf(here)).t / 100) * c.height) : pad;
     // Round 10 (phase C): a page in the shared layout keeps its words above
     // the date at the bottom (a little gap); others use the paper's margin.
-    const floor = sharedLayoutPage(here) ? dateFloor(canvas) : null;
+    const floor = sharedLayoutPage(here) ? dateFloor(canvas, here) : null;
     const padB = floor != null ? Math.max(pad, c.bottom - floor + c.height * 0.015) : pad;
-    room = (2 * Math.min(mid - c.top - pad, c.bottom - padB - mid)) / (zoomOf(el) || 1);
+    room = (2 * Math.min(mid - c.top - padT, c.bottom - padB - mid)) / (zoomOf(el) || 1);
     // A page that only carries on the words is laid out again for what it
     // keeps: it may use the paper's whole height (checked again just after,
     // and then measured where it really sits).
@@ -10289,7 +10351,7 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
     // words already fit, and 完成 said they did not. When keeping the box's
     // top gives more room, the words are cut to fit from there down and the
     // shorter box keeps that top (its centre is moved; size and place stay).
-    let top = Math.max(r.top, c.top + pad);
+    let top = Math.max(r.top, c.top + padT);
     // Round 9 (CAP-269 / CAP-267): on a page of only words (and its date
     // line) the box starts just under that line: the layout guessed long
     // English words taller than they are (the box started about 100 px lower
@@ -10302,7 +10364,7 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
         .map((x) => x.getBoundingClientRect())
         .filter((b) => b.height > 0 && b.bottom < r.top + r.height / 2 && b.bottom <= c.top + c.height * 0.3)
         .map((b) => b.bottom);
-      top = Math.max(c.top + pad, above.length ? Math.max(...above) + c.height * 0.045 : c.top + pad);
+      top = Math.max(c.top + padT, above.length ? Math.max(...above) + c.height * 0.045 : c.top + padT);
     }
     const fromTop = (c.bottom - padB - top) / (zoomOf(el) || 1);
     // (Not on a page that only carries on the words: that one is laid out
@@ -11200,6 +11262,41 @@ function applyBackdrop(page, reference, before = null) {
     if (before && !before.backdrop && before.template) page.template = before.template;
   }
 }
+// Round 11 · Capiday Originals: after the page's paper changed. A page the
+// person arranged by hand is never moved (paperOverlap says whether anything
+// of it is over the paper's decorations). A page the App laid out is laid
+// out again inside the paper's safe area (a 今日灵感 / quick page by its own
+// layout; other layouts are moved and, only if they must, made smaller as a
+// whole). Words, photos and media are never removed or cut.
+function pageAspectOf(page) {
+  return Ratio.aspectOf(Ratio.ratioKey(page));
+}
+function paperMeasure(page) {
+  return (l) => Ratio.wordsHeight(l, page);
+}
+function settlePaper(p) {
+  if (!p || p.layoutEdited) return;
+  if (sharedLayoutPage(p)) return void layoutReflectionPage(p);
+  const paper = Originals.originalOf(p.backdrop);
+  if (!paper) return;
+  if (p.layoutTemplate === "scrapbook" || p.layoutTemplate === "timeline") Originals.fitIntoSafe(p, paper, pageAspectOf(p), paperMeasure(p), isFolio);
+  else if (p.layoutTemplate === "smart") Originals.fitIntoSafe({ layers: (p.layers || []).filter((l) => l.kind === "photo" || l.kind === "video") }, paper, pageAspectOf(p));
+}
+// Whether the page has content over its Original paper's decorations. The
+// words and photo a day page / text page / photo page draw in fixed places are
+// counted where they are drawn (approximately).
+function paperOverlap(p, dayPage = p === editor) {
+  const paper = Originals.originalOf(p?.backdrop);
+  if (!paper) return false;
+  const aspect = pageAspectOf(p);
+  if (Originals.overDecorations(p.layers, paper, aspect, paperMeasure(p), isFolio)) return true;
+  const fixed = [];
+  const box = (y, h, w = 84) => ({ kind: "photo", mediaRef: "fixed", x: 50, y, w, h });
+  if (dayPage && p.layoutTemplate !== "timeline" && p.layoutTemplate !== "scrapbook") fixed.push(box(32, 48, 74), box(79, 34, 86));
+  else if (!dayPage && p.layoutTemplate === "text") fixed.push(longWords(p) ? box(52, 82, 76) : box(72, 34, 76));
+  else if (!dayPage && p.layoutTemplate === "smart" && String(p.title || "").trim()) fixed.push(box(90, 8, 84));
+  return Originals.overDecorations(fixed, paper, aspect);
+}
 let bgSheet = null; // { from, pageId (null = the day page), before, choice }
 function bgPage() {
   if (!editor || !bgSheet) return null;
@@ -11221,7 +11318,7 @@ function openBackdropSheet(from) {
   // A page whose own photo is its whole background (照片 + 一句话): changing
   // the background would take the photo away, so it is not offered here.
   const ownPhoto = page.layoutTemplate === "line" && /^(media:|data:)/.test(page.backdrop || "");
-  dialog.innerHTML = `<div class="choose-sheet bg-sheet" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="bg-head"><button class="bg-cancel" data-action="bg-cancel">${t("cancel")}</button><b>${t("bg.title")}</b><button class="primary bg-apply" data-action="bg-apply" disabled>${t("bg.apply")}</button></div><div class="bg-preview" aria-label="${esc(t("bg.preview"))}"><span class="reader-thumb-paper bg-paper"></span><small>${t("bg.previewNote")}</small></div>${ownPhoto ? `<p class="bg-note">${t("bg.ownPhoto")}</p>` : `<div class="bg-options">${backdropHTML(page, "bg-preview")}</div>`}</div>`;
+  dialog.innerHTML = `<div class="choose-sheet bg-sheet" role="document"><div class="choose-grabber" aria-hidden="true"></div><div class="bg-head"><button class="bg-cancel" data-action="bg-cancel">${t("cancel")}</button><b>${t("bg.title")}</b><button class="primary bg-apply" data-action="bg-apply" disabled>${t("bg.apply")}</button></div><div class="bg-preview" aria-label="${esc(t("bg.preview"))}"><span class="reader-thumb-paper bg-paper"></span><small>${t("bg.previewNote")}</small><p class="bg-orig-note" role="status" hidden></p></div>${ownPhoto ? `<p class="bg-note">${t("bg.ownPhoto")}</p>` : `<div class="bg-options">${backdropHTML(page, "bg-preview")}</div>`}</div>`;
   paintBackdropPreview();
   if (!dialog.open) dialog.showModal();
 }
@@ -11229,7 +11326,10 @@ function bgPreviewPage() {
   const page = bgPage();
   if (!page) return null;
   const copy = structuredClone(page);
-  if (bgSheet.choice != null) applyBackdrop(copy, bgSheet.choice, bgSheet.before);
+  if (bgSheet.choice != null) {
+    applyBackdrop(copy, bgSheet.choice, bgSheet.before);
+    settlePaper(copy);
+  }
   return copy;
 }
 function paintBackdropPreview() {
@@ -11239,6 +11339,13 @@ function paintBackdropPreview() {
   if (!copy || !paper) return;
   paper.innerHTML = sharedCanvasHTML(copy, ctx(), { readOnly: true, dayPage: !bgSheet.pageId });
   const shown = /^(scene|photo):/.test(copy.backdrop || "") ? copy.backdrop : "";
+  // Round 11: content over an Original's decorations is said, never moved.
+  const note = dialog.querySelector(".bg-orig-note");
+  if (note) {
+    const over = paperOverlap(copy, !bgSheet.pageId);
+    note.hidden = !over;
+    note.textContent = over ? t(copy.layoutEdited ? "orig.overlapEdited" : "orig.overlap") : "";
+  }
   for (const option of dialog.querySelectorAll('.bg-options [data-action="bg-preview"]')) {
     const on = option.dataset.backdrop === shown;
     option.classList.toggle("selected", on);
@@ -11264,7 +11371,10 @@ function applyBackdropSheet() {
   changeEditor(
     (entry) => {
       const target = pageId ? findMoment(entry, pageId) : entry;
-      if (target) applyBackdrop(target, sheet.choice, sheet.before);
+      if (target) {
+        applyBackdrop(target, sheet.choice, sheet.before);
+        settlePaper(target);
+      }
     },
     sheet.from !== "story",
   );
@@ -16308,7 +16418,13 @@ async function action(target) {
     // V10.24: one background per page — a picture / gradient / pattern
     // replaces the paper (it goes back to plain, not kept underneath).
     const reference = target.dataset.backdrop;
-    changeTarget((p) => applyBackdrop(p, reference));
+    changeTarget((p) => {
+      applyBackdrop(p, reference);
+      settlePaper(p);
+    });
+    // Round 11: content over an Original's decorations stays where it is; say so.
+    const now = activePage();
+    if (now && paperOverlap(now, isDayPage())) toast(t(now.layoutEdited ? "orig.overlapEdited" : "orig.overlap"));
   }
   if (actionName === "bg-preview") return previewBackdrop(target.dataset.backdrop);
   if (actionName === "bg-apply") return applyBackdropSheet();
@@ -19929,7 +20045,10 @@ async function v31Action(target) {
         if (moment !== editor) {
           moment.template = target.dataset.template;
           markStyleOwn(moment, "paper");
+          const wasOriginal = Originals.isOriginal(moment.backdrop);
           if (/^(scene|photo):/.test(moment.backdrop || "")) delete moment.backdrop;
+          // Round 11: an Original's safe area no longer applies.
+          if (wasOriginal) settlePaper(moment);
         }
       });
       return true;

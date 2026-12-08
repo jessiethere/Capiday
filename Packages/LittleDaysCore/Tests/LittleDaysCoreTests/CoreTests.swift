@@ -15,8 +15,9 @@ final class CoreTests: XCTestCase {
         XCTAssertGreaterThan(sticker.count, 1000)
         // Original scene illustrations (photo-like material) and their notice.
         let scenes = try XCTUnwrap(catalog.scenes)
-        XCTAssertEqual(scenes.count, 33)
-        XCTAssertEqual(catalog.sceneCollections?.count, 2)
+        // Round 11: + the 12 Capiday Originals (three series).
+        XCTAssertEqual(scenes.count, 45)
+        XCTAssertEqual(catalog.sceneCollections?.count, 5)
         XCTAssertEqual(scenes.filter { $0.retired == true }.count, 23)
         // Real photos for a page's picture (Unsplash License) and their source list.
         let photos = try XCTUnwrap(catalog.photos)

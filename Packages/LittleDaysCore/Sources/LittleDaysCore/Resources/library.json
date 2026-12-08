@@ -1463,6 +1463,114 @@
       "license": "LittleDays-Original-Scenes.txt",
       "tone": "dark",
       "retired": true
+    },
+    {
+      "id": "orig-sig-cream",
+      "collection": "orig-signature",
+      "category": "original",
+      "nameZh": "经典奶油纸",
+      "nameEn": "Classic Cream",
+      "file": "LD-scene-orig-sig-cream.svg",
+      "license": "Capiday-Originals.txt"
+    },
+    {
+      "id": "orig-sig-letter",
+      "collection": "orig-signature",
+      "category": "original",
+      "nameZh": "开铺品牌信纸",
+      "nameEn": "Capiday Letterhead",
+      "file": "LD-scene-orig-sig-letter.svg",
+      "license": "Capiday-Originals.txt"
+    },
+    {
+      "id": "orig-sig-stamp",
+      "collection": "orig-signature",
+      "category": "original",
+      "nameZh": "复古印章纸",
+      "nameEn": "Vintage Stamp",
+      "file": "LD-scene-orig-sig-stamp.svg",
+      "license": "Capiday-Originals.txt"
+    },
+    {
+      "id": "orig-sig-frame",
+      "collection": "orig-signature",
+      "category": "original",
+      "nameZh": "极简品牌边框纸",
+      "nameEn": "Minimal Frame",
+      "file": "LD-scene-orig-sig-frame.svg",
+      "license": "Capiday-Originals.txt"
+    },
+    {
+      "id": "orig-cap-yarn",
+      "collection": "orig-captain",
+      "category": "original",
+      "nameZh": "Captain 与毛线球",
+      "nameEn": "Captain & Yarn",
+      "file": "LD-scene-orig-cap-yarn.svg",
+      "license": "Capiday-Originals.txt"
+    },
+    {
+      "id": "orig-cap-reading",
+      "collection": "orig-captain",
+      "category": "original",
+      "nameZh": "Captain 安静看书",
+      "nameEn": "Captain Reading",
+      "file": "LD-scene-orig-cap-reading.svg",
+      "license": "Capiday-Originals.txt"
+    },
+    {
+      "id": "orig-cap-peek",
+      "collection": "orig-captain",
+      "category": "original",
+      "nameZh": "Captain 从纸张角落探头",
+      "nameEn": "Captain Peeking",
+      "file": "LD-scene-orig-cap-peek.svg",
+      "license": "Capiday-Originals.txt"
+    },
+    {
+      "id": "orig-cap-night",
+      "collection": "orig-captain",
+      "category": "original",
+      "nameZh": "晚安 Captain",
+      "nameEn": "Good Night, Captain",
+      "file": "LD-scene-orig-cap-night.svg",
+      "license": "Capiday-Originals.txt"
+    },
+    {
+      "id": "orig-sea-spring",
+      "collection": "orig-seasons",
+      "category": "original",
+      "nameZh": "春日小花",
+      "nameEn": "Spring Blossoms",
+      "file": "LD-scene-orig-sea-spring.svg",
+      "license": "Capiday-Originals.txt"
+    },
+    {
+      "id": "orig-sea-summer",
+      "collection": "orig-seasons",
+      "category": "original",
+      "nameZh": "夏日植物",
+      "nameEn": "Summer Leaves",
+      "file": "LD-scene-orig-sea-summer.svg",
+      "license": "Capiday-Originals.txt"
+    },
+    {
+      "id": "orig-sea-autumn",
+      "collection": "orig-seasons",
+      "category": "original",
+      "nameZh": "秋日落叶",
+      "nameEn": "Autumn Leaves",
+      "file": "LD-scene-orig-sea-autumn.svg",
+      "license": "Capiday-Originals.txt"
+    },
+    {
+      "id": "orig-sea-winter",
+      "collection": "orig-seasons",
+      "category": "original",
+      "nameZh": "冬日雪景",
+      "nameEn": "Winter Snow",
+      "file": "LD-scene-orig-sea-winter.svg",
+      "license": "Capiday-Originals.txt"
     }
   ],
   "sceneCollections": [
@@ -1479,6 +1587,30 @@
       "nameEn": "Patterns",
       "descZh": "云朵、小花、星星和爱心。",
       "descEn": "Clouds, flowers, stars and hearts."
+    },
+    {
+      "id": "orig-signature",
+      "nameZh": "品牌经典",
+      "nameEn": "Signature",
+      "descZh": "开铺的品牌纸：奶油纸、信纸、印章纸、边框纸。",
+      "descEn": "Capiday's own papers: cream, letterhead, stamp, frame.",
+      "original": true
+    },
+    {
+      "id": "orig-captain",
+      "nameZh": "Captain 陪伴",
+      "nameEn": "Captain's Company",
+      "descZh": "Captain 在纸的一角陪着你写。",
+      "descEn": "Captain keeps you company in a corner of the page.",
+      "original": true
+    },
+    {
+      "id": "orig-seasons",
+      "nameZh": "四季小记",
+      "nameEn": "Little Seasons",
+      "descZh": "春夏秋冬，边角一点点季节。",
+      "descEn": "A little of each season in the corners.",
+      "original": true
     }
   ],
   "photos": [

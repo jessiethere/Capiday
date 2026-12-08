@@ -1,0 +1,36 @@
+Capiday Originals / 开铺原创纸品 (Round 11, 2026-12-08): sources and licences
+
+The 12 papers (library.json "scenes", id orig-*; collections orig-signature,
+orig-captain, orig-seasons) are drawn by the app from Public/js/originals.mjs.
+Each LD-scene-orig-*.svg here is only the paper's plain colour (for older
+code and generic thumbnails). For use in Capiday only; users may place them
+in their own journals and exports.
+
+Official Capiday art, used as it is (scaled down only; never redrawn,
+recoloured or traced):
+- Public/brand/capiday-wordmark.png, Public/brand/capiday-mark.png: cut from
+  the approved Capiday logo (docs/brand/capiday-logo-original.png,
+  tools/make_brand_assets.py). Capiday only.
+- Public/originals/seal-ri.png: a byte-for-byte copy of
+  docs/brand/capiday-seal.png (the 日 seal of the approved logo). Capiday only.
+- Public/captain/play-bat.png, captain-reading.png, captain-peek.png: Captain
+  Illustrated Asset Pack v1 / v1.1, provided by the Founder (docs/ASSETS.md).
+- Public/botanical/captain-sleep.png: cut from the Founder's Captain scene
+  reference (Public/botanical/manifest.json).
+
+Round 11 original work (made for Capiday, Capiday only):
+- Public/originals/stamp-kaipu.png: the 「开铺」 seal. The two characters are
+  set in Ma Shan Zheng (Packages/.../Fonts/LD-chinese.ttf, SIL Open Font
+  License 1.1, bundled with the app; the OFL allows using the font in
+  artwork); the ink, the worn edge and the texture are painted by the script.
+- Public/originals/spring-bl.png, spring-tr.png, summer-bl.png,
+  summer-tr.png, autumn-bl.png, autumn-tr.png, winter-bottom.png,
+  winter-top.png: corner and edge art, painted by a script in a watercolour
+  manner (transparent washes, darker edges, granulation) from shapes drawn
+  in code.
+- Public/originals/paper-fibre.png: a tileable paper fibre, made the same way.
+
+No downloaded image, brush, texture or font other than the bundled OFL font
+above was used. The generator is tools/make_originals_art.py (in this
+repository; run it to make the files again); its outputs are the files listed
+here.

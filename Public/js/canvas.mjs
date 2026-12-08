@@ -9,6 +9,8 @@ import { boundText, boundMarks, isFolio } from "./scrapbook-layout.mjs";
 import { richHTML } from "./rich-text.mjs";
 import { skinOf, peaksOf, clock } from "./voice-skin.mjs";
 import { liveShown, liveAttrs, liveBadgeHTML } from "./live-photo.mjs";
+import { originalOf, paperHTML } from "./originals.mjs";
+import { aspectOf, ratioKey } from "./page-ratio.mjs";
 // Words with their formatting (bold / italic / underline / strikethrough on
 // parts of the text); plain text when a page has none.
 const rich = (text, marks) => richHTML(text, marks, esc);
@@ -263,6 +265,8 @@ export function reflectSpot(page) {
 // The page's background picture, if it has one: original artwork
 // ("scene:<id>", library.json "scenes") or a library photo ("photo:<id>").
 export function backdropOf(page, ctx) {
+  // Round 11: a Capiday Original is paper (drawn by originals.mjs), not a picture.
+  if (originalOf(page?.backdrop)) return null;
   const match = /^(scene|photo|media):([a-z0-9-]+)$/i.exec(page?.backdrop || "");
   if (!match) return null;
   const [reference, kind, id] = match;
@@ -301,6 +305,7 @@ export function canvasHTML(page, ctx, options = {}) {
   // A page background (gradient, pattern, sky ...) covers the paper; the words
   // sit on a frosted card so they stay easy to read.
   const backdrop = backdropOf(page, ctx);
+  const paper = originalOf(page.backdrop);
   const designed = page.layoutTemplate === "scrapbook" || (dayPage && page.layoutTemplate === "timeline");
   const veil = backdrop && !designed && (dayPage || page.layoutTemplate === "text") ? `<div class="backdrop-veil" aria-hidden="true"></div>` : "";
   // Editable words on the paper: tap and type, like a note.
@@ -351,6 +356,7 @@ export function canvasHTML(page, ctx, options = {}) {
     backdrop ? "has-backdrop" : "",
     backdrop?.dark ? "dark-backdrop" : "",
     reflectSpot(page) ? "reflect-page" : "",
+    paper ? "orig-page" : "",
     readOnly ? "read-only" : "",
     !readOnly && options.selectedId ? "has-selection" : "",
   ]
@@ -359,6 +365,8 @@ export function canvasHTML(page, ctx, options = {}) {
   // Library backgrounds fill the page; my own photo is shown whole (nothing
   // cut off) over a soft, blurred copy of itself.
   const own = backdrop?.kind === "media";
+  // Round 11 · Capiday Originals: the paper is drawn behind everything on the page.
+  const paperLayer = paper ? paperHTML(paper, aspectOf(ratioKey(page))) : "";
   const ownPhoto = own ? `<div class="backdrop-fill" aria-hidden="true" style="background-image:url('${esc(backdrop.src)}')"></div><img class="backdrop-whole" src="${esc(backdrop.src)}" alt="">` : "";
   // V10.80: a page answering 每日一问 shows the question as a small line at the top.
   // Round 9 (CAP-233): a page laid out from round 9 on says where its question
@@ -370,7 +378,7 @@ export function canvasHTML(page, ctx, options = {}) {
     : spot
       ? `<div class="canvas-prompt is-reflect" style="top:${spot.y}%">${esc(askedText)}</div>${spot.rule != null ? `<span class="canvas-prompt-rule" aria-hidden="true" style="top:${spot.rule}%"></span>` : ""}`
       : `<div class="canvas-prompt">${esc(askedText)}</div>`;
-  return `<div class="${classes}${own ? " own-backdrop" : ""}" ${readOnly ? "" : 'id="journal-canvas"'} style="font-family:${esc(fontFamily(font, catalog))}${backdrop && !own ? `;background-image:url('${esc(backdrop.src)}')` : ""}">${ownPhoto}${asked}${fixed}${(page.layers || []).map((layer) => layerHTML(layer, ctx, { ...options, page, defaultFont: font })).join("")}</div>`;
+  return `<div class="${classes}${own ? " own-backdrop" : ""}" ${readOnly ? "" : 'id="journal-canvas"'} style="font-family:${esc(fontFamily(font, catalog))}${backdrop && !own ? `;background-image:url('${esc(backdrop.src)}')` : ""}">${paperLayer}${ownPhoto}${asked}${fixed}${(page.layers || []).map((layer) => layerHTML(layer, ctx, { ...options, page, defaultFont: font })).join("")}</div>`;
 }
 
 // One media card for edit and read modes. Audio uses a designed player that

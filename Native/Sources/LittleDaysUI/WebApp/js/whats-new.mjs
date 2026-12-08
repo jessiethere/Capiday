@@ -4,6 +4,32 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.126",
+    date: "2026-12-08",
+    zh: {
+      title: "开铺原创纸品：12 张免费的原创纸",
+      items: [
+        "「背景与纸张」最前面多了「原创纸品」：品牌经典、Captain 陪伴、四季小记三组，共 12 张，全部免费。",
+        "点一下缩略图就能看到这页换上的样子，选中的那张有勾；点「应用」才会换。",
+        "App 自动排的页面会避开 Captain、印章和角落的花草，日期也一起挪到空白处；字放不下时，页面会提示「接到下一页」。",
+        "你自己摆过的页面换纸时一样都不会动；有内容压到图案时会告诉你。",
+        "导出的图片、PDF 和阅读里看到的是同一张纸；分享时的品牌标识会避开纸上的图案。",
+        "原来的纸和背景、以前的手帐都和之前一模一样；备份恢复后纸也还在。",
+      ],
+    },
+    en: {
+      title: "Capiday Originals: 12 original papers, free",
+      items: [
+        "Background & paper now starts with Capiday Originals: Signature, Captain's Company and Little Seasons, 12 papers in all, all free.",
+        "Tap a thumbnail to see the page on it at once; the chosen one has a check. Apply changes the page.",
+        "Pages the app laid out stay clear of Captain, the stamps and the corner art, and the date moves into the clear space too. If the words no longer fit, the page offers “Next page”.",
+        "A page you arranged yourself never moves when you change its paper; you're told if something is over the art.",
+        "Exported pictures and PDFs show the same paper as the reader, and the share mark stays clear of the paper's art.",
+        "Older papers, backgrounds and journals look exactly as before, and a backup keeps the paper.",
+      ],
+    },
+  },
+  {
     version: "10.125",
     date: "2026-12-08",
     zh: {

@@ -52,7 +52,7 @@ const shots = process.env.SHOTS_DIR || "";
     // shared 页面背景 sheet (preview, then 应用) — the same one as 自定义 in 今天的故事.
     await page.locator('#choose-dialog [data-action="open-backdrops"]').tap();
     await page.waitForSelector("#choose-dialog[open] .bg-sheet .backdrop-picker");
-    assert.deepEqual(await page.$$eval("#choose-dialog .backdrop-picker h4", (els) => els.map((el) => el.textContent)), ["照片氛围", "渐变色彩", "可爱图案"]);
+    assert.deepEqual(await page.$$eval("#choose-dialog .backdrop-picker h4", (els) => els.map((el) => el.textContent)), ["原创纸品开铺手帐原创 · 全部免费", "照片氛围", "渐变色彩", "可爱图案"]); // Round 11: 原创纸品 first
     assert.equal(await page.locator("#choose-dialog .backdrop-option img").count(), 20);
     assert.equal(await page.locator('#choose-dialog .backdrop-option[data-backdrop=""]').getAttribute("aria-pressed"), "true");
     passed.push("「换个页面背景」 opens the 页面背景 sheet (photo mood, gradients, patterns: 20)");
