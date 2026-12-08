@@ -17,6 +17,8 @@ export const UPDATES = [
         "整本书改页面比例时，三个选择会先告诉你各自的结果：「自动优化排版」放不下的字接到后面几页，不再缩小到看不清；你自己加的文字不会被压到照片上。应用后可以撤销这一次。",
         "接到下一页的几页不再多出时间行或首页没有的贴纸。",
         "创建新手帐时，没有拍摄日期的照片和视频会先问你放在哪一天。",
+        "今日灵感的回答一页放不下时，先试着整段放在这一页；真的要接到下一页，每一页都是同样的阅读字号、左对齐，不会一半大一半小。",
+        "有文字或照片的页上，录音也用同一个播放器（进度条和时间），不再画假的声波、不重复日期；在阅读里拖动进度条不会翻页。",
       ],
     },
     en: {
@@ -30,6 +32,8 @@ export const UPDATES = [
         "When changing a whole journal's page shape, each of the three choices says what it will do first. Auto-optimise moves words that don't fit onto the pages after instead of shrinking them; your own text boxes are never pushed onto a photo. You can undo the change.",
         "Pages that continue your words no longer get an extra time line or stickers the first page doesn't have.",
         "When creating a new journal, photos and videos without a capture date are asked about first.",
+        "A Daily Reflection answer first tries to fit on its own page; when it must go on, every part is at the same reading size, aligned left, never half large and half small.",
+        "Voice notes on pages with words or photos use the same player (a progress bar and the time): no drawn waveform, no repeated date. Dragging the bar in the reader no longer turns the page.",
       ],
     },
   },
