@@ -16875,7 +16875,10 @@ function commitGesture() {
       const i = pg.layers.indexOf(layer);
       if (i >= 0 && i < pg.layers.length - 1) pg.layers.push(...pg.layers.splice(i, 1));
     }
-    if (layer.kind === "photo") {
+    // Round 9 (QA-R9-5): words moved, sized or turned by hand on a page the
+    // App laid out count too (only photos did): such a page is not laid out
+    // anew later (a new page shape asks first, CAP-228).
+    if (layer.kind === "photo" || (layer.kind === "text" && activePage().layoutTemplate === "scrapbook")) {
       if (!activePage().layoutEdited) logEvent("layout_manual_edit", { kind: activePage().layoutTemplate || "free" });
       activePage().layoutEdited = true;
     }
@@ -17002,7 +17005,7 @@ $("#app").addEventListener("keydown", (event) => {
       const layer = page.layers.find((item) => item.id === selectedLayer);
       layer.x = Math.max(0, Math.min(100, layer.x + delta[0] * step));
       layer.y = Math.max(0, Math.min(100, layer.y + delta[1] * step));
-      if (layer.kind === "photo") page.layoutEdited = true;
+      if (layer.kind === "photo" || (layer.kind === "text" && page.layoutTemplate === "scrapbook")) page.layoutEdited = true;
     }, false);
     layerElement(selectedLayer)?.focus();
   }
@@ -21476,6 +21479,26 @@ function writeImportSession(ids) {
     if (ids) localStorage.setItem(MEMORY_IMPORT_KEY, JSON.stringify({ ids, at: Date.now() }));
     else localStorage.removeItem(MEMORY_IMPORT_KEY);
   } catch {}
+  holdImportLock(Boolean(ids));
+}
+// Round 9 (QA-R9-2): while this window is importing (or showing what it
+// would add to a journal), it holds a lock; another window of the App (the
+// online link in a second browser tab) does not tidy away the files at its
+// start while the lock is held. Web Locks: nothing is stored. (One window
+// only in the iPhone app.)
+const IMPORT_LOCK = "capiday-memory-import";
+let importLock = null;
+function holdImportLock(hold) {
+  if (!navigator.locks?.request) return;
+  if (hold && !importLock) {
+    let release = () => {};
+    const held = new Promise((resolve) => (release = resolve));
+    importLock = { release };
+    navigator.locks.request(IMPORT_LOCK, () => held).catch(() => {});
+  } else if (!hold && importLock) {
+    importLock.release();
+    importLock = null;
+  }
 }
 // Files nothing uses any more (checked against the whole journal first).
 async function removeUnusedMedia(ids) {
@@ -21649,6 +21672,11 @@ function posterOnGesture() {
 document.addEventListener("touchend", posterOnGesture, { capture: true, passive: true });
 document.addEventListener("click", posterOnGesture, true);
 async function cleanupMemoryImport() {
+  // Round 9 (QA-R9-2): another window is importing — its files stay.
+  if (navigator.locks?.request) {
+    const free = await navigator.locks.request(IMPORT_LOCK, { ifAvailable: true }, async (lock) => Boolean(lock)).catch(() => true);
+    if (!free) return logEvent("memory_import_busy", {});
+  }
   let session = null;
   try {
     session = JSON.parse(localStorage.getItem(MEMORY_IMPORT_KEY) || "null");
@@ -22030,6 +22058,19 @@ async function commitAppend() {
   if (!state().books.some((b) => b.id === pv.targetId)) return render(); // the page says it is gone
   appendSaving = true;
   render();
+  // Round 9 (QA-R9-2): every photo and video the new pages use is still on
+  // this device — otherwise nothing is added (pages would show 照片读取不到).
+  const refs = [...new Set([...JSON.stringify(pv.pages).matchAll(/media:([A-Za-z0-9_-]+)/g)].map((x) => x[1]))];
+  const lost = refs.length ? await media.missing(refs).catch(() => []) : [];
+  if (lost.length) {
+    appendSaving = false;
+    logEvent("memory_append_lost", { files: lost.length });
+    if (memoryStudio?.preview === pv) memoryStudio = { step: "start" };
+    await removeUnusedMedia(pv.written || []).catch(() => {});
+    writeImportSession(null);
+    render();
+    return toast(t("ms.appendLost"));
+  }
   let added = 0;
   try {
     flushDraft();
@@ -22866,6 +22907,9 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
   let chosenRelayout = false;
   try {
     const auto = m.layoutTemplate === "scrapbook" && !m.layoutEdited;
+    // Round 9 (QA-R9-1): the page as it came, in case laying it out anew for
+    // the new shape would put words past the paper.
+    const asCame = shape && Ratio.ratioKey(m) !== shape ? structuredClone(m) : null;
     let relaidFrom = null; // QA r4 (CAP-120 N2): the page as it was before this relayout
     let restored = false;
     if (shape && Ratio.ratioKey(m) !== shape) {
@@ -22920,8 +22964,33 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
     // every page's layout, photos and stickers as they are.
     const before = book.bookStyle || {};
     const relayout = shapeNote === "ratioRelayout" || Boolean(draft.deco && draft.deco !== (before.deco || "")) || Boolean(draft.folio && draft.folio !== (before.folio || ""));
-    if ((auto || chosenRelayout) && relayout && !restored) notes = layoutStoryPage(m, false, date)?.styleNotes || new Set();
-    else if (restored && !["paper", "frame", "font"].some((k) => (draft[k] || "") !== (before[k] || ""))) notes = new Set();
+    if ((auto || chosenRelayout) && relayout && !restored) {
+      notes = layoutStoryPage(m, false, date)?.styleNotes || new Set();
+      // Round 9 (QA-R9-1, P1): a long answer laid out for 9:16 (two to four
+      // pages of words) does not fit a square page when laid out anew — its
+      // words ran past the paper, cut and over the date, with no word of
+      // warning. Such a page is not laid out anew: it is fitted like a page
+      // made by hand (everything scaled together, nothing cut), and its words'
+      // size goes through the same tiers (CAP-228), so a page whose words
+      // would be too small is asked about first and kept as it is by default.
+      if (asCame && shapeNote === "ratioRelayout" && !Ratio.wordsFitPaper(m)) {
+        for (const k of Object.keys(m)) delete m[k];
+        Object.assign(m, structuredClone(asCame));
+        relaidFrom = null;
+        const wasChosen = chosenRelayout;
+        chosenRelayout = false;
+        const check = Ratio.refitCheck(m, shape, { display: ratioDisplay(shape), legible: wordsLegibility });
+        shapeCheck = check;
+        if (check.tier === "clear" || check.tier === "light" || check.tier === "smaller") {
+          Ratio.refitLayers(m, shape);
+          shapeNote = check.tier === "smaller" ? "ratioSmaller" : check.tier === "light" ? "ratioLight" : "ratioFit";
+        } else if (check.tier === "hard" && (force.includes(m.id) || wasChosen)) {
+          Ratio.refitLayers(m, shape);
+          shapeNote = "ratioForced";
+        } else shapeNote = check.tier === "blocked" ? "ratioBlocked" : "ratioUnsafe";
+        notes = applyBookStyleLook(m, bs, { ...run, auto });
+      }
+    } else if (restored && !["paper", "frame", "font"].some((k) => (draft[k] || "") !== (before[k] || ""))) notes = new Set();
     else notes = applyBookStyleLook(m, bs, { ...run, auto });
     if (relaidFrom) m.ratioRelaid = { ...relaidFrom, look: lookHash(m) };
     if (shapeNote) notes.add(shapeNote);

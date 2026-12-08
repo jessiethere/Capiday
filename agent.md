@@ -103,6 +103,23 @@
 
 ## 更新日志
 
+### 2026-12-07 — V10.122 第 9 轮 E 阶段（二）：独立黑盒 QA 的 P1 / P2 修复（CAP-282 / 283 / 284 / 286）
+
+- **需求**：Founder 第 9 轮 E：独立 QA 发现的 P0 / P1 必须修完才能上传 TestFlight；修复要有回归测试，修复者不能自己宣布解决。
+- **黑盒 QA 结果**（新代理，不读源码）：2 P1、3 P2、5 P3，见 BUG_BACKLOG 第 9 轮 E 阶段。
+- **文件**：
+  - `Public/js/page-ratio.mjs`：`ownWords` 把绑定标题 / 正文的回答算进去（CAP-284）；新 `wordsFitPaper(page)`（本页自己的字上下都在纸内，留 0.01 页宽）。
+  - `Public/app.js`：`styleOnePage` 先存一份原页（`asCame`），App 排版的页按新比例重新排版后 `wordsFitPaper` 不通过就还原，改走自己排的页的分层（`refitCheck`：clear / light / smaller 等比缩放、hard 默认保持原排版、选了「手动调整」或「自动优化排版」时等比缩放、blocked 不改）（CAP-282）；`writeImportSession` 同时持有 / 放开 Web Lock `capiday-memory-import`，`cleanupMemoryImport` 锁被别的窗口持有时不清理；`commitAppend` 写之前 `media.missing` 查每个文件，缺了不写、清掉导入文件、回到开始、提示 `ms.appendLost`（CAP-283）；`commitGesture` 和方向键移动：App 排版的页上的文字也设 `layoutEdited`（CAP-286）。
+  - i18n：新 `ms.appendLost`；`ms.appendLead` 改成和按钮一致（QA-R9-10a）。
+  - 测试：新 `tests/r9-qa-ratio-browser.cjs`（11 项：A 长答案 9:16 → 1:1 没有字出纸面、字一个不少、太小的页有警告；B 自己排过的页回答 12 号改 1:1 警告并保持；C 拖动回答后算自己排过、改比例不重新排版）；`tests/r9-append-browser.cjs` 加 T（第二个窗口打开不清理预览的文件、加进后照片都在）、L（文件不在时一页不加、提示、没有残留）→ 49 项。
+  - `whats-new.mjs` V10.122 加一条；`sync_native_web.py`。
+- **决策与原因**：CAP-282 不在改比例时新建页（那是「接到下一页」的事，会改页数和顺序），只保证不截字、不悄悄变得太小；CAP-283 用 Web Locks（不存数据、不改格式，iPhone 只有一个窗口）加写入前检查（就算锁不可用也不会存坏页）；CAP-286 只算移动 / 缩放 / 旋转（打字不算）。CAP-285（自动优化排版不挪用户的文字框）延后：要设计这些字放哪里。
+- **反向检查（改动前 6dc8671，8088）**：r9-qa-ratio 5 项不通过（字出纸面、没有警告、被缩小、没算自己排过、被重新排版）；r9-append T / L 4 项不通过（文件 2 → 0、1 页 2 张照片缺、加进了页、没提示）。
+- **开发中发现**：第一版 `wordsFitPaper` 把页底页码也算进去（1:1 时贴边），让本来放得下的页不再重新排版，v224 C（4:5 ↔ 9:16 三次来回完全复原）不通过；改为只看本页自己的字后通过。
+- **运行 / 测试**：r9-qa-ratio 11 / 11；r9-append 49 / 49；v224 61 / 61；r9-ratio、v205、v217、v228、v211、v218、v227、v222、v65、v226、r8-reflection-layout、v120、v121、r9-reflection-look、v225 通过；`npm test` 505 / 505；Python 25 / 25；`swift test` 23 / 23。QA 自己的复现脚本：中英文长答案 9:16 → 1:1 不再出纸面（字会太小的页红字提醒并保持）；回答 12 号出现「约 8 pt」警告；拖动后 `layoutEdited` 为 true。全量回归和新代理独立复验在下一步。
+- **已知问题**：CAP-285、287 – 291 未改；**没有真机结果**。
+- **下一步**：全量浏览器回归 → 新代理独立复验 → 升级 17 → 18 重跑 → 重新归档 → TestFlight。
+
 ### 2026-12-07 — V10.122 第 9 轮 E 阶段（一）：视觉 QA 修窄视频按钮（VQA-1 / VQA-4）、构建号 18
 
 - **需求**：Founder 第 9 轮 E：新代理只看截图做视觉 QA（中英文、长短、三种比例、10 种媒体组合、375 / 390、编辑页和阅读器）；问题按级别处理后再做升级、归档和 TestFlight。

@@ -15,6 +15,11 @@
 //     pages are not put in another journal; another one can be chosen.
 //  O  old builds: the saved journal opens in build 17 (frozen copy, $OLD_URL)
 //     with the new pages in the journal.
+//  T  (round 9 QA-R9-2) a second window of the App opens while the preview is
+//     open: the preview's files are not tidied away; 加进 then saves pages
+//     whose every photo is there.
+//  L  (QA-R9-2) the files are gone by the time of 加进 (tidied by another
+//     window): nothing is added, the journal is as it was, the person is told.
 const { chromium } = require("playwright");
 const H = require("./memory-helpers.cjs");
 const SS = require("./signed-in.cjs");
@@ -323,6 +328,66 @@ async function toPreview(page, book, files) {
     await context.close();
   } catch (e) {
     check("G stopped: " + e.message.split("\n")[0], false);
+  }
+
+  // ---- T · a second window opens while the preview is open (QA-R9-2) ----
+  try {
+    const { context, page, errors } = await open(browser);
+    const s0 = await stored(page);
+    const media0 = await mediaIds(page);
+    await toPreview(page, BOOKS.A, tripB);
+    const media1 = await mediaIds(page);
+    const other = await context.newPage();
+    await other.goto(base + "/");
+    await other.waitForSelector(".hero");
+    await wait(other, 3000);
+    const media2 = await mediaIds(page);
+    check(`T a second window starting does not tidy away the preview's files (${media1.length - media0.length} imported)`, media1.length > media0.length && media2.length === media1.length && !!(await importSession(page)), `${media0.length} → ${media1.length} → ${media2.length}`);
+    await other.close();
+    await page.locator('[data-action="memory-append-confirm"]').tap();
+    await page.waitForSelector("#phone.in-reader", { timeout: 15000 });
+    const s1 = await stored(page);
+    const fresh = s1.entries.flatMap((e) => (e.moments || []).filter((m) => !allIds(s0).has(m.id)));
+    const media3 = await mediaIds(page);
+    const refs = [...new Set(JSON.stringify(fresh).match(/media:[a-f0-9-]{36}/g) || [])].map((r) => r.slice(6));
+    check("T …加进 saves pages whose every photo is stored", fresh.length >= 1 && refs.length >= 1 && refs.every((r) => media3.includes(r)), `${fresh.length} pages, ${refs.filter((r) => !media3.includes(r)).length} missing`);
+    check("T no page errors", !errors.length, errors.join(" | "));
+    await context.close();
+  } catch (e) {
+    check("T stopped: " + e.message.split("\n")[0], false);
+  }
+
+  // ---- L · the files are gone by the time of 加进 (QA-R9-2) ----
+  try {
+    const { context, page, errors } = await open(browser);
+    const s0 = await stored(page);
+    const media0 = await mediaIds(page);
+    await toPreview(page, BOOKS.A, tripB);
+    // What another window's tidy-up did before round 9: the imported files deleted.
+    const session = JSON.parse(await importSession(page));
+    await page.evaluate(
+      (ids) =>
+        new Promise((resolve) => {
+          const r = indexedDB.open("little-days-media");
+          r.onsuccess = () => {
+            const tx = r.result.transaction("media", "readwrite");
+            for (const id of ids) tx.objectStore("media").delete(id);
+            tx.oncomplete = () => (r.result.close(), resolve());
+          };
+        }),
+      session.ids,
+    );
+    await page.locator('[data-action="memory-append-confirm"]').tap();
+    await wait(page, 1500);
+    const s1 = await stored(page);
+    const toast = await page.locator(".toast").innerText().catch(() => "");
+    check("L files gone at 加进: nothing added, the journal exactly as it was", fingerprint(s1) === fingerprint(s0), diff(fingerprint(s0), fingerprint(s1)));
+    check("L …the person is told, and starts again", /不在这台设备上/.test(toast) && !(await page.locator(".mem-append").count()), toast);
+    check("L …nothing left over", (await mediaIds(page)).length === media0.length && !(await importSession(page)));
+    check("L no page errors", !errors.length, errors.join(" | "));
+    await context.close();
+  } catch (e) {
+    check("L stopped: " + e.message.split("\n")[0], false);
   }
 
   // ---- B · backups: one made during the preview, one after 加进, restored ----

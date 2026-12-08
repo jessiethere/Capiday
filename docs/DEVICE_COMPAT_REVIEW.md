@@ -69,6 +69,8 @@
 >
 > 真机和模拟器的真实键盘（含中文输入法候选栏高度）**没有测**；Founder Critical Smoke Test 第 8、13 项。
 
+> **状态（2026-12-07，第 9 轮 E 阶段，CAP-272）**：阅读器里视频的「全屏」按钮原来被全局 `button { min-height: 44px }` 拉成 34 × 44 的椭圆；改成 34 × 34 圆形，外面一圈透明 `::before`（各边 5 px），可点范围仍是 44 × 44。宽度不到页面 18% 的视频（今日灵感页三张一行时，1:1 页上约 43 – 58 px 宽）阅读时只留这一个按钮（播放三角），点它打开全屏播放器，不再和小播放钮、时长叠在一起。量法：Chromium 375 / 390 宽，`tests/r9-reflection-media-browser.cjs` C8 / C10（按钮不重叠、都在视频上、全屏按钮是圆的）。**Pending Physical iPhone Verification**（iPhone 上全屏是系统播放器）。本轮会话同样没有加载 app-resizability 技能；iPhone Duo 布局不在本轮。
+
 - **区域**：触控目标（Journal Studio 顶栏、底部页面条、文字工具条；写一句；首页）
 - **看到了什么** [模拟器，iPhone 18 Pro，`-LittleDaysCheck` 量每个可见按钮的实际框；已排除用 `::after` 扩大点击区的按钮，如 `greeting-name`]：
   | 位置 | 元素 | 实测尺寸 (pt) |

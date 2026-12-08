@@ -181,8 +181,12 @@ export const R9_CLEAR = 16;
 export const R9_LIGHT = 12;
 export const R9_READ = 10;
 // The person's own words on the page (not the date tag or words the App adds).
+// Round 9 (QA-R9-3): the page's own words — a 写一句 / 今日灵感 answer,
+// placed by the App (gen) but bound to the page's title or body — count as
+// much as words the person added: they were left out, so an answer could be
+// made too small (about 8 pt) with no word of warning.
 const ownWords = (page) =>
-  (page?.layers || []).filter((l) => l.kind === "text" && !l.gen && !l.dateTag && l.bind !== "date" && l.bind !== "time" && wordsOf(l, page).trim());
+  (page?.layers || []).filter((l) => l.kind === "text" && (!l.gen || l.bind === "title" || l.bind === "body") && !l.dateTag && l.bind !== "date" && l.bind !== "time" && wordsOf(l, page).trim());
 // Round 7 (CAP-224 / CAP-228): how the words would end up after this change,
 // judged against the page as it was designed, not only this one step. A page
 // changed 9:16 -> 4:5 (words 0.8) and then 4:5 -> 1:1 (0.7) ends at 0.56 of
@@ -217,6 +221,20 @@ function wordsOnPaper(page, hA, hB, s) {
     const c = Math.abs((Number(l.y) / 100) * hA - hA / 2) * s;
     const half = (wordsHeight(l, page) / 2) * s;
     if (c + half > hB / 2 + 0.005) return false;
+  }
+  return true;
+}
+// Round 9 (QA-R9-1): do the page's words stay on its own paper, top to
+// bottom? (`slack` in page widths.) Used after the App lays a page out anew
+// for a new shape: a long answer laid out for 9:16 can run past a square page.
+export function wordsFitPaper(page, slack = 0.01) {
+  const h = 1 / aspectOf(ratioKey(page));
+  // The page's own words (the date line and the page number at the foot are
+  // the App's and sit at the very edge by design).
+  for (const l of ownWords(page)) {
+    if (!Number.isFinite(Number(l.y))) continue;
+    const c = Math.abs((Number(l.y) / 100) * h - h / 2);
+    if (c + wordsHeight(l, page) / 2 > h / 2 + slack) return false;
   }
   return true;
 }
