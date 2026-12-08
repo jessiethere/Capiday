@@ -11287,6 +11287,7 @@ async function quickMore(kind) {
   if (kind === "video") {
     studioTool = "media";
     render();
+    videoForJot = false;
     $("#video-input").click();
   } else if (kind === "voice") {
     studioTool = "media";
@@ -16201,6 +16202,7 @@ async function action(target) {
   }
   if (actionName === "add-video") {
     soundMenu = false;
+    videoForJot = false;
     $("#video-input").click();
   }
   if (actionName === "plans-toggle") return togglePlans();
@@ -16737,6 +16739,8 @@ $("#video-input").addEventListener("change", (event) => {
   }
   return handleMediaUpload(event, "video");
 });
+// The picker closed without a video: a later pick in the Studio is the Studio's.
+$("#video-input").addEventListener("cancel", () => (videoForJot = false));
 // Closing the music sheet ends a preview (and resumes what the view plays).
 $("#choose-dialog").addEventListener("close", () => syncMusic());
 $("#audio-input").addEventListener("change", (event) =>
@@ -20156,6 +20160,7 @@ async function v3Action(target) {
     return true;
   }
   if (name === "upload-video") {
+    videoForJot = false;
     $("#video-input").click();
     return true;
   }

@@ -686,6 +686,25 @@ async function videos(browser) {
   });
   check(`${L} CAP-275: a clip in a box of another shape is contained, on paper colour (not cropped)`, sq && sq["shape-square"].fit === "contain" && /246, 241, 230/.test(sq["shape-square"].bg), JSON.stringify(sq));
   check(`${L} CAP-275: a cut-out shape the person chose (circle) still crops (their choice)`, sq && sq["shape-circle"].fit === "cover", JSON.stringify(sq));
+  // 加视频 in the form, the picker closed without a file: a video picked later
+  // in the Studio goes on the Studio's page, not into the form.
+  await home(page);
+  await page.locator('[data-action="today-write"]').first().click();
+  await page.waitForSelector("#jot-text");
+  if (await page.locator("#choose-dialog[open]").count()) await page.locator('#choose-dialog[open] [data-action="jot-choice-new"]').click();
+  const [cancelled] = await Promise.all([page.waitForEvent("filechooser", { timeout: 8000 }), page.locator('[data-action="jot-video"]').click()]);
+  void cancelled;
+  await page.evaluate(() => document.querySelector("#video-input").dispatchEvent(new Event("cancel")));
+  await page.keyboard.press("Escape");
+  await home(page);
+  await fire(page, "read-edit", { date: today(), moment: made[0].id });
+  await page.waitForSelector("#journal-canvas");
+  await wait(page, 800);
+  const clipsBefore = await page.evaluate(() => document.querySelectorAll("#journal-canvas .media-layer.video-layer").length);
+  await page.locator("#video-input").setInputFiles({ name: "synthetic-studio.webm", mimeType: "video/webm", buffer: Buffer.from(await makeVideo(page)) });
+  await page.waitForFunction((n) => document.querySelectorAll("#journal-canvas .media-layer.video-layer").length > n, clipsBefore, { timeout: 15000 }).catch(() => {});
+  const after = await page.evaluate(() => ({ studio: document.querySelectorAll("#journal-canvas .media-layer.video-layer").length, jot: JSON.parse(localStorage.getItem("little-days.jot-drafts") || "[]").some((d) => d.video?.name === "synthetic-studio.webm") }));
+  check(`${L}: after 加视频 was cancelled, a video picked in the Studio goes on the Studio's page (not into the form)`, after.studio === clipsBefore + 1 && !after.jot, JSON.stringify({ clipsBefore, ...after }));
   check(`${L}: no page errors or system dialogs`, !errors.length, errors.join(" | "));
   await context.close();
 }
