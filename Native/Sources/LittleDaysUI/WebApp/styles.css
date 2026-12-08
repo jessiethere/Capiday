@@ -33405,6 +33405,44 @@ button[data-action="greeting-name"]::after {
   bottom: 1.6cqw;
   transform: translateX(50%);
 }
+/* Round 9 (visual QA, VQA-1 / VQA-4): the full-screen button stays round
+   (the 44 px least height every button has made it an oval); an invisible
+   ring keeps a 44 px tap area. A tiny video (is-tiny, canvas.mjs) shows only
+   that button, in the middle, as a play mark: it opens the full-screen
+   player; the length and the inline play button would not fit. */
+.layer-full {
+  min-height: 34px;
+}
+.layer-full::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+}
+.video-layer.is-tiny .layer-play,
+.video-layer.is-tiny .video-length {
+  display: none;
+}
+.video-layer.is-tiny .layer-full {
+  left: 50%;
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  background: var(--c-fffdf8e6, #fffdf8e6);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 2px 6px #0003;
+}
+.video-layer.is-tiny .layer-full span {
+  width: 0;
+  height: 0;
+  margin-left: 3px;
+  background: none;
+  border-left: 10px solid var(--c-4f5a43, #4f5a43);
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+}
 
 /* Round 9 (CAP-E029) · 把回忆加进已有手帐: the preview (in memory only). */
 .memory-studio .mem-append-start {

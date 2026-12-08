@@ -152,6 +152,11 @@ export function layerHTML(layer, ctx, options = {}) {
     // (three pictures in a row on a 今日灵感 page) keeps its play and
     // full-screen buttons apart (styles.css).
     if (layer.kind === "video" && Number(layer.w) * (Number(layer.scale) || 1) < 26) classes += " is-narrow";
+    // Round 9 (visual QA, VQA-1): narrower still (under about a fifth of the
+    // page: about 44 px on a square page on a phone), there is no room for
+    // play, full screen and the length: when reading it shows one round
+    // button, which opens the full-screen player.
+    if (layer.kind === "video" && Number(layer.w) * (Number(layer.scale) || 1) < 18) classes += " is-tiny";
     // V2 · A video always shows its cover frame (an image, so it is there in
     // thumbnails and on the shelf where the video itself is not loaded, and
     // on an iPhone before playback): never a black box. A small ▶ and the

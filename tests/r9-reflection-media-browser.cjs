@@ -289,6 +289,32 @@ const plays = (page, kind) =>
     return { ok: !!playing, any: all.map((x) => ({ paused: x.paused, t: x.currentTime })) };
   }, kind);
 
+// Round 9 visual QA (VQA-1 / VQA-4): in the reader, a video's visible
+// buttons and length label never sit on top of each other, stay on the
+// video, and the full-screen button is round.
+const videoControls = (page) =>
+  page.evaluate(() => {
+    const paper = [...document.querySelectorAll(".reader-page")].find((p) => {
+      const r = p.getBoundingClientRect();
+      return r.width > 0 && r.left >= -2 && r.left < innerWidth / 2;
+    });
+    return [...(paper?.querySelectorAll(".media-layer.video-layer") || [])].map((layer) => {
+      const v = layer.getBoundingClientRect();
+      const parts = [...layer.querySelectorAll(".layer-play, .layer-full, .video-length")]
+        .filter((el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().width > 0)
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return { cls: el.className, l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height };
+        });
+      const over = parts.some((a, i) => parts.some((b, j) => i < j && a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5));
+      const onVideo = parts.every((a) => a.l >= v.left - 0.5 && a.r <= v.right + 0.5 && a.t >= v.top - 0.5 && a.b <= v.bottom + 0.5);
+      const full = parts.find((a) => a.cls.includes("layer-full"));
+      return { w: Math.round(v.width), h: Math.round(v.height), tiny: layer.classList.contains("is-tiny"), parts: parts.length, over, onVideo, round: !!full && Math.abs(full.w - full.h) < 1 };
+    });
+  });
+const checkControls = (label, list) =>
+  check(`${label}: the video's buttons apart, on the video, full screen round (${list.map((x) => `${x.w}×${x.h}${x.tiny ? " one button" : ""}`).join(", ")})`, list.length && list.every((x) => x.parts >= 1 && !x.over && x.onVideo && x.round), JSON.stringify(list));
+
 // One page: what every combination must keep.
 function common(label, v, words, minSide = 15) {
   check(`${label}: the round-9 look`, v && v.reflect && v.q && v.rule, JSON.stringify(v && { reflect: v.reflect, q: v.q }));
@@ -380,6 +406,7 @@ async function shapeRun(browser, ratio, lang, w, h) {
     await shot(page, `${tag}-C8-video-words`);
     common(`${L} C8 video + words`, v, true);
     check(`${L} C8 the video is there`, v?.visuals.some((x) => x.kind === "video"), JSON.stringify(v?.visuals));
+    checkControls(`${L} C8`, await videoControls(page));
     const p = await plays(page, "video");
     check(`${L} C8 the video plays in the reader`, p.ok, JSON.stringify(p));
     const st = await mediaStored(page, m.id);
@@ -401,6 +428,7 @@ async function shapeRun(browser, ratio, lang, w, h) {
     // pictures about a fifth of the page; a portrait video then is ~11–12% of
     // the page wide. Everything is kept, apart, in its shape and plays.
     common(`${L} C10 mixed`, v, !!v?.text, ratio === "1:1" ? 10 : 15);
+    checkControls(`${L} C10`, await videoControls(page));
     if (v?.audio) check(`${L} C10 the voice card on the paper, apart from the pictures`, inside(v.audio) && v.visuals.every((x) => !meet(x.box, v.audio)), JSON.stringify(v));
   }
   check(`${L} no page errors`, !errors.length, errors.join(" | "));
