@@ -110,7 +110,9 @@ async function pages(page) {
         const words = c.querySelector('.layer-text[data-bind="title"]');
         const r = words?.getBoundingClientRect();
         const lines = [...c.querySelectorAll(".layer-text")].filter((e) => e !== words && !e.closest(".folio-layer") && e.getBoundingClientRect().height > 0).map((e) => Math.round(e.getBoundingClientRect().bottom - cr.top));
-        return { H: Math.round(cr.height), top: r ? Math.round(r.top - cr.top) : null, bottom: r ? Math.round(r.bottom - cr.top) : null, len: (words?.innerText || "").length, dateBottom: lines.length ? Math.max(...lines) : null, chip: !!document.querySelector(".words-over"), boxes: box.length };
+        const tops = [...c.querySelectorAll(".layer-text")].filter((e) => e !== words && !e.closest(".folio-layer") && e.getBoundingClientRect().height > 0).map((e) => Math.round(e.getBoundingClientRect().top - cr.top));
+        const pt = words ? (parseFloat(getComputedStyle(words).fontSize) * 320) / cr.width : 0;
+        return { H: Math.round(cr.height), top: r ? Math.round(r.top - cr.top) : null, bottom: r ? Math.round(r.bottom - cr.top) : null, len: (words?.innerText || "").length, dateBottom: lines.length ? Math.max(...lines) : null, dateTop: tops.length ? Math.min(...tops) : null, pt, chip: !!document.querySelector(".words-over"), boxes: box.length };
       }),
     );
   }
@@ -148,7 +150,10 @@ async function partA(browser) {
     check("A1 every page but the last holds 90 characters or more (each well filled)", fill.slice(0, -1).every((p) => p.len >= 90), JSON.stringify(fill.map((p) => p.len)));
     check("A1 every page but the last uses most of the paper's height", fill.slice(0, -1).every((p) => p.bottom - p.top >= p.H * 0.7), JSON.stringify(fill.map((p) => [p.top, p.bottom, p.H])));
     check("A1 every page's words inside the paper, no 接到下一页 left", fill.every((p) => p.top >= -2 && p.bottom <= p.H + 2 && !p.chip), JSON.stringify(fill));
-    check("A1 page 1's words start under the date line (A+ had put them on it)", fill[0].dateBottom != null && fill[0].top >= fill[0].dateBottom, JSON.stringify(fill[0]));
+    // Round 10 (phase C): 随手写 pages show their date at the bottom (the
+    // shared layout); before, the date line was at the top and A+ had put
+    // the words on it. Now: the words end above the date.
+    check("A1 page 1's words stay clear of its date (at the bottom since round 10)", fill[0].dateTop != null && fill[0].bottom <= fill[0].dateTop, JSON.stringify(fill[0]));
     const marks = (text.match(/第\d+句/g) || []).slice(0, 20);
     check("A1 every sentence kept, in order", inOrder(await shownWords(page), marks));
     check("A1 no page errors", !errors.length, errors.join(" | "));
@@ -175,6 +180,9 @@ async function partA(browser) {
     await context.close();
   }
   // A3 · the usual size is unchanged (no A+): 290 characters → 2 pages.
+  // Round 10 (phase C): a 随手写 page has its date at the bottom (the shared
+  // layout); words that reach it run over too (接到下一页 shows), and are cut
+  // above it.
   {
     const { context, page, errors } = await open(browser);
     await write(page, zh(290));
@@ -182,6 +190,7 @@ async function partA(browser) {
     await page.waitForTimeout(2500);
     const fill = (await pages(page)).filter((p) => p.len > 5);
     check("A3 the usual size: 290 characters on 2 pages, as before", fill.length === 2 && fill[0].len >= 200, JSON.stringify(fill.map((p) => p.len)));
+    check("A3 every page's words inside the paper and clear of its date, no 接到下一页 left", fill.every((p) => p.top >= -2 && p.bottom <= (p.dateTop ?? p.H + 2) && !p.chip), JSON.stringify(fill));
     check("A3 no page errors", !errors.length, errors.join(" | "));
     await context.close();
   }

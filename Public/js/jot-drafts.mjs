@@ -9,6 +9,8 @@
 //   draft = { id, from, date, prompt: { id, text } | null, text,
 //             voice: { mediaId, name, mime, size, duration } | null,
 //             photos: [{ reference: "media:…", name, aspect, time, timeSource, live? }],
+//             video: { mediaId, name, mime, size, duration, width, height, poster } | null
+//               (round 10, phase C: one video from the form; absent before),
 //             book, at (last edit, ISO), created (ISO) }
 // The old single draft is carried over once (copied in, then its key goes
 // only after the list was written and read back). Drafts are not part of the
@@ -19,7 +21,7 @@ export const LEGACY_KEY = "little-days.jot";
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export function hasContent(d) {
-  return Boolean(d && (String(d.text || "").trim() || d.voice || d.photos?.length));
+  return Boolean(d && (String(d.text || "").trim() || d.voice || d.photos?.length || d.video));
 }
 // One draft as it is kept (anything unknown is dropped; nothing is invented).
 export function normalizeDraft(d, { makeId, today }) {
@@ -33,6 +35,7 @@ export function normalizeDraft(d, { makeId, today }) {
     text: String(d.text || ""),
     voice: d.voice && typeof d.voice.mediaId === "string" && d.voice.mediaId ? { ...d.voice } : null,
     photos: Array.isArray(d.photos) ? d.photos.filter((p) => p && typeof p.reference === "string").map((p) => ({ ...p })) : [],
+    video: d.video && typeof d.video.mediaId === "string" && d.video.mediaId ? { ...d.video } : null,
     book: String(d.book || ""),
     at,
     created: typeof d.created === "string" && d.created ? d.created : at,
@@ -68,7 +71,7 @@ export function writeDrafts(storage, list) {
   if (kept.length) storage.setItem(DRAFTS_KEY, JSON.stringify(kept));
   else storage.removeItem(DRAFTS_KEY);
 }
-const signature = (d) => JSON.stringify([d.date, d.prompt, d.text, d.voice, d.photos, d.book]);
+const signature = (d) => JSON.stringify([d.date, d.prompt, d.text, d.voice, d.photos, d.book, d.video || null]);
 // Puts a draft in (or back); "last edited" only moves when something changed.
 export function upsertDraft(list, draft, now = new Date().toISOString()) {
   const before = list.find((d) => d.id === draft.id);
@@ -89,6 +92,8 @@ export function draftMediaIds(list) {
   const ids = new Set();
   for (const d of list || []) {
     if (d?.voice?.mediaId) ids.add(String(d.voice.mediaId));
+    if (d?.video?.mediaId) ids.add(String(d.video.mediaId));
+    if (typeof d?.video?.poster === "string" && d.video.poster.startsWith("media:")) ids.add(d.video.poster.slice(6));
     for (const p of d?.photos || []) {
       if (typeof p?.reference === "string" && p.reference.startsWith("media:")) ids.add(p.reference.slice(6));
       if (typeof p?.live?.video === "string" && p.live.video.startsWith("media:")) ids.add(p.live.video.slice(6));

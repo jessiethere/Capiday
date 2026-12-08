@@ -12222,5 +12222,16 @@
   "bs.failed": { "zh": "没有保存成功，手帐没有改动。可以再试一次。", "en": "That didn't save, and the journal is unchanged. You can try again." },
   "bs.undoFailed": { "zh": "撤销没有成功，页面没有改动。可以再试一次。", "en": "Undo didn't work, and the pages are unchanged. You can try again." },
   "bs.undonePart": { "zh": "已撤销；{count} 页在之后改过，保留了你的修改。", "en": "Undone; {count} pages changed since then keep your changes." },
-  "bs.undonePart1": { "zh": "已撤销；1 页在之后改过，保留了你的修改。", "en": "Undone; 1 page changed since then keeps your changes." }
+  "bs.undonePart1": { "zh": "已撤销；1 页在之后改过，保留了你的修改。", "en": "Undone; 1 page changed since then keeps your changes." },
+  "rq.title": { "zh": "这一页的排版", "en": "Page layout" },
+  "rq.help": { "zh": "日期在最下面；照片和视频保持原来的形状，不盖住文字。你写的字原样保留。", "en": "The date stays at the bottom; photos and videos keep their shape and never cover the words. Your words are kept exactly as written." },
+  "rq.note": { "zh": "这一页用快速记录的自动排版。想用网格、拼贴这类普通版式，点「改用普通版式」；也可以直接拖动照片和文字。", "en": "This page uses the quick-record layout. For grid, collage and the other usual layouts, tap Use usual layouts; you can also drag the photos and words." },
+  "rq.only": { "zh": "这一页没有照片或视频，按字数自动排：字少的放大居中，字多的整块居中、左对齐，放不下接到下一页。", "en": "This page has no photos or videos, so it is laid out by length: a few words large and centred, more words as a centred block aligned left, and anything that does not fit continues on the next page." },
+  "rq.classic": { "zh": "改用普通版式", "en": "Use usual layouts" },
+  "rq.classicDone": { "zh": "已改用普通版式", "en": "Now using the usual layouts" },
+  "rq.confirm": { "zh": "这一页你手动调整过。重新排版会重新摆放文字、照片和语音（可撤销），继续吗？", "en": "You adjusted this page yourself. A new layout places the words, photos and voice note again (you can undo). Continue?" },
+  "jot.addVideo": { "zh": "加视频", "en": "Add video" },
+  "jot.video": { "zh": "视频", "en": "Video" },
+  "jot.videoRemove": { "zh": "移除这段视频", "en": "Remove this video" },
+  "jot.videoAdding": { "zh": "正在放进来…", "en": "Adding the video…" }
 }

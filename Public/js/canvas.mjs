@@ -95,9 +95,23 @@ export function growthCardInner(check, habit, ctx, layer = {}) {
 // is the only control; the bars fill as it plays, and the time is always shown
 // (a turning record or reel is not the only sign of where it is). ⏮ ⏭ on the
 // recorder are only drawings (hidden from VoiceOver).
-export function audioSkinHTML(skin, clip, play, audio) {
+export function audioSkinHTML(skin, clip, play, audio, focus = null) {
   const title = `<b class="audio-title">${esc(clip.name)}</b>`;
   const time = `<span class="audio-time"><span class="audio-now">0:00</span> / ${clock(clip.duration)}</span>`;
+  // Round 10 (phase C, Founder): a page that is only a voice note (a quick
+  // page: 录一段音) makes the player the page's subject — play / pause, a bar
+  // to move through it (≥ 44 pt to touch), the time played and the length.
+  // The bar is a plain progress bar: this app does not draw a waveform it has
+  // not measured (a clip recorded in 写一句 has no measured loudness).
+  if (focus && skin === "minimal") {
+    // The page prints its date at the foot: the player does not repeat it
+    // (CAP-274). "语音日记 · 12月8日" (the name a recording gets) shows as
+    // 语音日记; a name the person typed is shown as it is.
+    const named = String(clip.name || "").replace(/^(语音日记|Voice note) · .+$/, "$1");
+    const title = named ? `<b class="audio-title">${esc(named)}</b>` : "";
+    const seek = `<input type="range" class="audio-seek" data-audio-seek min="0" max="1000" step="1" value="0" style="--p:0%" aria-label="${esc(focus.label)}" data-duration="${Number(clip.duration) || 0}"${audio ? "" : " disabled"}>`;
+    return `<span class="audio-ticket skin-minimal audio-focus">${play}<span class="audio-copy">${title}${seek}${time}</span>${audio}</span>`;
+  }
   const bars = `<span class="audio-wave" aria-hidden="true">${peaksOf(clip).map((v) => `<i style="--h:${Math.round(v * 100)}%"></i>`).join("")}</span>`;
   if (skin === "recorder")
     return `<span class="audio-ticket skin-recorder"><span class="rec-window" aria-hidden="true"><i class="reel"></i><i class="rec-tape"></i><i class="reel"></i></span><span class="rec-label">${title}${time}</span><span class="rec-keys"><i aria-hidden="true">⏮</i>${play}<i aria-hidden="true">⏭</i></span>${audio}</span>`;
@@ -175,7 +189,7 @@ export function layerHTML(layer, ctx, options = {}) {
         ? // V10.99: when reading, a video also has its own full-screen button.
           `<span class="video-frame">${poster ? `<img class="video-poster" src="${esc(poster)}" alt="" draggable="false" loading="lazy">` : ""}${src ? `<video src="${esc(src)}" ${poster ? `poster="${esc(poster)}"` : ""} playsinline preload="metadata"></video>` : ""}${play}${length}${src && readOnly ? `<button type="button" class="layer-full" data-action="video-full" aria-label="${t("reader.fullVideo")}"><span aria-hidden="true"></span></button>` : ""}</span>`
         : // V10.66: a voice note is small — load it whole ahead of the tap, so the first play starts at once.
-          audioSkinHTML(skinOf(layer), clip, play, src ? `<audio src="${esc(src)}" preload="auto"></audio>` : "");
+          audioSkinHTML(skinOf(layer), clip, play, src ? `<audio src="${esc(src)}" preload="auto"></audio>` : "", voiceFocusPage(options.page) ? { label: t("media.progress") } : null);
     if (layer.kind === "audio") classes += ` skin-${skinOf(layer)}`;
   } else if (layer.kind === "growth") {
     classes += " growth-layer";
@@ -209,6 +223,20 @@ export function layerHTML(layer, ctx, options = {}) {
     ? attrs
     : ` data-layer="${esc(layer.id)}" role="button" tabindex="0" aria-label="${esc(layer.kind === "photo" ? t("layer.photo") : layer.text || t("layer.selected"))}"${classes.includes(" has-live") ? liveAttrs(layer, esc) : ""}`;
   return `<span class="${classes}"${interactive} style="${esc(layerGeometry(layer) + extraStyle)}">${inner}</span>`;
+}
+
+// Round 10 (phase C): a quick page (shared layout, no question) whose only
+// content besides its words is one voice note.
+// Its words, if any, are a short title (at most two lines, 40 characters):
+// with more words the voice note is the usual small card under them.
+export function voiceFocusPage(page) {
+  if (!page?.promptSpot || page.prompt) return false;
+  const layers = page.layers || [];
+  return layers.filter((l) => l.kind === "audio").length === 1 && !layers.some((l) => l.kind === "video" || (l.kind === "photo" && l.mediaRef)) && shortTitle(page.title);
+}
+export function shortTitle(text) {
+  const s = String(text || "").trim();
+  return !s || ([...s].length <= 40 && s.split("\n").length <= 2);
 }
 
 // Round 9 (CAP-233): where a 今日灵感 page's question sits (% of the page's

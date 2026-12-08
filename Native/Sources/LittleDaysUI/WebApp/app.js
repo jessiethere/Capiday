@@ -78,6 +78,7 @@ import {
   textCSS,
   audioSkinHTML,
   longWords,
+  voiceFocusPage,
 } from "./js/canvas.mjs";
 import * as Voice from "./js/voice-skin.mjs";
 import * as PageOps from "./js/page-ops.mjs";
@@ -3887,6 +3888,18 @@ window.capidaySaveNow = async () => {
   }
 };
 document.addEventListener("freeze", () => saveBeforeLeaving("freeze"));
+// Round 10 (phase C, Founder): a voice note or video on a page stops when the
+// app leaves the screen (another app, the phone locked) — it does not go on
+// playing unseen. Coming back does not start it again.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") document.querySelectorAll("#app audio, #app video").forEach((m) => m.paused || m.pause());
+});
+// The bar of a voice-only page's player: while a finger holds it, playing does not move it.
+document.addEventListener("pointerdown", (event) => {
+  const seek = event.target.closest?.(".audio-seek");
+  if (seek) seek.dataset.held = "1";
+}, true);
+for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, () => document.querySelectorAll(".audio-seek[data-held]").forEach((el) => delete el.dataset.held), true);
 // Away for a while (another app, the phone locked): lock again on return.
 document.addEventListener("visibilitychange", () => {
   const lock = AppLock.readLock();
@@ -5578,7 +5591,7 @@ function templatePickerHTML(page) {
   // Round 10 (CAP-293): a 今日灵感 page (laid out with its question at the
   // top) has its own looks; the usual templates would put photos over the
   // question and the answer twice, so they are not offered there.
-  if (isReflectPage(page) && !isDayPage()) return reflectLookHTML(page);
+  if (sharedLayoutPage(page) && !isDayPage()) return reflectLookHTML(page);
   // V10.101: a phone page (9:16) has its own arrangements, each keeping every
   // photo whole; the words, sounds, stickers and date tag stay.
   if (page.pageRatio === PHONE_RATIO && !isDayPage()) {
@@ -6545,7 +6558,7 @@ function studioTools() {
       id: "layout",
       icon: "⊞",
       label: "tool.layout",
-      value: isReflectPage(page) && !dayPage
+      value: sharedLayoutPage(page) && !dayPage
         ? `${t("rl." + reflectLookOf(page))} · ${t(page.layoutEdited ? "layout.free" : "layout.auto")}`
         : page.layoutTemplate
           ? `${t("layout." + page.layoutTemplate)} · ${t(page.layoutEdited ? "layout.free" : "layout.auto")}`
@@ -7743,7 +7756,8 @@ function layoutStoryPage(target, isCover, date = null) {
   if (result) result.styleNotes = styleNotes;
   // Round 9 (CAP-233): a 今日灵感 page laid out this way keeps its look when it
   // is laid out again (the date shown or hidden, a new shape, 换个排版).
-  if (!isCover && target.prompt && target.promptSpot) layoutReflectionPage(target);
+  // Round 10 (phase C): and so does a quick page (随手写 / 录一段音: promptSpot, no question).
+  if (!isCover && target.promptSpot) layoutReflectionPage(target);
   if (!isCover && target.wordsFrom) settleContinuation(target);
   target.layoutEdited = false;
   // V10.34: how this page did against the quality rules (kept on the story while it is made, not in the data).
@@ -9110,7 +9124,7 @@ function keepJotDraft() {
     const list = jotDrafts();
     if (jotHasContent()) {
       jot.id ||= id();
-      const kept = { id: jot.id, from: jot.from, date: jot.date, prompt: jot.prompt, text: jot.text, voice: jot.voice, photos: jot.photos, book: jot.book, created: jot.created || "" };
+      const kept = { id: jot.id, from: jot.from, date: jot.date, prompt: jot.prompt, text: jot.text, voice: jot.voice, photos: jot.photos, video: jot.video || null, book: jot.book, created: jot.created || "" };
       JotDrafts.writeDrafts(localStorage, JotDrafts.upsertDraft(list, kept));
     } else if (jot.id) JotDrafts.writeDrafts(localStorage, JotDrafts.removeDraft(list, jot.id));
   } catch {}
@@ -9459,15 +9473,30 @@ function buildJotMoment(j = jot, { book = j.book } = {}) {
   // Round 9 (CAP-233): a 今日灵感 page shows its day at the bottom — the date
   // tag every page can have (shown or hidden for the page or the whole book
   // in 日期, in the app's language). Its day is the day it answers.
-  if (j.prompt && DateTag.validDate(j.date)) moment.captureDate = j.date;
+  // Round 10 (phase C, Founder): 随手写 and 录一段音 use the same layout as
+  // 今日灵感 (layoutReflectionPage, with no question and no rule), and show
+  // their day at the bottom the same way. A 今日灵感 answer's pages after the
+  // first keep round 9's layout (quick: false).
+  const quick = !j.prompt && j.quick !== false;
+  if ((j.prompt || quick) && DateTag.validDate(j.date)) moment.captureDate = j.date;
   j.photos.forEach((p, order) => moment.layers.push(photoLayer(p.reference, p.name, { ...photoTimeFields(p, order), ...(p.aspect ? { aspect: Math.round(p.aspect * 1000) / 1000 } : {}) })));
+  // Round 10 (phase C): a video added in the form (its own shape, never cut).
+  if (j.video?.mediaId) {
+    const v = j.video;
+    const clip = { id: id(), kind: "video", name: v.name || t("media.kindVideo"), mime: v.mime || "", size: v.size || 0, duration: v.duration || 0, source: `media:${v.mediaId}`, poster: v.poster || "", ...(v.width && v.height ? { width: v.width, height: v.height } : {}) };
+    moment.media.push(clip);
+    const own = v.width && v.height ? shapeForSize(v.width, v.height) : "landscape";
+    moment.layers.push(mediaLayer(clip, { shape: own, aspect: v.width && v.height ? Math.round((v.width / v.height) * 1000) / 1000 : SHAPE_ASPECT[own], rotation: 0 }));
+  }
   if (j.voice) {
     const clip = { id: id(), kind: "audio", name: j.voice.name || t("media.voiceName"), mime: j.voice.mime || "", size: j.voice.size || 0, duration: j.voice.duration || 0, source: `media:${j.voice.mediaId}`, poster: "", origin: "recording" };
     moment.media.push(clip);
     moment.layers.push(mediaLayer(clip, {}));
   }
+  // The shared layout marks the page with promptSpot (round 9's optional
+  // field): with a question it is a 今日灵感 page, without one a quick page.
+  if (moment.prompt || quick) moment.promptSpot = { y: 0, rule: 0 };
   layoutStoryPage(moment, false, j.date);
-  if (moment.prompt) layoutReflectionPage(moment);
   return moment;
 }
 // Round 8 (CAP-233, Founder): a page answering 今日灵感 with only words, a
@@ -9626,11 +9655,18 @@ function layoutReflectionPage(m) {
   const date = m.layers.find((l) => l.kind === "text" && l.bind === "date");
   const top = tall ? 9 : 8;
   const bottom = date ? (tall ? 89 : 87) : 93;
-  const gapQ = tall ? 3.2 : 3.6; // question → rule → answer
-  const voiceH = voice ? pct(0.13) : 0;
-  const gapV = words && voice ? (tall ? 3 : 4) : 0;
-  const bs = bookOfPage(m)?.bookStyle || {};
+  const gapQ = m.prompt ? (tall ? 3.2 : 3.6) : 0; // question → rule → answer (a quick page has neither)
   const text = String(words?.text || "");
+  // Round 10 (phase C, Founder): a quick page that is only a voice note (with
+  // at most a short line of words as its title): the player is the page's
+  // subject, larger as the page is taller (9:16 the most, square the least),
+  // and the whole group sits at the page's optical centre.
+  // (The same test the page is drawn with: canvas.mjs voiceFocusPage.)
+  const focusVoice = Boolean(voice && !visuals.length && voiceFocusPage({ ...m, title: text }));
+  const voiceScale = focusVoice ? (tall ? 1.55 : aspect > 0.95 ? 1.2 : 1.35) : 1;
+  const voiceH = voice ? pct((focusVoice ? 0.17 : 0.13) * voiceScale) : 0;
+  const gapV = words && voice ? (focusVoice ? (tall ? 5 : 5.5) : tall ? 3 : 4) : 0;
+  const bs = bookOfPage(m)?.bookStyle || {};
   let aH = 0;
   let fits = true;
   // Round 9 (phase C): photos and videos get their part of the room under the
@@ -9676,6 +9712,16 @@ function layoutReflectionPage(m) {
       size = pick(room) || (smaller.length ? pick(room, smaller) : undefined);
     }
     size ??= sizes.at(-1);
+    // Round 10 (phase C): on a quick page a short line keeps to one line when
+    // one of its sizes allows it ("合成：好开心！" had "心！" alone on a
+    // second line at the largest size). 今日灵感 pages are as in round 9.
+    if (!m.prompt && short && !text.includes("\n") && !visuals.length) {
+      const one = sizes.find((s) => {
+        const h = pct(reflectWordsWidths(text, s, mw, font, weight, REFLECT.aLine));
+        return h <= room && h / pct((s / 320) * REFLECT.aLine) <= 1.2;
+      });
+      if (one) size = one;
+    }
     // 照片为主: the answer at the smallest of its usual sizes (still its
     // readable size for its length), so the pictures can be larger.
     if (look === "photo" && visuals.length) size = Math.min(size, sizes.at(-1));
@@ -9724,6 +9770,8 @@ function layoutReflectionPage(m) {
     y += aH + gapV;
   }
   if (voice) Object.assign(voice, { x: 50, y: round(y + voiceH / 2), rotation: 0 });
+  // The player as wide on the paper as the words' measure (84 %), scaled up.
+  if (voice && !m.prompt) Object.assign(voice, focusVoice ? { scale: voiceScale, w: Math.round(84 / voiceScale) } : { scale: 1 });
   if (date) Object.assign(date, { x: 50, y: tall ? 94 : 93, w: 70, align: "center", fontId: DateTag.DATE_TAG_FONT, fontSize: 10, weight: 400, spacing: 0.6, color: REFLECT.soft, rotation: 0, scale: 1 });
   // The time line has no place here (the date says the day).
   m.layers = m.layers.filter((l) => !(l.kind === "text" && l.bind === "time"));
@@ -9732,11 +9780,24 @@ function layoutReflectionPage(m) {
 function isReflectPage(page) {
   return Boolean(page?.prompt && page?.promptSpot);
 }
+// Round 10 (phase C): a 随手写 / 录一段音 page in the shared layout (no question).
+function isQuickPage(page) {
+  return Boolean(page?.promptSpot && !page?.prompt);
+}
+// Either: laid out by layoutReflectionPage, with its own looks.
+function sharedLayoutPage(page) {
+  return Boolean(page?.promptSpot);
+}
 function reflectLookHTML(page) {
-  if (!visualLayers(page).some((l) => l.kind === "photo" || l.kind === "video")) return `<span class="small-label">${t("rl.title")}</span><p class="save-help reflect-only">${t("rl.only")}</p>`;
+  // Round 10 (phase C): a quick page has the same looks, its own words, and a
+  // way back to the usual layouts (it has no question they could cover).
+  const quick = isQuickPage(page);
+  const k = quick ? "rq" : "rl";
+  const classic = quick ? `<button class="text-button quick-classic" data-action="quick-classic">${t("rq.classic")}</button>` : "";
+  if (!visualLayers(page).some((l) => l.kind === "photo" || l.kind === "video")) return `<span class="small-label">${t(k + ".title")}</span><p class="save-help reflect-only">${t(quick ? "rq.only" : "rl.only")}</p>${classic}`;
   const now = page.layoutEdited ? "" : reflectLookOf(page);
   const options = REFLECT_LOOKS.map((look) => `<button data-action="reflect-look" data-look="${look}" class="layout-option reflect-look ${now === look ? "selected" : ""}" aria-pressed="${now === look}"><span class="pv-icon rl-icon rl-${look}" aria-hidden="true"><i></i><i></i><i></i></span>${t("rl." + look)}</button>`).join("");
-  return `<span class="small-label">${t("rl.title")}</span><div class="layout-options">${options}</div><p class="save-help">${t("rl.help")}</p><p class="save-help reflect-note">${t("rl.note")}</p>`;
+  return `<span class="small-label">${t(k + ".title")}</span><div class="layout-options">${options}</div><p class="save-help">${t(k + ".help")}</p><p class="save-help reflect-note">${t(k + ".note")}</p>${classic}`;
 }
 // Round 10 (CAP-293): the looks a 今日灵感 page can have (see
 // layoutReflectionPage); anything else reads as the default.
@@ -9766,7 +9827,7 @@ function jotPhoneTexts(j, opts) {
   const texts = [];
   let k = 0;
   for (let page = 0; page < JOT_SPLIT_PAGES && k < pieces.length; page++) {
-    const shape = (words) => buildJotMoment({ ...j, text: words, photos: page ? [] : j.photos, voice: page ? null : j.voice, prompt: page ? null : j.prompt }, opts);
+    const shape = (words) => buildJotMoment({ ...j, text: words, photos: page ? [] : j.photos, video: page ? null : j.video, voice: page ? null : j.voice, prompt: page ? null : j.prompt, ...(page && j.prompt ? { quick: false } : {}) }, opts);
     let cur = "";
     while (k < pieces.length && jotWordsFit(shape(cur + pieces[k]))) cur += pieces[k++];
     if (!cur && k < pieces.length) {
@@ -9833,8 +9894,9 @@ function jotMoments(j = jot, opts = {}) {
     console.warn("Split", error?.name);
   }
   if (!texts || texts.length < 2) return [first];
+  const joins = takeJoins(texts);
   const pages = texts.map((words, i) =>
-    buildJotMoment({ ...j, text: words, photos: (parts ? parts[i] || [] : i ? [] : j.photos.map((_, k) => k)).map((k) => j.photos[k]).filter(Boolean), voice: i ? null : j.voice, prompt: i ? null : j.prompt }, opts),
+    buildJotMoment({ ...j, text: words, photos: (parts ? parts[i] || [] : i ? [] : j.photos.map((_, k) => k)).map((k) => j.photos[k]).filter(Boolean), video: i ? null : j.video, voice: i ? null : j.voice, prompt: i ? null : j.prompt, ...(i && j.prompt ? { quick: false } : {}) }, opts),
   );
   // QA r2 (CAP-089): the pages after the first carry on the same words — they
   // say so (接到下一页 can hand words back and forth later), and do not repeat
@@ -9842,10 +9904,27 @@ function jotMoments(j = jot, opts = {}) {
   pages.forEach((m, i) => {
     if (!i) return;
     m.wordsFrom = pages[i - 1].id;
-    m.wordsJoin = /\n\s*$/.test(texts[i - 1]) || /^\s*\n/.test(texts[i]) ? "\n" : "";
+    m.wordsJoin = joins[i];
     settleContinuation(m, pages[0]);
   });
   return pages;
+}
+// Round 10 (phase C): where words are cut between pages at a line break, the
+// break (and the spaces around it) goes in the next page's wordsJoin only —
+// it was kept at the end of the page as well, so the words read back with one
+// line break too many (全文, 合并). texts are trimmed in place; joins[i] is
+// what joins page i to the page before it.
+function takeJoins(texts) {
+  const joins = texts.map(() => "");
+  for (let i = 1; i < texts.length; i++) {
+    const tail = /\s*$/.exec(texts[i - 1])[0];
+    const lead = /^\s*/.exec(texts[i])[0];
+    if (!(tail + lead).includes("\n")) continue;
+    texts[i - 1] = texts[i - 1].slice(0, texts[i - 1].length - tail.length);
+    texts[i] = texts[i].slice(lead.length);
+    joins[i] = tail + lead;
+  }
+  return joins;
 }
 // ---------- V10.113 (CAP-065) · Words never lost from sight ----------
 // A page whose words run past their box or the paper: when reading, a small
@@ -9907,6 +9986,18 @@ function openFullWords(canvas) {
   logEvent("words_full_open", {});
 }
 // The Studio: a text page (or the day page's own words) that holds more than fits.
+// The words' box and the date tag at the bottom of the paper: the words reach into it.
+function dateFloor(canvas) {
+  const c = canvas?.getBoundingClientRect();
+  const d = canvas?.querySelector('.layer-text[data-bind="date"]')?.closest(".layer")?.getBoundingClientRect();
+  return c && d && d.height > 0 && d.top > c.top + c.height * 0.7 ? d.top : null;
+}
+function wordsIntoDate(canvas) {
+  const el = boundWordsEl(canvas);
+  const floor = dateFloor(canvas);
+  if (!el || floor == null || !String(el.textContent || "").trim()) return false;
+  return (el.closest(".layer") || el).getBoundingClientRect().bottom > floor + 2;
+}
 function studioWordsOver() {
   const old = $(".words-over");
   const canvas = $("#journal-canvas");
@@ -9917,6 +10008,9 @@ function studioWordsOver() {
   // QA r2 (CAP-082): a 写一句 / photo page whose words (the page's own words,
   // placed on the paper) run past the paper after an edit or A+ offers it too.
   if (!field && p && p !== editor && p.layoutTemplate !== "text" && wordsClipped(boundWordsEl(canvas), canvas)) field = "words";
+  // Round 10 (phase C): on a page in the shared layout (随手写 / 今日灵感) the
+  // words' room ends at the date at the bottom: words that reach it run over too.
+  if (!field && p && p !== editor && sharedLayoutPage(p) && wordsIntoDate(canvas)) field = "words";
   // QA r4 (L1b / CAP-E025): a free text box that grows past the paper. The
   // words are all kept (they do not flow on by themselves yet); the person
   // sees it here and can read them all.
@@ -10085,7 +10179,25 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
   if (!el) return made ? finishContinue() : (continueStart = null);
   const here = activePage();
   // A page of the chain whose words fit: on to the page it continues on.
-  if (made && !wordsClipped(el, canvas)) return continueAlong(here, placed, made);
+  if (made && !wordsClipped(el, canvas)) {
+    // Round 10 (phase C): a page that only carries on the words, whose box
+    // sits a few pixels past the paper's edge (under what counts as clipped:
+    // r9-continue A1, 3 px above the top at A+ ×4), moves inside the paper.
+    if (placed && here !== editor && here.wordsFrom && !visualLayers(here).length) {
+      const c = canvas.getBoundingClientRect(),
+        r = (el.closest(".layer") || el).getBoundingClientRect(),
+        pad = c.height * 0.02;
+      if (r.height <= c.height - 2 * pad && (r.top < c.top || r.bottom > c.bottom)) {
+        const top = Math.max(c.top + pad, Math.min(r.top, c.bottom - pad - r.height));
+        const y = Math.round(((top + r.height / 2 - c.top) / c.height) * 10000) / 100;
+        changeEditor((entry) => {
+          const own = (findMoment(entry, here.id)?.layers || []).find((l) => l.kind === "text" && l.bind === "title");
+          if (own) own.y = Math.max(0, Math.min(100, y));
+        }, false);
+      }
+    }
+    return continueAlong(here, placed, made);
+  }
   const key = field === "body" ? "body" : "title";
   const text = String(here[key] || "");
   let room = 0,
@@ -10098,7 +10210,11 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
       r = (el.closest(".layer") || el).getBoundingClientRect(),
       pad = c.height * 0.05,
       mid = r.top + r.height / 2;
-    room = (2 * Math.min(mid - c.top - pad, c.bottom - pad - mid)) / (zoomOf(el) || 1);
+    // Round 10 (phase C): a page in the shared layout keeps its words above
+    // the date at the bottom (a little gap); others use the paper's margin.
+    const floor = sharedLayoutPage(here) ? dateFloor(canvas) : null;
+    const padB = floor != null ? Math.max(pad, c.bottom - floor + c.height * 0.015) : pad;
+    room = (2 * Math.min(mid - c.top - pad, c.bottom - padB - mid)) / (zoomOf(el) || 1);
     // A page that only carries on the words is laid out again for what it
     // keeps: it may use the paper's whole height (checked again just after,
     // and then measured where it really sits).
@@ -10130,10 +10246,10 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
         .map((b) => b.bottom);
       top = Math.max(c.top + pad, above.length ? Math.max(...above) + c.height * 0.045 : c.top + pad);
     }
-    const fromTop = (c.bottom - pad - top) / (zoomOf(el) || 1);
+    const fromTop = (c.bottom - padB - top) / (zoomOf(el) || 1);
     // (Not on a page that only carries on the words: that one is laid out
     // again for what it keeps, so where its top was says nothing.)
-    if (fromTop > room && top < c.bottom - pad && !(here !== editor && here.wordsFrom && !visualLayers(here).length)) {
+    if (fromTop > room && top < c.bottom - padB && !(here !== editor && here.wordsFrom && !visualLayers(here).length)) {
       room = fromTop;
       keepTop = { top: top - c.top, want: top - c.top, height: c.height, scale: r.height / ((el.closest(".layer") || el).offsetHeight || 1), extra: ((el.closest(".layer") || el).offsetHeight || 0) - el.offsetHeight };
     }
@@ -10359,6 +10475,7 @@ const JOT_ICONS = {
   book: '<path d="M5.5 5.5A1.5 1.5 0 0 1 7 4h11.5v13.5H7a1.5 1.5 0 0 0-1.5 1.5Z"/><path d="M5.5 19A1.5 1.5 0 0 0 7 20.5h11.5v-3"/><path d="M9.5 8h5"/>',
   calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/>',
   chevron: '<path d="m10 7 5 5-5 5"/>',
+  video: '<rect x="3.5" y="6" width="12.5" height="12" rx="2.5"/><path d="m16 10.5 4.5-2.5v8L16 13.5"/>',
   shuffle: '<path d="M4 7.5h3c2 0 3.2 1 4.2 2.7l1.6 2.6c1 1.7 2.2 2.7 4.2 2.7h3"/><path d="M17.5 13 20 15.5 17.5 18"/><path d="M4 15.5h3c1.1 0 2-.3 2.7-.9M14.3 8.4c.7-.6 1.6-.9 2.7-.9h3"/><path d="M17.5 5 20 7.5 17.5 10"/>',
   pen: '<path d="M4.5 19.5h3.8L18.6 9.2a2.1 2.1 0 0 0-3-3L5.3 16.5Z"/><path d="m14.3 7.6 3 3"/>',
   ask: '<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M10 9.6a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9v.3M12 14.6h.01"/>',
@@ -10378,13 +10495,19 @@ function jotPage() {
   const photos = jot.photos.length
     ? `<div class="jot-photos" role="group" aria-label="${t("jot.photos")}">${jot.photos.map((p, i) => `<span class="jot-thumb"><img src="${esc(safePhoto(p.reference))}" alt=""><button data-action="jot-photo-remove" data-at="${i}" aria-label="${t("jot.photoRemove")}">×</button></span>`).join("")}</div>`
     : "";
+  // Round 10 (phase C): one video from the form (shown by its cover frame).
+  const video = jot.video
+    ? `<div class="jot-photos jot-video" role="group" aria-label="${t("jot.video")}"><span class="jot-thumb">${jot.video.poster ? `<img src="${esc(safePhoto(jot.video.poster))}" alt="">` : `<span class="jot-video-none" aria-hidden="true"></span>`}<i class="jot-video-badge" aria-hidden="true">▶ ${esc(formatDuration(jot.video.duration || 0))}</i><button data-action="jot-video-remove" aria-label="${t("jot.videoRemove")}">×</button></span></div>`
+    : jotVideoBusy
+      ? `<p class="take-state" role="status">${t("jot.videoAdding")}</p>`
+      : "";
   const mine = take?.where === "jot";
   const voiceBox = mine || jot.voice ? takeHTML("jot") : voice?.mic === "denied" ? `<small class="take-note" role="status">${t("take.denied")}</small>` : "";
-  const tools = `<div class="jot-tools" role="toolbar" aria-label="${t("jot.tools")}"><button class="jot-tool take-start" data-action="take-start" data-where="jot"${mine || jot.voice ? " hidden" : ""}>${jotIcon("mic")}<span>${t("prompt.say")}</span></button><button class="jot-tool jot-add-photo" data-action="jot-photo">${jotIcon("photo")}<span>${t(jot.photos.length ? "jot.morePhotos" : "jot.addPhoto")}</span></button>${jotCountHTML()}</div>`;
+  const tools = `<div class="jot-tools" role="toolbar" aria-label="${t("jot.tools")}"><button class="jot-tool take-start" data-action="take-start" data-where="jot"${mine || jot.voice ? " hidden" : ""}>${jotIcon("mic")}<span>${t("prompt.say")}</span></button><button class="jot-tool jot-add-photo" data-action="jot-photo">${jotIcon("photo")}<span>${t(jot.photos.length ? "jot.morePhotos" : "jot.addPhoto")}</span></button><button class="jot-tool jot-add-photo jot-add-video" data-action="jot-video"${jot.video || jotVideoBusy ? " hidden" : ""}>${jotIcon("video")}<span>${t("jot.addVideo")}</span></button>${jotCountHTML()}</div>`;
   const bookName = jot.book ? jotBookName() : "";
   const where = `<div class="jot-where jot-settings"><button class="jot-row jot-book-row" data-action="jot-book" aria-haspopup="dialog" aria-label="${esc(bookName ? t("pick.intoLabel", { name: bookName }) : t("jot.pickBook"))}">${jotIcon("book")}<span class="jr-label">${t("jot.keepIn")}</span><span class="jr-value${bookName ? "" : " is-empty"}">${esc(bookName || t("jot.pickBook"))}</span>${jotIcon("chevron", "jr-chev")}</button><label class="jot-row jot-date-row">${jotIcon("calendar")}<span class="jr-label">${t("jot.dateLabel")}</span><span class="jr-value">${esc(jotLongDate(jot.date))}</span>${jotIcon("chevron", "jr-chev")}<input type="date" data-jot-date value="${esc(jot.date)}" max="${dateKey()}" aria-label="${t("jot.dateLabel")}"></label></div>`;
   const preview = `<button class="jot-preview-link" data-action="jot-preview"${jotHasContent() ? "" : " disabled"}>${jotIcon("eye")}<span>${t("jot.previewOpen")}</span></button>`;
-  return `<header class="story-bar jot-bar">${back}<h1>${esc(title)}</h1><span class="jot-bar-end"></span></header><section class="jot-page" data-from="${esc(jot.way || jot.from)}">${head}<div class="jot-sheet">${words}${photos}${voiceBox}${tools}</div>${where}${preview}<div class="jot-actions"><button class="secondary jot-studio" data-action="jot-studio">${t("jot.toStudioShort")}</button><button class="primary jot-save" data-action="jot-save" ${jotCanSave() ? "" : "disabled"}>${t(jotSaving ? "draft.saving" : "jot.saveTo")}</button></div></section>`;
+  return `<header class="story-bar jot-bar">${back}<h1>${esc(title)}</h1><span class="jot-bar-end"></span></header><section class="jot-page" data-from="${esc(jot.way || jot.from)}">${head}<div class="jot-sheet">${words}${photos}${video}${voiceBox}${tools}</div>${where}${preview}<div class="jot-actions"><button class="secondary jot-studio" data-action="jot-studio">${t("jot.toStudioShort")}</button><button class="primary jot-save" data-action="jot-save" ${jotCanSave() ? "" : "disabled"}>${t(jotSaving ? "draft.saving" : "jot.saveTo")}</button></div></section>`;
 }
 // The page as it will be saved, near full screen (the same builder 收进手帐
 // uses). Nothing is created by looking: closing it returns to the words,
@@ -10676,6 +10799,16 @@ async function jotAction(actionName, target) {
       render();
     } });
   if (actionName === "jot-photo") return chooseAttachment({ kind: "jot" });
+  if (actionName === "jot-video") {
+    if (busyMedia || recorder || takeBusy("jot")) return toast(t("media.busy"));
+    videoForJot = true;
+    return $("#video-input").click();
+  }
+  if (actionName === "jot-video-remove") {
+    if (jot) jot.video = null;
+    keepJotDraft();
+    return render();
+  }
   if (actionName === "jot-photo-remove") {
     jot.photos.splice(Number(target.dataset.at), 1);
     keepJotDraft();
@@ -15260,7 +15393,7 @@ async function action(target) {
   }
   if (actionName === "apply-smart") {
     const pageNow = activePage();
-    if (isReflectPage(pageNow)) return toast(t("rl.note"));
+    if (sharedLayoutPage(pageNow)) return toast(t(isQuickPage(pageNow) ? "rq.note" : "rl.note"));
     if (pageNow.layoutEdited && !(await askConfirm(t("layout.confirm")))) return;
     changeTarget((p) => {
       if (p === editor) freeMainPhoto(p);
@@ -15331,15 +15464,15 @@ async function action(target) {
   if (actionName === "reflect-look" && editor && !isDayPage()) {
     const look = REFLECT_LOOKS.includes(target.dataset.look) ? target.dataset.look : "balanced";
     (async () => {
-      if (!isReflectPage(activePage())) return;
-      if (activePage().layoutEdited && !(await askConfirm(t("rl.confirm"), { ok: t("pv.apply") }))) return;
+      if (!sharedLayoutPage(activePage())) return;
+      if (activePage().layoutEdited && !(await askConfirm(t(isQuickPage(activePage()) ? "rq.confirm" : "rl.confirm"), { ok: t("pv.apply") }))) return;
       // Laid out first on a copy: a look that would not fit the answer is
       // not applied (the page stays as it is, and the person is told).
       const trial = structuredClone(activePage());
       if (look === "balanced") delete trial.reflectLayout;
       else trial.reflectLayout = look;
       layoutStoryPage(trial, false, editor.date);
-      if (!isReflectPage(trial) || reflectFit.get(trial) === false) return toast(t("rl.unsafe"));
+      if (!sharedLayoutPage(trial) || reflectFit.get(trial) === false) return toast(t("rl.unsafe"));
       changeTarget((p) => {
         if (look === "balanced") delete p.reflectLayout;
         else p.reflectLayout = look;
@@ -15348,6 +15481,25 @@ async function action(target) {
       });
       logEvent("reflect_look", { look });
       undoToast("rl.done", { name: t("rl." + look) });
+    })();
+    return;
+  }
+  // Round 10 (phase C): a quick page leaves the shared layout for the usual
+  // ones (换个排版 / the phone arrangements), on request, undoable.
+  if (actionName === "quick-classic" && editor && !isDayPage()) {
+    (async () => {
+      if (!isQuickPage(activePage())) return;
+      if (activePage().layoutEdited && !(await askConfirm(t("rq.confirm"), { ok: t("pv.apply") }))) return;
+      changeTarget((p) => {
+        delete p.promptSpot;
+        delete p.reflectLayout;
+        for (const l of p.layers || []) if (l.kind === "audio") Object.assign(l, { scale: 1, w: 64 });
+        p.layoutTemplate = "scrapbook";
+        layoutStoryPage(p, false, editor.date);
+      });
+      logEvent("quick_classic", {});
+      undoToast("rq.classicDone");
+      render();
     })();
     return;
   }
@@ -16279,6 +16431,14 @@ document.addEventListener("input", (event) => {
     movePageTo(target.value, null);
     return;
   }
+  // Round 10 (phase C): the bar of a voice-only page's player.
+  if (target.dataset.audioSeek != null) {
+    const audio = target.closest(".media-layer")?.querySelector("audio");
+    const duration = audio && (Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : Number(target.dataset.duration) || 0);
+    if (audio && duration) audio.currentTime = (Number(target.value) / 1000) * duration;
+    target.style.setProperty("--p", `${Number(target.value) / 10}%`);
+    return;
+  }
   if (target.dataset.playerSeek != null) {
     const player = target.closest("[data-player]"),
       audio = player.querySelector("audio"),
@@ -16567,9 +16727,16 @@ $("#attachment-image-input").addEventListener("cancel", () => {
   lastQuick = null;
   if (choices && !choices.fromHome) openQuickRecord({ way: choices.way, photo: choices.photo, book: choices.book, date: choices.date });
 });
-$("#video-input").addEventListener("change", (event) =>
-  handleMediaUpload(event, "video"),
-);
+$("#video-input").addEventListener("change", (event) => {
+  // Round 10 (phase C): picked for the 写一句 / 今日灵感 form.
+  if (videoForJot) {
+    videoForJot = false;
+    const file = event.target.files[0];
+    event.target.value = "";
+    return addJotVideo(file);
+  }
+  return handleMediaUpload(event, "video");
+});
 // Closing the music sheet ends a preview (and resumes what the view plays).
 $("#choose-dialog").addEventListener("close", () => syncMusic());
 $("#audio-input").addEventListener("change", (event) =>
@@ -16784,7 +16951,7 @@ $("#app").addEventListener("pointerdown", (event) => {
   }
   const canvas = event.target.closest("#journal-canvas");
   if (!canvas) return;
-  if (event.target.closest(".layer-play, .canvas-add-row, .canvas-scene-link, .layer-bar, .photo-placeholder")) return;
+  if (event.target.closest(".layer-play, .audio-seek, .canvas-add-row, .canvas-scene-link, .layer-bar, .photo-placeholder")) return;
   const typingIn = event.target.closest('[data-inline], .layer-text[contenteditable="plaintext-only"], .layer-text[contenteditable="true"]');
   if (typingIn) {
     // V10.69: words being typed — a new text box, or a note's title and
@@ -19605,8 +19772,8 @@ async function v31Action(target) {
       return true;
     case "apply-layout": {
       const page = activePage();
-      if (isReflectPage(page)) {
-        toast(t("rl.note"));
+      if (sharedLayoutPage(page)) {
+        toast(t(isQuickPage(page) ? "rq.note" : "rl.note"));
         return true;
       }
       if (page.layoutEdited && !(await askConfirm(t("layout.confirm"))))
@@ -20749,6 +20916,39 @@ function readWithProgress(file, onProgress) {
     reader.readAsArrayBuffer(file);
   });
 }
+// Round 10 (phase C): a video for the form — the same checks, length and
+// cover as a video added in the Studio; the file is stored now (a draft
+// names it, so nothing removes it), the page is made on 收进手帐.
+let videoForJot = false;
+let jotVideoBusy = false;
+async function addJotVideo(file) {
+  if (!jot || !file) return;
+  if (busyMedia || recorder) return toast(t("media.busy"));
+  if (!file.type.startsWith("video/")) return toast(t("media.unsupported"));
+  if (file.size > IMPORT_LIMIT.video * 1024 * 1024) return toast(t("import.tooBigVideo"));
+  const into = jot;
+  busyMedia = true;
+  jotVideoBusy = true;
+  render();
+  try {
+    const meta = await mediaMetadata(file, "video");
+    const blob = new Blob([await file.arrayBuffer()], { type: file.type });
+    const mediaId = await media.put(blob, { kind: "video", name: file.name, duration: meta.duration });
+    const poster = await autoCover(mediaId, meta.duration).catch(() => "");
+    if (jot === into) {
+      jot.video = { mediaId, name: file.name, mime: file.type, size: file.size, duration: meta.duration || 0, ...(meta.width && meta.height ? { width: meta.width, height: meta.height } : {}), poster: poster || "" };
+      keepJotDraft();
+    }
+    logEvent("media_import", { kind: "video", stage: "done", where: "jot" });
+  } catch (error) {
+    logEvent("media_import_failed", { kind: "video", where: "jot", err: errName(error) });
+    toast(t("import.failedToast"));
+  } finally {
+    busyMedia = false;
+    jotVideoBusy = false;
+    render();
+  }
+}
 async function handleMediaUpload(event, kind) {
   const file = event.target.files[0];
   event.target.value = "";
@@ -21522,6 +21722,13 @@ for (const type of ["timeupdate", "seeked", "ended", "emptied", "loadedmetadata"
       if (shown) shown.textContent = Voice.clock(now);
       const lit = Voice.playedBars(now, duration);
       layer.querySelectorAll(".audio-wave i").forEach((bar, i) => bar.classList.toggle("on", i < lit));
+      // Round 10 (phase C): the voice-only page's bar follows (not while a finger moves it).
+      const seek = layer.querySelector(".audio-seek");
+      const total = duration || Number(seek?.dataset.duration) || 0;
+      if (seek && !seek.dataset.held) {
+        seek.value = total ? Math.round(Math.min(1, now / total) * 1000) : 0;
+        seek.style.setProperty("--p", `${Number(seek.value) / 10}%`);
+      }
     },
     true,
   );
@@ -23359,7 +23566,7 @@ function settleOwnText(m, before) {
     if (!onNow || onBefore) continue;
     const others = (m.layers || []).filter((l) => l !== t && (visualLayers(m).includes(l) || l.bind === "date" || (!l.gen && l.kind === "text" && String(l.text || "").trim()) || (l.bind === "title" && String(l.text || "").trim()) || l.kind === "audio"));
     // The question of a 今日灵感 page is drawn by the page (not a layer): its place too.
-    const fixed = m.promptSpot ? [{ l: 0, r: 100, t: Number(m.promptSpot.y) - 1, b: Number(m.promptSpot.rule) + 1 }] : [];
+    const fixed = isReflectPage(m) ? [{ l: 0, r: 100, t: Number(m.promptSpot.y) - 1, b: Number(m.promptSpot.rule) + 1 }] : [];
     const box = layerBox(t, m);
     const half = (box.b - box.t) / 2;
     const y0 = Number(t.y) || 50;
@@ -23389,13 +23596,15 @@ function paginateForShape(m, shape, date, before) {
     return c;
   };
   const tail = (w) => {
-    const c = buildJotMoment({ text: w, photos: [], voice: null, prompt: null, date, book: m.bookId }, {});
+    // A quick page's words go on in the same shared layout; others (a 今日灵感 answer included) as before.
+    const c = buildJotMoment({ text: w, photos: [], voice: null, prompt: null, quick: isQuickPage(m), date, book: m.bookId }, {});
     Ratio.setPageRatio(c, shape);
     layoutStoryPage(c, false, date);
     return c;
   };
   const texts = splitWordsByFit(text, (page, w) => autoWordsFit(page ? tail(w) : head(w)));
   if (!texts || texts.length < 2) return null;
+  const joins = takeJoins(texts);
   setPageWords(m, texts[0]);
   layoutStoryPage(m, false, date);
   const pages = texts.slice(1).map((w) => {
@@ -23407,7 +23616,7 @@ function paginateForShape(m, shape, date, before) {
   pages.forEach((c, i) => {
     const prev = i ? pages[i - 1] : m;
     c.wordsFrom = prev.id;
-    c.wordsJoin = /\n\s*$/.test(texts[i]) || /^\s*\n/.test(texts[i + 1]) ? "\n" : "";
+    c.wordsJoin = joins[i + 1];
     settleContinuation(c, m);
   });
   return { pages, texts };

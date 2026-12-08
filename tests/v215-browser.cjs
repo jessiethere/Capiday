@@ -87,7 +87,8 @@ async function layout(browser, lang, [w, h]) {
   });
   check(`A · ${label}: the question is a heading`, r.q && r.q.text.length > 4 && r.q.top < 260, r.q?.text.slice(0, 24));
   check(`A · ${label}: 换一题 and 自由写 links`, r.links.join() === "jot-prompt-next,jot-prompt-off");
-  check(`A · ${label}: one toolbar in the sheet (说一句, 加照片), no emoji`, r.tools.join() === "take-start,jot-photo" && !EMOJI.test(r.toolText), r.toolText.replace(/\s+/g, " "));
+  // Round 10 (phase C, Founder): the form also takes a video (加视频).
+  check(`A · ${label}: one toolbar in the sheet (说一句, 加照片, 加视频), no emoji`, r.tools.join() === "take-start,jot-photo,jot-video" && !EMOJI.test(r.toolText), r.toolText.replace(/\s+/g, " "));
   check(`A · ${label}: no inline preview, no 不要了`, r.inlinePreview === 0 && r.discard === 0);
   check(`A · ${label}: 收藏至 says ${lang === "en" ? "Choose a journal" : "选择手帐"}; 记录日期 is the long local date`, r.bookEmpty && r.rows[0] === (lang === "en" ? "Choose a journal" : "选择手帐") && r.rows[1] === r.today, r.rows.join(" | "));
   check(`A · ${label}: nothing written → 预览 and 收进手帐 wait`, r.previewLink === true && r.saveDisabled === true);

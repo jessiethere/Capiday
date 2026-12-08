@@ -112,7 +112,9 @@ const ownDays = (s) => s.entries.filter((e) => !e.isDemo);
       check(`A: 3,900 characters make more than 8 pages (${pages.length})`, pages.length > 8);
       check("A: every word kept, in order", squash(pages.map((m) => m.title).join("")) === squash(long));
       check("A: the pages after the first carry on the words (wordsFrom chain)", pages.slice(1).every((m, i) => m.wordsFrom === pages[i].id));
-      check("A: no time line repeated on the pages after the first", pages.slice(1).every((m) => !(m.layers || []).some((l) => l.bind === "time")) && (pages[0].layers || []).some((l) => l.bind === "time"));
+      // Round 10 (phase C): a 随手写 page shows its day as the date tag at the
+      // bottom (the shared layout), no longer a time line at the top.
+      check("A: no time line repeated on the pages after the first; the first shows its day (date tag)", pages.slice(1).every((m) => !(m.layers || []).some((l) => l.bind === "time")) && ((pages[0].layers || []).some((l) => l.bind === "time") || ((pages[0].layers || []).some((l) => l.bind === "date") && pages[0].captureDate)));
       check("A: no page errors", !errors.length, errors.join(" | "));
       await context.close();
     }

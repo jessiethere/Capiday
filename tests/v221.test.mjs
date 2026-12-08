@@ -96,7 +96,8 @@ test("round 3: the fixes are wired in the App (code checks)", () => {
   // CAP-082 / CAP-078: one tap walks the whole chain; the room of a centred box.
   assert.match(app, /function wordsChain\(entry, p\)/);
   assert.match(app, /function continueAlong\(here, placed, made\)/);
-  assert.match(app, /room = \(2 \* Math\.min\(mid - c\.top - pad, c\.bottom - pad - mid\)\)/);
+  // Round 10 (phase C): on a quick / 今日灵感 page the room ends at the date at the bottom (padB).
+  assert.match(app, /room = \(2 \* Math\.min\(mid - c\.top - pad, c\.bottom - padB - mid\)\)/);
   assert.match(app, /t\("words\.overAsk"\)/);
   assert.ok(i18n["words.continuedOn"], "words that go into a page already there say so");
   // CAP-128: A+ / A− on one page of a chain sizes all of it.

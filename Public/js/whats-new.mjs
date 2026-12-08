@@ -4,6 +4,36 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.124",
+    date: "2026-12-08",
+    zh: {
+      title: "随手写、录一段音自动排版；今日灵感可以换版式",
+      items: [
+        "随手写按字数自动排：字少的放大居中，中等的整块居中、左对齐，字多的用正常阅读字号，放不下自动接到下一页；你写的字、标点和换行原样保留。日期在页面最下面，可以隐藏。",
+        "只录了一段音的页面，播放器就是这一页的主角，按页面比例放大；有播放/暂停、可以拖动的进度条和时间，按钮都够大好点。进度条是普通进度条，不画假的声波。",
+        "同一时间只播放一段声音；翻页、离开阅读、切到别的 App 都会停下。",
+        "写一句和今日灵感里可以加一段视频，放进手帐时和文字一起排好。视频总是完整显示，不会被裁掉或拉变形（只有你自己选的圆形、拱形、心形会裁）。",
+        "今日灵感页的排版里可以选「均衡」「照片为主」「文字为主」，问题一直在最上面，日期在最下面。",
+        "整本书改页面比例时，三个选择会先告诉你各自的结果：「自动优化排版」放不下的字接到后面几页，不再缩小到看不清；你自己加的文字不会被压到照片上。应用后可以撤销这一次。",
+        "接到下一页的几页不再多出时间行或首页没有的贴纸。",
+        "创建新手帐时，没有拍摄日期的照片和视频会先问你放在哪一天。",
+      ],
+    },
+    en: {
+      title: "Quick notes and voice notes lay themselves out; Daily Reflection layouts",
+      items: [
+        "A quick note is laid out by length: a few words large and centred, more words as a centred block aligned left, and long writing at a normal reading size, continuing on the next page. Your words, punctuation and line breaks are kept exactly. The date sits at the bottom and can be hidden.",
+        "On a page that's only a voice note, the player is the page's subject, larger on taller pages, with play/pause, a bar you can drag, and the time; every control is easy to tap. The bar is a plain progress bar, not a drawn waveform.",
+        "Only one sound plays at a time; turning the page, leaving the reader or switching to another app stops it.",
+        "Quick notes and Daily Reflection can include a video, laid out with your words. Videos are always shown whole, never cropped or stretched (only a circle, arch or heart you choose crops them).",
+        "Daily Reflection pages offer Balanced, Photos first and Words first layouts; the question stays at the top and the date at the bottom.",
+        "When changing a whole journal's page shape, each of the three choices says what it will do first. Auto-optimise moves words that don't fit onto the pages after instead of shrinking them; your own text boxes are never pushed onto a photo. You can undo the change.",
+        "Pages that continue your words no longer get an extra time line or stickers the first page doesn't have.",
+        "When creating a new journal, photos and videos without a capture date are asked about first.",
+      ],
+    },
+  },
+  {
     version: "10.123",
     date: "2026-12-08",
     zh: {
