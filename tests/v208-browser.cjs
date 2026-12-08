@@ -117,8 +117,10 @@ const bookSnapshot = (page) =>
     check(`S ${L}: five card shapes (original, 9:16, 4:5, 3:4, 1:1)`, ratios.length === 5 && ratios.slice(1).join() === "9:16,4:5,3:4,1:1", ratios.join());
     await page.waitForSelector("#cs-preview img", { timeout: 15000 }).catch(() => {});
     check(`C ${L}: a preview of the first card before making anything`, (await page.locator("#cs-preview img").count()) === 1);
-    const privateOff = await page.locator('[data-action="share-opt"][data-key="sign"]').getAttribute("aria-checked");
-    check(`S ${L}: the Capiday signature is off unless chosen`, privateOff === "false");
+    // V10.125 (Share Branding): the old on/off signature switch became the brand-mark choice
+    // (four options, the logo alone by default, remembered on the device).
+    const brand = await page.$$eval('.cs-sheet [data-action="brand-set"]', (b) => b.map((x) => [x.dataset.mode, x.getAttribute("aria-checked")]));
+    check(`S ${L}: the brand mark is a choice of four (the logo alone by default); the old signature switch is gone`, brand.length === 4 && brand.find(([m]) => m === "logo")?.[1] === "true" && !(await page.locator('[data-action="share-opt"][data-key="sign"]').count()), JSON.stringify(brand));
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/v208-sheet-${L}.png` });
     await page.locator('.cs-out[data-out="link"]').tap();
     await wait(page);

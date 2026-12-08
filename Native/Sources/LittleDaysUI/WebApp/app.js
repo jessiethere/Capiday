@@ -39,7 +39,8 @@ import {
   tagsValue,
   fieldLabel,
 } from "./js/personal-ui.mjs";
-import { loadImage, exportJournalImage, exportJournalVideo, shareStory, renderJournalCanvas, renderBookTitleCanvas, exportMemoryFilm, renderFilmEndCanvas } from "./js/export.mjs";
+import { loadImage, exportJournalImage, exportJournalVideo, shareStory, renderJournalCanvas, renderBookTitleCanvas, exportMemoryFilm, renderFilmEndCanvas, renderStoryCanvas, renderJournalBranded, stampBrandMark, paperOf, plainLike } from "./js/export.mjs";
+import { BRAND_MODES, BRAND_KEY, BRAND_DEFAULT, brandModeOf } from "./js/brand-mark.mjs";
 import * as Creative from "./js/creative.mjs";
 import { bookSharePages, limitPages, dateRange, buildPdf, MAX_SHARE_PAGES } from "./js/book-share.mjs";
 import * as Capiday from "./js/capiday-format.mjs";
@@ -4648,7 +4649,7 @@ function openReaderMore() {
   const wallKey = item ? Wall.pageKeyOf(item.moment?.id || "", item.date) : "";
   const onWall = item && Wall.wallSettings(state()).pages.some((p) => p.key === wallKey);
   const wallRow = item && !demo ? row(`data-action="wall-pin" data-key="${esc(wallKey)}"`, t(onWall ? "wall.unpin" : "wall.pin")) : "";
-  const exportGroup = `<div class="reader-menu-group reader-export">${wallRow}${item ? row('data-action="page-export" data-kind="png"', t("pageExport.png")) + row('data-action="page-export" data-kind="share"', t("pageExport.share")) + row('data-action="page-export" data-kind="pdf"', t("pageExport.pdf")) : ""}${row(`data-action="book-share" data-book="${esc(readerBook)}"`, t("pageExport.book"))}</div>`;
+  const exportGroup = `<div class="reader-menu-group reader-export">${wallRow}${item ? row('data-action="brand-sheet" data-from="reader"', t("brand.title"), esc(t(`brand.mode.${brandPref()}`))) + row('data-action="page-export" data-kind="png"', t("pageExport.png")) + row('data-action="page-export" data-kind="share"', t("pageExport.share")) + row('data-action="page-export" data-kind="pdf"', t("pageExport.pdf")) : ""}${row(`data-action="book-share" data-book="${esc(readerBook)}"`, t("pageExport.book"))}</div>`;
   const coverRow = item && isDayCover(item.entry) ? row(`data-action="day-cover-toggle" data-date="${esc(item.date)}" data-hide="${item.entry.dayCoverHidden ? "" : "1"}"`, t(item.entry.dayCoverHidden ? "cover.show" : "cover.hide")) : "";
   const dialog = $("#choose-dialog");
   dialog.innerHTML = `<div class="choose-sheet kp reader-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${item ? esc(Reader.positionLabel(flipIndex, pages.length, t)) : t("reader.more")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>${checklist}<div class="reader-menu-group">${row(`data-action="pm-open" data-book="${esc(readerBook)}"`, t("pm.manage"))}${row(`data-action="book-style-open" data-book="${esc(readerBook)}"`, t("bs.open"))}${item ? row(`data-action="open-day" data-date="${esc(item.date)}"`, t("flip.openDay")) : ""}${item && !demo && ((item.moment || item.entry)?.media || []).some((c) => c.kind === "video") ? row(`data-action="clip-cover" data-date="${esc(item.date)}" data-moment="${esc(item.moment?.id || "")}"`, t("poster.pageCover")) : ""}</div>${demo ? "" : `<div class="reader-menu-group reader-story">${row('data-action="story-reader"', t("bm.title"), item?.moment?.storyId ? t("bm.editThis") : "")}${state().books.find((b) => b.id === readerBook)?.memory ? row(`data-action="memory-dates" data-book="${esc(readerBook)}"`, t("dates.check")) : ""}</div>`}<div class="reader-menu-group">${row('data-action="music-sheet" data-target="book"', t("music.bookTitle"), track ? esc(trackName(track, languageCode())) : "")}${flipIndex > 0 ? row('data-action="reader-go" data-at="0"', t("reader.toCover")) : ""}${coverRow}<button class="privacy-row s2-toggle reader-controls-row" data-action="reader-controls" role="switch" aria-checked="${readerControlsAlways()}"><span><b>${t("reader.controlsAlways")}</b><small>${t("reader.controlsNote")}</small></span><i class="switch ${readerControlsAlways() ? "on" : ""}" aria-hidden="true"></i></button><button class="privacy-row s2-toggle reader-folio-row" data-action="reader-folio" role="switch" aria-checked="${folioOn()}"><span><b>${t("reader.folio")}</b><small>${t("reader.folioNote")}</small></span><i class="switch ${folioOn() ? "on" : ""}" aria-hidden="true"></i></button></div>${exportGroup}${item && !demo ? `<div class="reader-menu-group reader-keeper">${keeperAskHTML(item.date, item.moment?.id || "")}</div>` : ""}</div>`;
@@ -4660,6 +4661,19 @@ function openReaderMore() {
 // stretched), at 2160 × 2700. Fonts the page uses are loaded first; a photo
 // that can't be read stops it (no half-empty file); a blank result is never
 // handed out. Nothing in the journal is changed.
+// The picture of reader page `item` exactly as 存成图片 / 分享 / PDF make it
+// (Round 10 · Share Branding: also the brand sheet's preview, so the two match).
+async function readerPageCanvas(item, pages, brand = brandPref()) {
+  const { date, entry, moment } = item;
+  const pageData = moment || entry;
+  // The page's fonts, loaded before drawing (a font not loaded draws in a fallback).
+  const fontIds = new Set([pageData.font, ...(pageData.layers || []).map((l) => l.font)].filter(Boolean));
+  await Promise.all([...fontIds].map((f) => document.fonts.load(`48px ${fontFamily(f, catalog)}`).catch(() => null)));
+  await document.fonts.ready;
+  const at = pages.indexOf(item);
+  const firstOfDay = at <= 0 || pages[at - 1].date !== date;
+  return renderJournalBranded(pageData, { ...exportOptionsFor(!moment, date, "", firstOfDay), skipVideo: true, videoPoster: true, scale: 2, brand });
+}
 async function exportReaderPage(kind) {
   await media.ready; // V10.114: every photo read before anything is drawn into a file
   const pages = readerPages();
@@ -4675,12 +4689,8 @@ async function exportReaderPage(kind) {
     const refs = [...mediaReferences({ entries: [], books: [], checks: [], drafts: { [date]: only } })];
     const missing = refs.length ? await media.missing(refs).catch(() => refs) : [];
     if (missing.length) throw Object.assign(new Error("missing"), { code: "missing" });
-    // The page's fonts, loaded before drawing (a font not loaded draws in a fallback).
-    const fontIds = new Set([pageData.font, ...(pageData.layers || []).map((l) => l.font)].filter(Boolean));
-    await Promise.all([...fontIds].map((f) => document.fonts.load(`48px ${fontFamily(f, catalog)}`).catch(() => null)));
-    await document.fonts.ready;
-    const firstOfDay = flipIndex === 1 || pages[flipIndex - 2].date !== date;
-    const canvas = await renderJournalCanvas(pageData, { ...exportOptionsFor(!moment, date, "", firstOfDay), skipVideo: true, videoPoster: true, scale: 2 });
+    const canvas = await readerPageCanvas(item, pages);
+    if (window.__brandTest) window.__brandTest.export = canvas; // tests only (set by the test page)
     if (canvasLooksBlank(canvas)) throw Object.assign(new Error("blank"), { code: "blank" });
     const book = state().books.find((b) => b.id === (pageData.bookId || entry.bookId));
     const sameDay = pages.filter((p) => p.date === date);
@@ -11600,7 +11610,7 @@ function studioPage() {
   const paper = `<div class="canvas-wrap ${dayPage ? "" : "moment-wrap"}" id="canvas-wrap">${canvasHTML()}</div>`;
   // Preview: the page as it will be kept, with sharing and export.
   if (studioPreview)
-    return `<header class="studio-bar sv-top"><button class="studio-back" data-action="studio-preview" aria-label="${t("studio.previewBack")}">${icon("back")}</button><div class="sv-title static"><b>${t("studio.preview")}</b><small>${t("studio.previewHint")}</small></div><button class="primary" data-action="save-entry">${t("studio.done")}</button></header><div class="studio-stage large previewing">${paper}</div><div class="tool-dock-wrap"><nav class="sv-export" aria-label="${t("studio.preview")}"><button data-action="share-story"><span aria-hidden="true">⇪</span><b>${t("share.story")}</b></button><button data-action="export">${icon("download")}<b>${t("export.photo")}</b></button><button data-action="export-video"><span aria-hidden="true">▶</span><b>${t("export.video")}</b></button></nav></div>`;
+    return `<header class="studio-bar sv-top"><button class="studio-back" data-action="studio-preview" aria-label="${t("studio.previewBack")}">${icon("back")}</button><div class="sv-title static"><b>${t("studio.preview")}</b><small>${t("studio.previewHint")}</small></div><button class="primary" data-action="save-entry">${t("studio.done")}</button></header><div class="studio-stage large previewing">${paper}</div><div class="tool-dock-wrap"><nav class="sv-export" aria-label="${t("studio.preview")}"><button data-action="share-story"><span aria-hidden="true">⇪</span><b>${t("share.story")}</b></button><button data-action="export">${icon("download")}<b>${t("export.photo")}</b></button><button data-action="export-video"><span aria-hidden="true">▶</span><b>${t("export.video")}</b></button></nav><button class="text-button sv-brand" data-action="brand-sheet" data-from="studio">${t("brand.title")} · ${esc(t(`brand.mode.${brandPref()}`))} ›</button></div>`;
   const status = draftDirty && draftState !== "failed" ? "saving" : draftState;
   return `<header class="studio-bar sv-top"><button class="studio-back" data-action="studio-back" aria-label="${t("studio.back")}">${icon("back")}</button><h1 class="visually-hidden">${t("studio.title")}</h1>${studioTitleHTML()}<button class="draft-status" id="draft-status" data-action="draft-retry" data-state="${status}" ${status === "failed" ? "" : "disabled"}>${draftStatusInner(status)}</button><button class="sv-preview" data-action="studio-preview" aria-label="${t("studio.preview")}">${svIcon("eye")}</button><button class="primary" data-action="save-entry">${t("studio.done")}</button></header>${studioWhereHTML()}<div class="studio-stage ${!studioTool ? "large" : STRIP_TOOLS.includes(studioTool) ? "large strip-open" : ""}">${paper}${importCardHTML()}${typeBarHTML()}<div class="stage-bar"><button data-action="undo" ${history.length ? "" : "disabled"} aria-label="${t("studio.undo")}">${icon("undo")}</button><button data-action="redo" ${future.length ? "" : "disabled"} aria-label="${t("studio.redo")}">${icon("redo")}</button>${chapterChipsHTML()}</div></div><div class="tool-dock-wrap" id="tool-menu">${toolMenuHTML()}</div>`;
 }
@@ -11911,7 +11921,7 @@ function openShareSheet(bookId, { keep = false } = {}) {
   const seg = (key, values) => `<div class="dt-seg cs-seg" role="group">${values.map(([v, text]) => `<button data-action="share-opt" data-key="${key}" data-value="${esc(v)}" aria-pressed="${String(o[key]) === String(v)}">${esc(text)}</button>`).join("")}</div>`;
   const toggle = (key, name, hint, on = Boolean(o[key])) => `<button class="privacy-row s2-toggle cs-toggle" data-action="share-opt" data-key="${key}" data-value="${on ? "0" : "1"}" role="switch" aria-checked="${on}"><span><b>${name}</b>${hint ? `<small>${hint}</small>` : ""}</span><i class="switch ${on ? "on" : ""}" aria-hidden="true"></i></button>`;
   const hasStories = bookSharePages(state(), bookId).some((p) => p.moment?.storyId) || (book.stories || []).length > 0;
-  const common = `<span class="small-label">${t("cs.include")}</span>${toggle("hideDate", t("cs.dates"), "", !o.hideDate)}${hasStories ? toggle("stories", t("cs.stories"), t("cs.storiesHint")) : ""}${toggle("sign", t("cs.sign"), t("cs.signHint"))}`;
+  const common = `<span class="small-label">${t("cs.include")}</span>${toggle("hideDate", t("cs.dates"), "", !o.hideDate)}${hasStories ? toggle("stories", t("cs.stories"), t("cs.storiesHint")) : ""}${brandPickerHTML(o.out === "pdf" ? "brand.hintPdf" : o.out === "film" ? "brand.hintFilm" : "brand.hint")}`;
   let panel = "";
   let go = "";
   if (o.out === "cards") {
@@ -11919,10 +11929,10 @@ function openShareSheet(bookId, { keep = false } = {}) {
     go = `<button class="primary full-width" data-action="share-go" ${count ? "" : "disabled"}>${esc(t("cs.makeCards", { count: Math.min(count, CARD_LIMIT) }))}</button>${count > CARD_LIMIT ? `<p class="share-note">${t("cs.cardLimit", { count: CARD_LIMIT })}</p>` : ""}`;
   } else if (o.out === "film") {
     const plan = filmPlanFor(shareSel);
-    panel = `<span class="small-label">${t("cs.length")}</span>${seg("length", Creative.FILM_PRESETS.map((v) => [v, v === "full" ? t("cs.length.full") : t("cs.length.sec", { n: v })]))}${toggle("sound", t("cs.sound"), t("cs.soundHint"))}${toggle("voice", t("cs.voice"), t("cs.voiceHint"))}${common}<p class="cs-plan">${esc(t("cs.filmPlan", { sec: Math.round(plan.total), pages: plan.segments.length }))}${plan.dropped ? ` · ${esc(t("cs.filmDropped", { count: plan.dropped }))}` : ""}</p><p class="share-note">${t("cs.filmNote")}</p>`;
+    panel = `<span class="small-label">${t("cs.length")}</span>${seg("length", Creative.FILM_PRESETS.map((v) => [v, v === "full" ? t("cs.length.full") : t("cs.length.sec", { n: v })]))}${toggle("sound", t("cs.sound"), t("cs.soundHint"))}${toggle("voice", t("cs.voice"), t("cs.voiceHint"))}${common}<div class="cs-preview" id="cs-preview" aria-live="polite"><small>${t("cs.previewing")}</small></div><p class="cs-plan">${esc(t("cs.filmPlan", { sec: Math.round(plan.total), pages: plan.segments.length }))}${plan.dropped ? ` · ${esc(t("cs.filmDropped", { count: plan.dropped }))}` : ""}</p><p class="share-note">${t("cs.filmNote")}</p>`;
     go = `<button class="primary full-width" data-action="share-go" ${count ? "" : "disabled"}>${t("cs.makeFilm")}</button>`;
   } else if (o.out === "pdf") {
-    panel = common;
+    panel = `${common}<div class="cs-preview" id="cs-preview" aria-live="polite"><small>${t("cs.previewing")}</small></div>`;
     // QA r3 (CAP-119): a PDF holds at most MAX_SHARE_PAGES pages. A longer
     // choice is said before anything is made, and offered as parts (one
     // file each, in the book's order) — nothing is left out without saying.
@@ -11948,27 +11958,73 @@ function openShareSheet(bookId, { keep = false } = {}) {
   dialog.innerHTML = `<div class="choose-sheet kp reader-sheet share-sheet cs-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("cs.title")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div><div class="share-preview"><span class="share-cover">${coverHTML(book, ctx())}</span><span class="share-copy"><b>${esc(book.title)}</b><small>${esc([span, t("bookShare.pages", { count: pages.length })].filter(Boolean).join(" · "))}</small><small>${t("cs.private")}</small></span></div><div class="cs-outs" role="group" aria-label="${esc(t("cs.outLabel"))}">${outTile("cards", "photos")}${outTile("film", "video")}${outTile("pdf", "book")}${outTile("link", "eye")}</div>${o.out === "link" ? "" : `<div class="share-scope" role="group" aria-label="${esc(t("share.scope"))}"><button data-action="share-scope" data-scope="all" aria-pressed="${!pick}">${t("share.all")}</button><button data-action="share-scope" data-scope="pick" aria-pressed="${pick}">${t("share.pick")}</button></div>`}${grid}<div class="cs-panel">${panel}</div>${go}</div>`;
   if (!dialog.open) dialog.showModal();
   if (o.out === "cards") cardPreview(shareSel);
+  else if (o.out === "pdf") pdfEndPreview(shareSel);
+  else if (o.out === "film") filmEndPreview(shareSel);
 }
 // ---------- Memory Cards ----------
 const CARD_LIMIT = 20;
 let cardPreviewRun = 0;
+// Round 10 · Share Branding: the preview is the exported picture itself
+// (drawn the same way, at the same size), shown smaller — they always match.
 async function cardPreview(sel) {
-  const run = ++cardPreviewRun;
   const first = sharePicked(sel)[0];
+  return showSharePreview(first && (() => drawCard(first, sel.o, { hd: true })), "cs.preview");
+}
+async function showSharePreview(draw, label) {
+  const run = ++cardPreviewRun;
   const box = () => $("#cs-preview");
-  if (!first) return box() && (box().innerHTML = "");
+  if (!draw) return box() && (box().innerHTML = "");
   try {
-    const card = await drawCard(first, sel.o, { hd: false });
+    const canvas = await draw();
     if (run !== cardPreviewRun || !box()) return;
-    box().innerHTML = `<img alt="${esc(t("cs.preview"))}" src="${card.toDataURL("image/jpeg", 0.8)}"><small>${t("cs.preview")}</small>`;
+    if (window.__brandTest) window.__brandTest.preview = canvas; // tests only (set by the test page)
+    const note = canvas.brandMark?.reason === "no-room" ? `<small class="brand-no-room">${t("brand.noRoom")}</small>` : canvas.brandMark?.wordsDropped ? `<small class="brand-no-room">${t("brand.logoOnly")}</small>` : "";
+    box().innerHTML = `<img alt="${esc(t(label))}" src="${canvas.toDataURL("image/jpeg", 0.8)}" data-mark="${esc(canvas.brandMark?.placed ? canvas.brandMark.mode : "none")}"><small>${t(label)}</small>${note}`;
   } catch {
     if (run === cardPreviewRun && box()) box().innerHTML = "";
   }
 }
+async function pdfEndPreview(sel) {
+  const list = sharePicked(sel);
+  const last = list.length ? limitPages(list).pages : [];
+  return showSharePreview(last.length && (() => bookPdfPage(last, last.length - 1, sel.o, { brand: brandPref() })), "brand.previewPdf");
+}
+async function filmEndPreview(sel) {
+  const book = state().books.find((b) => b.id === sel.book);
+  const range = dateRange(sharePicked(sel));
+  const when = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "short", day: "numeric" });
+  const line = range ? (range.from === range.to ? when(range.from) : `${when(range.from)} – ${when(range.to)}`) : "";
+  return showSharePreview(book && (() => filmEndCard(book, line)), "brand.previewFilm");
+}
+// A film's closing card: the book's title and dates; the chosen mark at the
+// bottom (it used to put the large logo above the title when switched on).
+async function filmEndCard(book, line) {
+  const still = await renderFilmEndCanvas({ title: book.title, line, motto: t("cs.motto"), height: 1920, brand: false });
+  still.brandMark = await stampBrandMark(still, plainLike(still, "#FBF8F1"), brandPref());
+  return still;
+}
+// One page of a shared book's PDF, exactly as the PDF has it; the last page
+// of each file carries the chosen mark (`brand`), no other page.
+async function bookPdfPage(pages, i, o, { brand = "none", onMissingPicture } = {}) {
+  const { date, entry, moment } = pages[i];
+  const firstOfDay = i === 0 || pages[i - 1].date !== date;
+  const copy = Creative.sharePage(moment || entry, { hideDate: o.hideDate, includeStories: o.stories, includeVoice: true });
+  const opts = { ...exportOptionsFor(!moment, date, "", firstOfDay), skipVideo: true, videoPoster: true, onMissingPicture };
+  const canvas = await renderJournalCanvas(copy, opts);
+  // QA r3 (CAP-139): with 日期 on, every page carries its date (a page
+  // that shows no date of its own gets a small one in the corner).
+  if (!o.hideDate && !pageShowsDate(copy)) stampPageDate(canvas, new Date(`${date}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "short", day: "numeric" }));
+  canvas.brandMark = brand !== "none" ? await stampBrandMark(canvas, await paperOf(copy, { ...opts, onMissingPicture: undefined }, canvas), brand) : { placed: false, mode: "none", reason: "none" };
+  return canvas;
+}
 async function drawCard(p, o, { hd = true } = {}) {
   const copy = Creative.sharePage(p.moment || p.entry, { hideDate: o.hideDate, includeStories: o.stories, includeVoice: true });
-  const pageCanvas = await renderJournalCanvas(copy, { ...exportOptionsFor(!p.moment, p.date, ""), scale: hd ? 2 : 1 });
-  return Creative.cardCanvas(pageCanvas, o.ratio, { signature: o.sign, hd });
+  const opts = { ...exportOptionsFor(!p.moment, p.date, ""), scale: hd ? 2 : 1 };
+  const pageCanvas = await renderJournalCanvas(copy, opts);
+  const card = Creative.cardCanvas(pageCanvas, o.ratio, { hd });
+  const brand = brandPref();
+  card.brandMark = brand !== "none" ? await stampBrandMark(card, Creative.cardCanvas(await paperOf(copy, opts, pageCanvas), o.ratio, { hd }), brand) : { placed: false, mode: "none", reason: "none" };
+  return card;
 }
 let cardResult = null; // { files: File[], urls: string[] }
 async function makeCards(sel) {
@@ -11999,6 +12055,7 @@ async function makeCards(sel) {
     for (let i = 0; i < list.length; i++) {
       if (cancelled) throw Object.assign(new Error("cancelled"), { code: "cancelled" });
       const canvas = await drawCard(list[i], sel.o);
+      if (!i && window.__brandTest) window.__brandTest.export = canvas; // tests only
       if (canvasLooksBlank(canvas)) continue;
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, jpg ? "image/jpeg" : "image/png", 0.92));
       if (blob) files.push(new File([blob], `${base}-${String(i + 1).padStart(2, "0")}.${jpg ? "jpg" : "png"}`, { type: blob.type }));
@@ -12133,8 +12190,8 @@ async function makeFilm(sel) {
     return {
       duration,
       make: async () => {
-        if (item.kind === "cover") return { still: await renderBookTitleCanvas({ title: book.title, description: book.description || "", coverSrc: safePhoto(coverPhotoRef(book, catalog)), line, height: 1920, brand: Boolean(sel.o.sign) }), pageH: 1920, videos: [], voices: [] };
-        if (item.kind === "end") return { still: await renderFilmEndCanvas({ title: book.title, line, motto: t("cs.motto"), height: 1920, brand: Boolean(sel.o.sign) }), pageH: 1920, videos: [], voices: [] };
+        if (item.kind === "cover") return { still: await renderBookTitleCanvas({ title: book.title, description: book.description || "", coverSrc: safePhoto(coverPhotoRef(book, catalog)), line, height: 1920, brand: false }), pageH: 1920, videos: [], voices: [] };
+        if (item.kind === "end") return { still: await filmEndCard(book, line), pageH: 1920, videos: [], voices: [] };
         const p = item.page;
         const copy = Creative.sharePage(p.moment || p.entry, { hideDate: sel.o.hideDate, includeStories: sel.o.stories, includeVoice: sel.o.voice });
         const still = await renderJournalCanvas(copy, { ...exportOptionsFor(!p.moment, p.date, ""), skipVideo: true });
@@ -12168,7 +12225,7 @@ async function makeFilm(sel) {
       onNoSound: () => (noSound = true),
       sound: sel.o.sound,
       narration: sel.o.voice,
-      signature: sel.o.sign,
+      signature: false, // Round 10 · Share Branding: the mark is on the closing card only
       isCancelled: () => cancelled,
       onProgress: (seconds, total) => {
         $("#export-progress").style.width = `${Math.min(100, (seconds / total) * 100)}%`;
@@ -12278,16 +12335,18 @@ async function shareBook(bookId, { only = null, opts = null, part = null } = {})
     const when = (key) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "short", day: "numeric" });
     const line = `${range.from === range.to ? when(range.from) : `${when(range.from)} – ${when(range.to)}`} · ${t("bookShare.pages", { count: pages.length })}`;
     let missingPics = 0;
-    const images = [await jpeg(await renderBookTitleCanvas({ title: book.title, description: book.description || "", coverSrc: safePhoto(coverPhotoRef(book, catalog)), line, height: Ratio.heightOf(bookRatioOf(book)), brand: Boolean(o.sign) }))];
+    const images = [await jpeg(await renderBookTitleCanvas({ title: book.title, description: book.description || "", coverSrc: safePhoto(coverPhotoRef(book, catalog)), line, height: Ratio.heightOf(bookRatioOf(book)), brand: false }))];
+    const brand = brandPref();
     for (let i = 0; i < pages.length; i++) {
       if (cancelled) throw Object.assign(new Error("cancelled"), { code: "cancelled" });
-      const { date, entry, moment } = pages[i];
-      const firstOfDay = i === 0 || pages[i - 1].date !== date;
-      const copy = Creative.sharePage(moment || entry, { hideDate: o.hideDate, includeStories: o.stories, includeVoice: true });
-      const canvas = await renderJournalCanvas(copy, { ...exportOptionsFor(!moment, date, "", firstOfDay), skipVideo: true, videoPoster: true, onMissingPicture: () => missingPics++ });
-      // QA r3 (CAP-139): with 日期 on, every page carries its date (a page
-      // that shows no date of its own gets a small one in the corner).
-      if (!o.hideDate && !pageShowsDate(copy)) stampPageDate(canvas, when(date));
+      // Round 10 · Share Branding: the chosen mark on the file's last page only.
+      const canvas = await bookPdfPage(pages, i, o, { brand: i === pages.length - 1 ? brand : "none", onMissingPicture: () => missingPics++ });
+      if (window.__brandTest) {
+        // tests only (set by the test page): every page's mark, and the last page
+        if (!i) window.__brandTest.pdfMarks = [];
+        window.__brandTest.pdfMarks.push(canvas.brandMark);
+        if (i === pages.length - 1) window.__brandTest.pdfLast = canvas;
+      }
       images.push(await jpeg(canvas));
       $("#export-progress").style.width = `${Math.round(((i + 1) / pages.length) * 100)}%`;
       $("#export-time").textContent = t("bookShare.progress", { now: i + 1, total: pages.length });
@@ -15720,12 +15779,21 @@ async function action(target) {
     shareSel.o.out = SHARE_OUTS.includes(target.dataset.out) ? target.dataset.out : "cards";
     return openShareSheet(shareSel.book, { keep: true });
   }
+  if (actionName === "brand-set") {
+    setBrandPref(target.dataset.mode);
+    // QA P2-1: the Studio preview's row shows the choice at once
+    document.querySelectorAll(".sv-brand").forEach((b) => (b.textContent = `${t("brand.title")} · ${t(`brand.mode.${brandPref()}`)} ›`));
+    if ($(".brand-sheet")) return openBrandSheet();
+    if (shareSel && $(".cs-sheet")) return openShareSheet(shareSel.book, { keep: true });
+    return;
+  }
+  if (actionName === "brand-sheet") return openBrandSheet(target.dataset.from === "studio" ? "studio" : "reader");
   if (actionName === "share-opt") {
     if (!shareSel) return;
     const key = target.dataset.key;
     const v = target.dataset.value;
     if (key === "hideDate") shareSel.o.hideDate = v !== "1"; // the row reads "show dates"
-    else if (["stories", "voice", "sound", "sign"].includes(key)) shareSel.o[key] = v === "1";
+    else if (["stories", "voice", "sound"].includes(key)) shareSel.o[key] = v === "1";
     else if (key === "ratio" && Creative.CARD_RATIOS.includes(v)) shareSel.o.ratio = v;
     else if (key === "fmt") shareSel.o.fmt = v === "jpg" ? "jpg" : "png";
     else if (key === "length" && Creative.FILM_PRESETS.includes(v)) shareSel.o.length = v;
@@ -16031,8 +16099,9 @@ async function action(target) {
   }
   if (actionName === "share-story") {
     // Stories size (9:16); the share sheet where supported, else a download.
+    if ($(".brand-sheet") && $("#choose-dialog").open) $("#choose-dialog").close();
     await media.ready;
-    const result = await shareStory(activePage(), exportOptions());
+    const result = await shareStory(activePage(), { ...exportOptions(), brand: brandPref() });
     logEvent(result === "shared" ? "share" : "export", { size: "story", kind: result });
     if (result !== "cancelled") toast(t(result === "shared" ? "share.done" : "share.saved"));
   }
@@ -16430,10 +16499,10 @@ async function action(target) {
   }
   if (actionName === "export") {
     logEvent("export", { size: "feed" });
-    // The day's first page carries the day's list underneath (as in the book).
-    const first = activePage() === (hasDayPageContent(editor) ? editor : editor.moments[0] || editor);
+    if ($(".brand-sheet") && $("#choose-dialog").open) $("#choose-dialog").close();
     await media.ready;
-    await exportJournalImage(activePage(), { ...exportOptions(), dayList: first && privacyOn("shareList") ? dayListItems(editor.date) : [] });
+    const made = await exportJournalImage(activePage(), studioImageOptions());
+    if (window.__brandTest) window.__brandTest.export = made; // tests only (set by the test page)
     toast(t("export.photoDone"));
   }
 }
@@ -19363,6 +19432,49 @@ function clipSpot(page, entry, clip) {
     ? { x: 70, y: 44, w: 40, h: 21, rotation: 4 }
     : { x: 50, y: n % 2 ? 84 : 93, w: 56 };
 }
+// ---------- Round 10 · Share Branding ----------
+// The person's last choice, on this device (not in the journal or backups).
+function brandPref() {
+  try {
+    return brandModeOf(localStorage.getItem(BRAND_KEY));
+  } catch {
+    return BRAND_DEFAULT;
+  }
+}
+function setBrandPref(mode) {
+  try {
+    localStorage.setItem(BRAND_KEY, brandModeOf(mode));
+  } catch {}
+}
+// Studio's 存成图片: the day's first page carries the day's list underneath (as in the book).
+function studioImageOptions(brand = brandPref()) {
+  const first = activePage() === (hasDayPageContent(editor) ? editor : editor.moments[0] || editor);
+  return { ...exportOptions(), dayList: first && privacyOn("shareList") ? dayListItems(editor.date) : [], brand };
+}
+function brandPickerHTML(hint = "brand.hint") {
+  const now = brandPref();
+  return `<div class="brand-pick"><span class="small-label">${t("brand.title")}</span><div class="dt-seg cs-seg brand-seg" role="radiogroup" aria-label="${esc(t("brand.title"))}">${BRAND_MODES.map((m) => `<button data-action="brand-set" data-mode="${m}" role="radio" aria-checked="${now === m}" aria-pressed="${now === m}">${esc(t(`brand.mode.${m}`))}</button>`).join("")}</div><p class="save-help brand-hint">${t(hint)}</p></div>`;
+}
+// The brand sheet (reader ⋯ and Studio's preview): the picture as it will be
+// exported, the four choices, and the export buttons under it.
+let brandFrom = "reader";
+function openBrandSheet(from = brandFrom) {
+  brandFrom = from;
+  const dialog = $("#choose-dialog");
+  const buttons =
+    from === "studio"
+      ? `<button class="primary full-width" data-action="export">${t("export.photo")}</button><button class="secondary full-width" data-action="share-story">${t("share.story")}</button>`
+      : `<button class="primary full-width" data-action="page-export" data-kind="png">${t("pageExport.png")}</button><button class="secondary full-width" data-action="page-export" data-kind="share">${t("pageExport.share")}</button><button class="secondary full-width" data-action="page-export" data-kind="pdf">${t("pageExport.pdf")}</button>`;
+  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet brand-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("brand.title")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>${brandPickerHTML(from === "studio" ? "brand.hintStudio" : "brand.hint")}<div class="cs-preview brand-preview" id="cs-preview" aria-live="polite"><small>${t("cs.previewing")}</small></div><div class="brand-go">${buttons}</div></div>`;
+  if (!dialog.open) dialog.showModal();
+  brandSheetPreview();
+}
+function brandSheetPreview() {
+  if (brandFrom === "studio") return showSharePreview(() => renderJournalBranded(activePage(), studioImageOptions()), "brand.previewImage");
+  const pages = readerPages();
+  const item = pages[flipIndex - 1];
+  return showSharePreview(item && (() => readerPageCanvas(item, pages)), "brand.previewImage");
+}
 function exportOptions() {
   const page = activePage();
   return exportOptionsFor(isDayPage(), editor.date, isDayPage() ? "" : `moment-${editor.moments.indexOf(page) + 1}`);
@@ -19391,8 +19503,11 @@ function exportOptionsFor(dayPage, date, suffix = "", withList = false) {
     catalog,
     fontFamily,
     dayPage,
-    hideFolio: !folioOn(),
-    folioFor: (p) => folioShown(p),
+    // Round 10 · Share Branding (functional QA P1-1): exported pictures carry
+    // Capiday only as the chosen brand mark. The CAPIDAY footer stays a
+    // reading-screen setting, so "None" is truly none and "Logo" is one mark.
+    hideFolio: true,
+    folioFor: () => false,
     date,
     suffix,
     growthCard: (layer) => {

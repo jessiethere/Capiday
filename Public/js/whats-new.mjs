@@ -4,6 +4,30 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.125",
+    date: "2026-12-08",
+    zh: {
+      title: "分享和导出时可以选品牌标识",
+      items: [
+        "分享和导出时可以选「品牌标识」：仅 Logo（默认）、Logo + Capiday、Logo + 开铺手帐，或者不显示。都免费，会记住你上次的选择；选了不显示，下次也不会自己打开。",
+        "标识很小，只放在图片底部的空白处，不会盖住你的字、照片、视频、录音播放器和日期；空白处放不下字时只放 Logo，什么都放不下时就不加，并告诉你。",
+        "选的时候可以看到预览，导出的就是预览里的这张图。",
+        "整本书 PDF 只在最后一页加标识，回忆影片只在片尾加，不会每一页都加，也不会多一页空白。",
+        "标识只加在导出的图片上，手帐本身、照片、视频和录音都不会改；分享到 Story 选不显示时，也不再写「made with Capiday」。",
+      ],
+    },
+    en: {
+      title: "Choose a brand mark when you share or export",
+      items: [
+        "When you share or export, choose a brand mark: Logo only (the default), Logo + Capiday, Logo + 开铺手帐, or None. All are free; your last choice is remembered, and None stays None.",
+        "The mark is small and sits in an empty spot at the bottom of the picture, never over your words, photos, videos, voice players or date. If the words don't fit, only the logo is added; if nothing fits, no mark is added, and you're told.",
+        "A preview shows the choice; the exported picture is exactly the preview.",
+        "A whole-journal PDF carries the mark on its last page only, and a film on its closing card only: not on every page, and no blank page is added.",
+        "The mark is only on the exported picture; your journal, photos, videos and recordings are never changed. With None, Share to Story no longer adds “made with Capiday” either.",
+      ],
+    },
+  },
+  {
     version: "10.124",
     date: "2026-12-08",
     zh: {

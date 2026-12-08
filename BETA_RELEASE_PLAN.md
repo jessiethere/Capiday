@@ -937,6 +937,7 @@ V10.113 是四位模拟用户试用后的修改（CAP-065 – CAP-073），还�
   - 导入已有手帐的预览强退后不保留（已知限制）。
 - **Regression Test Results**：见第 3 节 Gate 0.3.0 (19)。
 - **TestFlight Status**：2026-12-08 03:54（美东，EST）Upload succeeded（只限 Internal Testing，提交 bbec419）；Apple 处理完成时间 TBD；没有提交 App Store。
+- **不包含**：第 10 轮 C 阶段补充「分享品牌落款」（V10.125，`docs/SHARE_BRANDING.md`）是构建 19 上传**之后**做的，只在在线链接里。要进 TestFlight，需要新的构建号，并重新跑回归和独立 QA（由 Founder / 主会话决定）。
 
 ### 0.3.0 (18) · 待验收测试版本（Internal QA Build，Not Release Ready）
 

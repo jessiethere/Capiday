@@ -4,6 +4,7 @@ import { boundText, boundMarks, isFolio } from "./scrapbook-layout.mjs";
 import { cropView } from "./crop.mjs";
 import { runsOf } from "./rich-text.mjs";
 import { FILM, fitRect, sameShape, signCard } from "./creative.mjs";
+import { BRAND_WORDS, BRAND_FONTS, MARK, brandModeOf, occupancy, findSpot } from "./brand-mark.mjs";
 const safePhoto = (photo) =>
   typeof photo !== "string"
     ? ""
@@ -61,6 +62,140 @@ export function brandImage(name) {
   if (!BRAND_SRC[name] || typeof document === "undefined") return Promise.resolve(null);
   brandImages[name] ||= loadImage(new URL(BRAND_SRC[name], document.baseURI).href).catch(() => null);
   return brandImages[name];
+}
+// ---------- Round 10 · Share Branding (brand-mark.mjs) ----------
+// The page drawn with its paper / background only, the same size as `page`
+// (a day list under the page: its plain backing, so the list counts as content).
+export async function paperOf(editor, options, page) {
+  const paper = await renderJournalCanvas(editor, { ...options, paperOnly: true, dayList: [] });
+  if (!page || (paper.width === page.width && paper.height === page.height)) return paper;
+  const full = document.createElement("canvas");
+  full.width = page.width;
+  full.height = page.height;
+  const ctx = full.getContext("2d");
+  ctx.fillStyle = "#FBF6EC";
+  ctx.fillRect(0, 0, full.width, full.height);
+  ctx.drawImage(paper, 0, 0);
+  return full;
+}
+// A plain card of one colour (the reference for a film's closing card).
+export function plainLike(canvas, color) {
+  const c = document.createElement("canvas");
+  c.width = canvas.width;
+  c.height = canvas.height;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+// Draws the chosen mark on `canvas` (in place, same size) where `paper` — the
+// same picture without the person's content — shows nothing covered.
+// → { placed, mode, rect?, scale?, dark?, reason? }. Never throws.
+export async function stampBrandMark(canvas, paper, mode, options = {}) {
+  mode = brandModeOf(mode);
+  if (!mode || mode === "none") return { placed: false, mode: "none", reason: "none" };
+  try {
+    if (!paper || paper.width !== canvas.width || paper.height !== canvas.height) return { placed: false, mode, reason: "size" };
+    const logo = options.logo || (await brandImage("mark"));
+    if (!logo) return { placed: false, mode, reason: "asset" };
+    const W = canvas.width,
+      H = canvas.height,
+      u = W / 1080;
+    const words = BRAND_WORDS[mode];
+    const fontAt = (k) => `400 ${Math.round((mode === "logo-zh" ? MARK.textZh : MARK.text) * u * k)}px "${BRAND_FONTS[mode]}", ${mode === "logo-zh" ? '"PingFang SC", sans-serif' : "Georgia, serif"}`;
+    if (words && typeof document !== "undefined" && document.fonts) {
+      await document.fonts.load(fontAt(1), words).catch(() => null);
+      await document.fonts.load(fontAt(MARK.smaller), words).catch(() => null);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // Preferred first: the full mark, the full mark smaller, then (for Logo +
+    // words) the logo alone — rather than a mark crowded under the words.
+    const sizes = words ? [[1, true], [MARK.smaller, true], [1, false]] : [[1, false], [MARK.smaller, false]];
+    const halo = Math.round(MARK.halo * u);
+    const boxes = sizes.map(([k, withWords]) => {
+      const lh = Math.round(MARK.logo * u * k),
+        lw = Math.round((lh * logo.width) / logo.height);
+      let tw = 0;
+      if (withWords) {
+        ctx.font = fontAt(k);
+        tw = Math.ceil(ctx.measureText(words).width);
+      }
+      return { k, lh, lw, tw, withWords, w: lw + (withWords ? Math.round(MARK.gap * u * k) + tw + halo : 0), h: lh };
+    });
+    const bandTop = Math.floor(H * (1 - MARK.band));
+    const bandH = H - bandTop;
+    const a = ctx.getImageData(0, bandTop, W, bandH).data;
+    const b = paper.getContext("2d").getImageData(0, bandTop, W, bandH).data;
+    const cell = Math.max(1, Math.round(MARK.cell * u));
+    const grid = occupancy(W, bandH, cell, (x, y) => {
+      const i = (y * W + x) * 4;
+      return Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 18;
+    });
+    const spot = findSpot(grid, { W, H, bandTop, boxes, margins: [Math.round(MARK.margin * u), Math.round(MARK.tightMargin * u)], clear: Math.round(MARK.clear * u), step: cell });
+    if (globalThis.__brandTest) canvas.brandPaper = paper; // tests only: what "content" was measured against
+    if (!spot) {
+      ctx.restore();
+      return { placed: false, mode, reason: "no-room" };
+    }
+    const box = boxes[spot.size];
+    // The words' colour is chosen from the pixels behind them (the logo is
+    // drawn as it is, never recoloured): deep sage or cream, whichever keeps
+    // the better contrast against the darkest and lightest tenth of what is
+    // behind. On a busy background (a pattern) a soft halo of the other
+    // colour, inside the mark's own box, keeps the words readable — no box.
+    const tx = spot.x + box.lw + Math.round(MARK.gap * u * box.k);
+    const lums = [];
+    const x0 = box.withWords ? tx : spot.x;
+    for (let y = spot.y - bandTop; y < spot.y - bandTop + box.h; y += 2)
+      for (let x = x0; x < spot.x + box.w; x += 2) {
+        const i = (y * W + x) * 4;
+        lums.push(0.2126 * b[i] + 0.7152 * b[i + 1] + 0.0722 * b[i + 2]);
+      }
+    lums.sort((p, q) => p - q);
+    const at = (f) => (lums.length ? lums[Math.min(lums.length - 1, Math.floor(f * lums.length))] : 240);
+    const lo = at(0.1),
+      hi = at(0.9);
+    const rel = (l) => {
+      const c = l / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    const contrast = (p, q) => (Math.max(rel(p), rel(q)) + 0.05) / (Math.min(rel(p), rel(q)) + 0.05);
+    const SAGE_LUM = 98,
+      CREAM_LUM = 246;
+    const dark = Math.min(contrast(CREAM_LUM, lo), contrast(CREAM_LUM, hi)) > Math.min(contrast(SAGE_LUM, lo), contrast(SAGE_LUM, hi));
+    const busy = hi - lo > 70;
+    ctx.drawImage(logo, spot.x, spot.y, box.lw, box.lh);
+    if (box.withWords) {
+      ctx.font = fontAt(box.k);
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "left";
+      const ty = spot.y + box.lh / 2 + (mode === "logo-zh" ? 0 : Math.round(1 * u));
+      if (busy) {
+        ctx.save();
+        ctx.shadowColor = dark ? "rgba(40,36,30,.75)" : "rgba(251,246,236,.9)";
+        ctx.shadowBlur = Math.max(1, halo * 0.5); // stays inside the halo room of the box
+        ctx.fillStyle = dark ? "rgba(251,246,236,.96)" : "rgba(85,104,74,.96)";
+        ctx.fillText(words, tx, ty);
+        ctx.fillText(words, tx, ty);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = dark ? "rgba(251,246,236,.92)" : "rgba(85,104,74,.92)";
+        ctx.fillText(words, tx, ty);
+      }
+    }
+    ctx.restore();
+    return { placed: true, mode, rect: { x: spot.x, y: spot.y, w: box.w, h: box.h }, scale: box.k, dark, busy, wordsDropped: Boolean(words) && !box.withWords };
+  } catch {
+    return { placed: false, mode, reason: "draw" };
+  }
+}
+// A page picture with the chosen mark (options.brand; none when absent).
+export async function renderJournalBranded(editor, options = {}) {
+  const canvas = await renderJournalCanvas(editor, options);
+  canvas.brandMark = options.brand && options.brand !== "none" ? await stampBrandMark(canvas, await paperOf(editor, options, canvas), options.brand) : { placed: false, mode: "none", reason: "none" };
+  return canvas;
 }
 // Alignment chosen for a page's title / words (V10.1): where the text starts
 // inside its box; without a choice the page's own alignment stays.
@@ -394,6 +529,8 @@ export async function renderJournalCanvas(editor, options = {}) {
         ctx.restore();
         ctx.fillStyle = "rgba(255,253,248,.35)";
         ctx.fillRect(0, 0, 1080, PH);
+        // Round 10 · Share Branding: the paper alone (the person's own photo is content).
+        if (options.paperOnly) return canvas;
         const fit = Math.min(1080 / image.width, PH / image.height);
         ctx.drawImage(image, (1080 - image.width * fit) / 2, (PH - image.height * fit) / 2, image.width * fit, image.height * fit);
       } else ctx.drawImage(image, (1080 - image.width * ratio) / 2, (PH - image.height * ratio) / 2, image.width * ratio, image.height * ratio);
@@ -401,6 +538,9 @@ export async function renderJournalCanvas(editor, options = {}) {
       // Keep the plain paper if the background cannot load.
     }
   }
+  // Round 10 · Share Branding: the page's paper and background only (no
+  // words, photos, players, date or stickers) — what the mark may sit on.
+  if (options.paperOnly) return canvas;
   const darkBackdrop = backdrop?.tone === "dark";
   const designed = editor.layoutTemplate === "scrapbook" || (dayPage && editor.layoutTemplate === "timeline");
   if (backdrop && !designed && (dayPage || editor.layoutTemplate === "text")) {
@@ -928,11 +1068,21 @@ export async function renderBookTitleCanvas({ title = "", description = "", cove
   ctx.fillText(line, 540, H - 90);
   return canvas;
 }
-// A 9:16 picture for Stories: the page centred on paper, with a small
-// "made with Capiday" line at the bottom.
+// A 9:16 picture for Stories: the page centred on paper; the Capiday mark
+// below it only as chosen (Round 10 · Share Branding).
 export const STORY = { width: 1080, height: 1920 };
 export async function renderStoryCanvas(editor, options = {}) {
-  const page = await renderJournalCanvas(editor, options);
+  // Round 10 · Share Branding: the page with its chosen mark (the same picture
+  // as "export image" and as the preview), set into the 9:16 frame — so a page
+  // with no room has no mark here either (functional QA P2-2). It used to be a
+  // fixed "made with Capiday" line under the page, always there.
+  const page = await renderJournalBranded(editor, options);
+  const canvas = storyCompose(page);
+  canvas.brandMark = page.brandMark;
+  if (globalThis.__brandTest) canvas.brandPage = page; // tests only
+  return canvas;
+}
+function storyCompose(page) {
   const canvas = document.createElement("canvas");
   canvas.width = STORY.width;
   canvas.height = STORY.height;
@@ -951,10 +1101,6 @@ export async function renderStoryCanvas(editor, options = {}) {
   ctx.fillRect(x, y, w, h);
   ctx.restore();
   ctx.drawImage(page, x, y, w, h);
-  ctx.fillStyle = "#9A8F80";
-  ctx.font = '500 30px "PingFang SC", -apple-system, "Helvetica Neue", sans-serif';
-  ctx.textAlign = "center";
-  ctx.fillText("made with Capiday", STORY.width / 2, STORY.height - 110);
   return canvas;
 }
 // Opens the share sheet with the Story picture where the browser / iOS shell
@@ -976,7 +1122,7 @@ export async function shareStory(editor, options = {}) {
   return "saved";
 }
 export async function exportJournalImage(editor, options = {}) {
-  const canvas = await renderJournalCanvas(editor, options);
+  const canvas = await renderJournalBranded(editor, options);
   download(canvas.toDataURL("image/png"), fileName(editor, options, "png"));
   return canvas;
 }

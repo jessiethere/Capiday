@@ -11,6 +11,7 @@
 
 ## 当前状态
 
+- **V10.125 第 10 轮 C 阶段补充（2026-12-08，只在在线链接，不在构建 19 里）**：分享品牌落款（`docs/SHARE_BRANDING.md`），首页「今天的故事」、纸张 Tab 记进 Backlog（第 10 轮已锁定），Capiday Originals 设计方案（`docs/ORIGINALS_DESIGN_PACK_V1.md`，没有接入）。浏览器、模拟器结果分开写在更新日志里；没有真机结果。
 - **Feature Freeze & Release Stabilization 第 10 轮（2026-12-08，V10.124，构建号 0.3.0 (19)，以构建 18 b02589d 为基线）**：A 第 9 轮 P2（CAP-285 / 293 / 295 / 296 / 297，独立复验通过）、B 多日导入（V10.123）、C 快速记录一套排版 / 纯语音页 / 表单视频、D 功能 / 视觉 / 语音三位独立 QA 和复验、E 回归（浏览器 174 / 174 第一次通过）、升级 18 → 19、旧备份恢复、归档、TestFlight 0.3.0 (19) 2026-12-08 03:54 EST 上传（bbec419，只限 Internal），**Not Release Ready**。新 P1 三条都已修并独立复验（VQA-R10-1 部分，剩下的 P2）；「连续两轮」从第 11 轮重新计。没有真机结果。AGENTS.md 本轮没改成（编辑被权限拒绝），建议加的一条写在第 10 轮 E 阶段日志里。
 - **Release Stabilization 第 9 轮（2026-12-07 起，V10.122，以构建 17 为基线）**：分 A – E 阶段、各自提交。A 阶段（稳定性）：CAP-257 空 / 失败 / 取消的备份不触发清理（空手帐手动备份也不交文件；保留规则搬到 Core 并有单元测试）、CAP-228 按 Founder 分层（16 / 12 / 10 pt + 裁切强警告，三个选择，按手机上实际显示的字号）、CAP-267 – 269。B 今日灵感视觉、C 媒体组合、D CAP-E029、E 发布准备见后续条目。E 阶段完成：TestFlight 0.3.0 (18)（c7380be，含 A – E）2026-12-07 21:39 EST 已上传，只限 Internal，Not Release Ready。没有真机结果。
 - **Beta Stabilization 第 8 轮第一阶段（2026-12-07，V10.120，构建号 0.3.0 (17)）**：CAP-204 原生分段备份正式实现（模拟器 + 独立 QA-K 通过，真机 Pending，仍按 P1）、CAP-251 iCloud 分段恢复、CAP-228 分层提示、CAP-247 / 215 触控区、第 7 轮修复 QA-J 独立复验、CAP-255 – 258。本轮有新 P1（CAP-251），连续两轮计数重新开始。详见更新日志第 8 轮。
@@ -103,6 +104,47 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-08 — V10.125 第 10 轮 C 阶段补充：分享品牌落款（Share Branding）；首页「今天的故事」、纸张 Tab 记进 Backlog；Capiday Originals 设计方案
+
+- **需求**：Founder 2026-12-08（经主会话转来）三件事：
+  - (1) 分享 / 导出时可选品牌标识：仅 Logo（默认）、Logo + Capiday、Logo + 开铺手帐、不显示；免费；记住上次的选择；只画在导出层；不遮挡内容；有实时预览；PDF 只在最后一页；
+  - (2) 首页「今天的故事」视觉优化（本轮已锁定时记进 Backlog）；
+  - (3a) 背景与纸张改分类 Tab（同上）；
+  - (3b) Capiday Originals 原创纸品第一批设计方案（只出方案，不接入）。
+- **文件**：
+  - 新增：`Public/js/brand-mark.mjs`、`Tests/brand-mark.test.mjs`、`Tests/r10-brand-browser.cjs`、`docs/SHARE_BRANDING.md`、`docs/ORIGINALS_DESIGN_PACK_V1.md`；
+  - 修改：`Public/js/export.mjs`（`stampBrandMark`、`renderJournalBranded`、`paperOf`、`paperOnly`、Story 改走同一套落款）、`Public/app.js`（阅读器 ⋯「品牌标识」、工作室预览下的入口、分享与创作的选择器和 PDF / 影片预览、去掉旧的水印开关）、`Public/styles.css`、`Public/js/whats-new.mjs`（V10.125）、`i18n.json`（`brand.*`）、iOS 外壳镜像、BUG_BACKLOG、BETA_RELEASE_PLAN、RELEASE_GATE、DEVICE_COMPAT_REVIEW。
+- **功能**：
+  - 选择记在 localStorage 新键 `little-days.brand-mark`（不进手帐、不进备份，旧键不改）；
+  - 落款画在导出的图上：按「全部内容」和「只有纸」两张图的像素差找空白，只在底部 16%，右下 → 左下（不放正中），留 22 单位空隙；放不下先缩小，再只放 Logo，还不行就不加并在预览里说明；
+  - 字的颜色按后面的像素选，图案背景加淡光晕（不是底框）；Logo 用正式素材 `Public/brand/capiday-mark.png`，不改色、不拉伸；
+  - 整本 PDF 只在每个文件最后一页加，封面不再放字标，不加空白页；回忆影片只在片尾卡片加；卡片 / 单页图 / 工作室存图 / Story 都走同一套；
+  - 单页视频没做（要改录制循环，`docs/SHARE_BRANDING.md` 第 5 节评估）；互动链接只写原则。
+- **决策与原因**：
+  - (2)、(3a) 第 10 轮已经完成最终回归、构建 19 已上传，按 Founder 的条件**不改代码**，完整要求记进 BUG_BACKLOG Experience Polish 第 11、12 条；
+  - (3b) 只出方案，对照图放在会话草稿区，不进仓库；
+  - 旧的 `book.share.sign` 字段留在数据里不删，只是不再读；
+  - 深色背景的 Logo 对比度（SB-R10-1）不擅自做反白版，等 Founder 提供正式变体。
+- **运行 / 测试**（全是 Chromium 浏览器结果，另注明模拟器）：
+  - `r10-brand` 全部分组通过（A 选择 / E 单张 / C 卡片 / P PDF / M 影片 / S 工作室 / F 页脚 / B 备份 / D 手帐和媒体不变 / N 不访问别的网站）；
+  - 完整矩阵 6 组共 1806 项通过：3 种比例 × 中英文 × 浅色 / 深色 / 图案背景 × 6 种页 × 4 种模式 + PDF 最后一页；
+  - 单元 `brand-mark` 6 / 6、`npm test` 511、Python 25（用 Pillow venv）、Swift 23、`sync_native_web.py --check` 一致；
+  - 全量浏览器回归 175 个脚本：174 个第一次通过；v208 测的是去掉的旧水印开关，改成检查新选项后 35 / 35；
+  - r10-phaseA / phaseC 需要构建 18 冻结副本在 8089 上运行，启动后通过；
+  - 新加的 F 和 S 检查在修复前的冻结副本上不通过（反向检查）；
+  - 模拟器（iPhone 17、iOS 27.2、这次工作区的 Debug 构建，用完删掉）：默认「仅 Logo」，选「不显示」后重启还是「不显示」，改「Logo + 开铺手帐」后重启还是这个，WebKit 预览一样。交互是脚本点的，不是手点。
+- **独立 QA**：
+  - 功能 QA（黑盒，冻结副本）：P0 0、P1 1、P2 3、P3 5。P1 是打开阅读器页脚以后，「不显示」仍带 CAPIDAY 页脚。P1、两个 P2 和 P3 文案、字号都已修，第三个 P2（「整本书做成 PDF」先选卡片）是构建 18 就有的，记录没改。
+  - 视觉 QA 第 1 轮：没有 P1，P2 四条（英文很满的页放正中、图案背景看不清字、PDF 最后一页没证明、测试页比例不对）都已修。第 2 轮（新代理）确认四条都修好，没有 P1；在不加落款的图里也看到的页面渲染问题另记 SB-R10-6。
+  - Originals 视觉 QA 两轮：第 1 轮 P1 两条（印章纸和说明不符；QA 说明里毛色写错，是开发写错），已改；第 2 轮没有 P1，P2 都在使用效果图上，已改。
+  - 报告和对照图都在会话草稿区：`brand/qa-func/report.md`、`brand/qa-visual*/`、`brand/sheets4/`、`originals/out-v2/`、`originals/qa-visual*/`。
+  - 功能复验第 2 轮（新的黑盒代理，修复后的冻结副本 8092，Chromium，合成数据）：P1（SB-R10-7）、两个 P2（SB-R10-8、9）、P3（SB-R10-11）**全部确认修好**，没有新的落款缺陷，回归全通过（默认仅 Logo、选择记住、「不显示」处处无标记、整本 PDF 只在最后一页、手帐数据和媒体不变、不访问别的网站、无报错）。状态改为 Independently QA Verified（Browser）；iOS 上仍 Pending Physical iPhone Verification。
+  - 复验在落款范围外看到：导出图里英文单词中间断行、行首「，」（并进 SB-R10-6，下一轮优先复现）；「珍藏」PDF 按钮写 3 页、文件 4 页（多封面，SB-R10-13，Info，等 Founder）。证据在 `brand/qa-func2/`（会话草稿区，不进仓库）。
+- **AGENTS.md**：想加一条「分享品牌标识」规则，被权限检查拒绝（第二次），没有绕过。建议文字（Founder 同意后可手动加在「长期产品测试 Agent」那条后面）：
+  > **分享品牌标识（2026-12-08 Founder 确认，V10.125）**：导出与分享的图片可带一个小小的官方 Logo（仅 Logo 默认 / Logo + Capiday / Logo + 开铺手帐 / 不显示），免费、记住上次选择、选「不显示」后永不强制加回。只用 `Public/brand/capiday-mark.png` 原图，不重画、不拉伸、不加底框；只放在底部安全区，绝不盖住内容（没有空位就缩小、只留 Logo，或不放并提示）。PDF 只在最后一页、影片只在片尾卡。只在渲染层：不写入手帐数据或备份（设置存 `little-days.brand-mark`），导出不画阅读器的 CAPIDAY 页脚。规则见 docs/SHARE_BRANDING.md。
+- **已知问题**：SB-R10-1（很深的背景上 Logo 的朱红框对比度偏低，P3，等 Founder）；SB-R10-10（「整本书做成 PDF」先选卡片，构建 18 就有）；SB-R10-12、13（元数据 / 文件名、PDF 页数文字，等 Founder）；SB-R10-6（导出图里的断行等渲染问题，下一轮）；SB-R10-2（单页视频没有落款，Deferred）；SB-R10-3（快速记录结果页的 Story 没有预览）。**不在构建 19 里**；iOS 分享面板、存到照片 Pending Physical iPhone Verification。
+- **下一步**：Founder 看在线链接 V10.125 和对照图，决定深色 Logo 变体、Originals 方向和缺的素材；要进 TestFlight 需要新构建号 + 回归。
 
 ### 2026-12-08 — V10.124 第 10 轮 E 阶段：回归、升级 18 → 19、旧备份、归档、TestFlight 0.3.0 (19)
 

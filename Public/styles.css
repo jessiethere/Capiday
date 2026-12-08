@@ -33885,3 +33885,63 @@ button[data-action="greeting-name"]::after {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* ---------- Round 10 · Share Branding (品牌标识) ----------
+   Four choices in a 2 × 2 grid (each at least 44 pt to touch); the preview is
+   the exported picture itself, shown smaller. */
+.brand-pick {
+  display: grid;
+  gap: 6px;
+}
+.brand-seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.brand-seg button {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 14px;
+  white-space: nowrap;
+}
+.brand-hint {
+  margin: 0;
+}
+.brand-sheet .brand-preview img {
+  max-width: 70%;
+  max-height: 38dvh;
+}
+.brand-no-room {
+  max-width: 30em;
+}
+.brand-go {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+.sv-brand {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--c-fffcf6, #fffcf6);
+  font: 500 13px var(--ui-sans, system-ui);
+  color: var(--sageDeep);
+  text-align: center;
+}
+.brand-sheet .brand-pick > .small-label {
+  display: none; /* the sheet's own title says it */
+}
+/* Round 10 · Share Branding (functional QA P3-1 / P3-2): readable hint and
+   buttons in the brand sheet; every button at least 44 tall. */
+.brand-pick .brand-hint {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.brand-sheet .brand-go button {
+  min-height: 48px;
+  font-size: 15px;
+}
+.brand-sheet .brand-no-room,
+.cs-preview .brand-no-room {
+  font-size: 12.5px;
+}
