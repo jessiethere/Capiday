@@ -52,7 +52,7 @@ const shots = process.env.SHOTS || "";
     });
     const before = JSON.stringify((await stored()).entries.find((e) => e.date === today));
     await page.waitForSelector(".hs-remember .ts-card");
-    assert.match(await page.locator(".hs-remember .hs-title").innerText(), /今天的故事[\s\S]*今天留下的 3 页/);
+    assert.match(await page.locator(".hs-remember .hs-title").innerText(), /今天的故事[\s\S]*3 页/);
     const zhFont = await page.locator(".hs-remember .hs-title").evaluate((el) => getComputedStyle(el).fontFamily);
     // V10.98 Typography v3: interface titles use the system faces (PingFang SC for Chinese), which have Chinese glyphs.
     assert.ok(/PingFang SC/.test(zhFont) && !/Songti/.test(zhFont), `the Chinese title uses a face that has Chinese glyphs (${zhFont})`);
@@ -60,19 +60,20 @@ const shots = process.env.SHOTS || "";
     assert.match(await page.locator(".ts-card .ts-title").innerText(), /下午的咖啡好治愈/);
     assert.match(await page.locator(".ts-card .ts-words").innerText(), /和小林在街角那家店/);
     assert.match(await page.locator(".ts-card .ts-meta").innerText(), /15:20/);
-    const pics = await page.$$eval(".ts-card .ts-pol img", (els) => els.map((el) => el.getAttribute("src")));
+    const pics = await page.$$eval(".ts-card .ts-img img", (els) => els.map((el) => el.getAttribute("src")));
     assert.equal(pics.length, 3);
     assert.ok(/latte-beans/.test(pics[0]) && pics.some((src) => /holiday-pool/.test(src)), `the lead page's photo first, and one from another page: ${pics.join()}`);
     assert.match(await page.locator(".ts-card .ts-more").innerText(), /\+2/, "five photos today, three shown");
-    assert.match(await page.locator(".ts-card .ts-chips").innerText(), /♪ 0:31/, "the sound on the page is marked");
+    assert.match(await page.locator(".ts-card .ts-voice-time").innerText(), /0:31/, "the sound on the page is marked (Round 11: its saved length)");
     assert.match(await page.locator(".ts-card .ts-book").innerText(), /收藏于[\s\S]*平凡日子里的小确幸/);
     // V10.56: one summary card — the day's numbers (no list of every page on Home).
     assert.equal(await page.locator(".ts-also").count(), 0);
-    assert.match(await page.locator(".ts-summary .ts-stats").innerText(), /3 页 · 5 张照片 · 1 段声音/);
+    // Round 11 (EXP-HOME-STORY): the day's numbers are said once, under the section title.
+    assert.match(await page.locator(".hs-remember .hs-title small").innerText(), /3 页 · 5 张照片 · 1 段声音/);
     // No sideways scroll; images have boxes before they load (no jumps).
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".app-scroll").scrollWidth <= document.querySelector(".app-scroll").clientWidth), true);
-    assert.equal(await page.$$eval(".ts-card .ts-pol img", (els) => els.every((el) => el.hasAttribute("width") && el.hasAttribute("height"))), true);
-    await page.waitForFunction(() => [...document.querySelectorAll(".ts-card .ts-pol img")].every((img) => img.complete && img.naturalWidth > 0));
+    assert.equal(await page.$$eval(".ts-card .ts-img img", (els) => els.every((el) => el.hasAttribute("width") && el.hasAttribute("height"))), true);
+    await page.waitForFunction(() => [...document.querySelectorAll(".ts-card .ts-img img")].every((img) => img.complete && img.naturalWidth > 0));
     await page.locator(".hs-remember").scrollIntoViewIfNeeded();
     await shot("v102-story");
     // Showing them together changed nothing in the journal.
@@ -81,7 +82,7 @@ const shots = process.env.SHOTS || "";
     await page.locator(".ts-card .ts-open").tap();
     await page.waitForSelector(".day-detail");
     await page.locator('#navigation [data-page="home"]').tap();
-    await page.locator(".ts-summary .ts-all").tap();
+    await page.locator(".hs-remember .hs-head .ts-all").tap();
     await page.waitForSelector(".day-detail");
     assert.match(await page.locator(".day-detail").innerText(), /早晨的散步[\s\S]*睡前|睡前[\s\S]*早晨的散步/);
     await page.locator('#navigation [data-page="home"]').tap();
@@ -95,10 +96,11 @@ const shots = process.env.SHOTS || "";
     await setDays((s, today) => {
       s.entries.push({ id: "e-" + today, date: today, title: "", body: "", photo: "", bookId: "daily", mood: "", layers: [], media: [], isDemo: false, moments: [{ id: "m-words", time: "21:40", title: "今天什么都没拍，但想记住这句话：慢一点也没关系", body: "下午的光从窗帘缝里照进来，猫趴在脚边，电影放到一半就开始下雨，雨声比配乐还好听，锅里的汤一直小火咕嘟着。".repeat(3), tags: [], bookId: "daily", layers: [], media: [], layoutTemplate: "text" }] });
     });
-    await page.waitForSelector(".ts-card.ts-paper");
+    // Round 11 (EXP-HOME-STORY): the words card — no ruled lines or margin any more.
+    await page.waitForSelector('.ts-card[data-kind="words"]');
     assert.equal(await page.locator(".ts-card img").count(), 0);
-    const type = await page.evaluate(() => { const cs = (sel) => parseFloat(getComputedStyle(document.querySelector(sel)).fontSize); const w = document.querySelector(".ts-card .ts-words"); return { title: cs(".ts-card .ts-title"), words: cs(".ts-card .ts-words"), clipped: w.scrollHeight > w.clientHeight + 2 }; });
-    assert.ok(type.title >= 22 && type.words >= 15, `readable sizes: ${JSON.stringify(type)}`);
+    const type = await page.evaluate(() => { const cs = (sel) => (document.querySelector(sel) ? parseFloat(getComputedStyle(document.querySelector(sel)).fontSize) : null); const w = document.querySelector(".ts-card .ts-words"); return { title: cs(".ts-card .ts-title"), words: cs(".ts-card .ts-words"), clipped: w.scrollHeight > w.clientHeight + 2 || w.textContent.trim().endsWith("…") }; });
+    assert.ok((type.title === null || type.title >= 18) && type.words >= 15, `readable sizes: ${JSON.stringify(type)}`);
     assert.equal(type.clipped, true, "long words are folded on Home");
     await page.locator(".hs-remember").scrollIntoViewIfNeeded();
     await shot("v102-words");

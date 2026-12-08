@@ -74,9 +74,10 @@ const photo = (n) => `${__dirname}/../Packages/LittleDaysCore/Sources/LittleDays
       await page.waitForSelector("#journal-canvas .audio-layer.playing", { timeout: 6000 });
       // The waveform arrives later.
       await page.waitForFunction(() => { const s = JSON.parse(localStorage.getItem("little-days.v1")); return Object.values(s.drafts || {}).flatMap((d) => [d, ...(d.moments || [])]).flatMap((p) => p.media || []).some((c) => c.origin === "recording" && c.peaks?.length === 20); }, null, { timeout: 12000 });
-      const still = await page.evaluate(() => { const a = document.querySelector("#journal-canvas .audio-layer audio"); return { same: a.dataset.mark === "same", paused: a.paused, bars: document.querySelectorAll("#journal-canvas .audio-layer .audio-wave i").length }; });
-      assert.ok(still.same && still.bars === 20, `the bars were drawn in place on the same element ${JSON.stringify(still)}`);
-      passed.push(`P1 · the waveform (20 bars) is added afterwards, to the same clip, in place — a sound started before it keeps its element (still ${still.paused ? "ended/paused" : "playing"})`);
+      const still = await page.evaluate(() => { const a = document.querySelector("#journal-canvas .audio-layer audio"); return { same: a.dataset.mark === "same", paused: a.paused, bars: document.querySelectorAll("#journal-canvas .audio-layer .audio-wave i").length, bar: document.querySelectorAll("#journal-canvas .audio-layer .audio-bar").length }; });
+      // Round 11 (CAP-299): the measured loudness is kept with the clip, but no card draws bars.
+      assert.ok(still.same && still.bars === 0 && still.bar === 1, `the same element keeps playing; one plain bar, no drawn bars ${JSON.stringify(still)}`);
+      passed.push(`P1 · the loudness (20 values) is added afterwards to the same clip — a sound started before it keeps its element (still ${still.paused ? "ended/paused" : "playing"}); the card shows a plain bar`);
       await page.evaluate(() => document.querySelector("#journal-canvas .audio-layer audio").pause());
 
       // The card player: "starting" until time moves, then "playing"; first and again timed.

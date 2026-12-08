@@ -90,19 +90,19 @@ const shots = process.env.SHOTS_DIR || "";
     await page.waitForSelector(".hs-remember .ts-card");
     // 图库 page (1 photo) + three photos + words only: the page with the most to show leads.
     assert.match(await page.locator(".ts-card .ts-title").innerText(), /下午的咖啡/);
-    assert.equal(await page.locator(".ts-card .ts-pol").count(), 3, "up to three photos on the spread");
+    assert.equal(await page.locator(".ts-card .ts-img").count(), 3, "up to three photos on the spread"); // Round 11: .ts-img
     assert.match(await page.locator(".ts-card .ts-more").innerText(), /\+1/, "four photos today: +1");
     // V10.56: one summary card (no list of every page under it): the numbers, and the whole day one tap away.
     assert.equal(await page.locator(".ts-also").count(), 0, "no list of pages on Home");
     // Pages as the Calendar and the reader count them (the day cover is a page too).
-    const statPages = Number((await page.locator(".ts-summary .ts-stats").innerText()).match(/(\d+) 页/)[1]);
-    assert.match(await page.locator(".hs-remember .hs-title").innerText(), new RegExp(`今天留下的 ${statPages} 页`));
-    assert.match(await page.locator(".ts-summary .ts-stats").innerText(), /\d+ 页 · 4 张照片/);
+    // Round 11 (EXP-HOME-STORY): the numbers are said once, under the section title.
+    assert.match(await page.locator(".hs-remember .hs-title small").innerText(), /\d+ 页 · 4 张照片/);
     const text = await page.locator(".hs-remember").innerText();
     assert.match(text, /收藏于/);
-    assert.ok(await page.locator(".ts-card .ts-title").evaluate((el) => el.style.fontFamily.length > 0), "the card uses the page's own font");
+    // Round 11 (Founder: 中英文混排的字体不协调): Home's card uses one interface sans.
+    assert.ok(await page.locator(".ts-card .ts-title").evaluate((el) => el.style.fontFamily === ""), "the card uses Home's one sans");
     if (shots) await page.screenshot({ path: `${shots}/v66-peek.png` });
-    await page.locator(".ts-summary .ts-all").click();
+    await page.locator(".hs-remember .hs-head .ts-all").click();
     await page.waitForSelector(".day-detail");
     const all = await page.locator(".day-detail").innerText();
     for (const piece of [/下午的咖啡/, /早点睡/]) assert.match(all, piece, `every page of the day is in 查看今天全部记录 (${piece})`);

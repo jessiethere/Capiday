@@ -7,9 +7,9 @@ import { cropView } from "./crop.mjs";
 import { captionFit } from "./story-style.mjs";
 import { boundText, boundMarks, isFolio } from "./scrapbook-layout.mjs";
 import { richHTML } from "./rich-text.mjs";
-import { skinOf, peaksOf, clock } from "./voice-skin.mjs";
+import { skinOf, clock } from "./voice-skin.mjs";
 import { liveShown, liveAttrs, liveBadgeHTML } from "./live-photo.mjs";
-import { originalOf, paperHTML } from "./originals.mjs";
+import { originalOf, paperHTML, folioClear } from "./originals.mjs";
 import { aspectOf, ratioKey } from "./page-ratio.mjs";
 // Words with their formatting (bold / italic / underline / strikethrough on
 // parts of the text); plain text when a page has none.
@@ -117,7 +117,11 @@ export function audioSkinHTML(skin, clip, play, audio, focus = null) {
     const seek = `<input type="range" class="audio-seek" data-audio-seek min="0" max="1000" step="1" value="0" style="--p:0%" aria-label="${esc(focus.label)}" data-duration="${Number(clip.duration) || 0}"${audio ? "" : " disabled"}>`;
     return `<span class="audio-ticket skin-minimal audio-focus">${play}<span class="audio-copy">${title}${seek}${time}</span>${audio}</span>`;
   }
-  const bars = `<span class="audio-wave" aria-hidden="true">${peaksOf(clip).map((v) => `<i style="--h:${Math.round(v * 100)}%"></i>`).join("")}</span>`;
+  // Round 11 (CAP-299, Founder): no page draws a waveform that was not
+  // measured — most recordings (写一句, older clips) have no measured
+  // loudness, so every card shows one plain bar that fills as it really
+  // plays (app.js: the "timeupdate" listener sets --p).
+  const bars = `<span class="audio-bar" aria-hidden="true"><i></i></span>`;
   if (skin === "recorder")
     return `<span class="audio-ticket skin-recorder"><span class="rec-window" aria-hidden="true"><i class="reel"></i><i class="rec-tape"></i><i class="reel"></i></span><span class="rec-label">${title}${time}</span><span class="rec-keys"><i aria-hidden="true">⏮</i>${play}<i aria-hidden="true">⏭</i></span>${audio}</span>`;
   if (skin === "vinyl")
@@ -213,6 +217,7 @@ export function layerHTML(layer, ctx, options = {}) {
       // editing the words anywhere updates the page; empty ones hide when reading.
       const words = layer.bind ? boundText(layer, options.page) : layer.text;
       if (layer.bind && !words && (readOnly || layer.bind === "date")) return "";
+      if (isFolio(layer) && options.page && !folioClear(originalOf(options.page.backdrop), aspectOf(ratioKey(options.page)), layer)) return "";
       classes += ` text-layer${layer.bind ? " bound-text" : ""}${layer.chip ? " chip-text" : ""}${isFolio(layer) ? " folio-layer" : ""}`;
       extraStyle = `;${textCSS({ size: layer.fontSize, color: layer.color, weight: layer.weight, spacing: layer.spacing }, layer.fontId || defaultFont, 16, catalog)};text-align:${["left", "center", "right"].includes(layer.align) ? layer.align : "left"}${/^#[0-9a-f]{6}$/i.test(layer.chip || "") ? `;--chip:${layer.chip}` : ""}`;
       // V10.51: an empty box being written shows a soft hint (a new box starts empty).
@@ -404,7 +409,7 @@ export function mediaCardHTML(clip, ctx, options = {}) {
   else if (clip.kind === "video")
     body = `<video controls playsinline preload="metadata" src="${esc(src)}" ${poster ? `poster="${esc(poster)}"` : ""}></video>`;
   else
-    body = `<div class="ld-player" data-player data-duration="${num(clip.duration, 0)}"><button type="button" class="ld-play" data-action="player-toggle" aria-label="${t("media.play")}" data-label-play="${t("media.play")}" data-label-pause="${t("media.pause")}"><span class="ld-play-icon" aria-hidden="true"></span></button><div class="ld-player-track"><input type="range" class="ld-seek" data-player-seek min="0" max="1000" step="1" value="0" aria-label="${t("media.progress")}"><div class="ld-time"><span class="ld-current">0:00</span><span class="media-duration">${formatDuration(clip.duration)}</span></div></div><span class="ld-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><audio preload="auto" src="${esc(src)}"></audio></div>`;
+    body = `<div class="ld-player" data-player data-duration="${num(clip.duration, 0)}"><button type="button" class="ld-play" data-action="player-toggle" aria-label="${t("media.play")}" data-label-play="${t("media.play")}" data-label-pause="${t("media.pause")}"><span class="ld-play-icon" aria-hidden="true"></span></button><div class="ld-player-track"><input type="range" class="ld-seek" data-player-seek min="0" max="1000" step="1" value="0" aria-label="${t("media.progress")}"><div class="ld-time"><span class="ld-current">0:00</span><span class="media-duration">${formatDuration(clip.duration)}</span></div></div><audio preload="auto" src="${esc(src)}"></audio></div>`;
   const size =
     Number(clip.size || 0) > 0
       ? new Intl.NumberFormat(ctx.locale, { maximumFractionDigits: 1 }).format(

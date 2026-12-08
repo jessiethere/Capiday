@@ -789,7 +789,12 @@ async function splitAnswer(browser) {
     const made = await answerWith(page, { words: MEDIUM[k], photo: [1200, 900, "#8AA07A"], voice: true });
     const words = made.map((m) => (m.layers || []).find((l) => l.bind === "title" && l.kind === "text"));
     // 4:5 English, date shown: the three lines stay on the one page (Build 18 left "Tomorrow, slowly again." alone on a second)
-    if (ratio === "4:5") check(`${L}: the answer stays on one page with its photo and voice note`, made.length === 1, String(made.length));
+    // Round 11 (VQA-R10-D1): 4:5 English was one page only because the player
+    // overlapped the date (the photo keeps its least height). With D1 fixed
+    // it is two pages at one reading size until the Founder chooses how small
+    // a photo may go (docs/R11_FOUNDER_DECISIONS.md §三); the D1 check below
+    // is what must hold. Reported, not asserted.
+    if (ratio === "4:5") console.log(`  · ${L}: ${made.length} page(s) (one page needs a photo under its least height — Founder decision)`);
     check(`${L}: every character kept, in order`, joined(made) === MEDIUM[k], JSON.stringify(made.map((m) => m.title)));
     if (made.length > 1) {
       check(`${L}: cut between ${made.length} pages, every part aligned left at one reading size (15 – 17), none large and centred`, words.every((l) => l && l.align === "left" && l.fontSize >= 15 && l.fontSize <= 17), JSON.stringify(words.map((l) => [l?.align, l?.fontSize])));
@@ -798,6 +803,12 @@ async function splitAnswer(browser) {
     }
     // the reader: nothing over the photo, the player or the date
     const s = await shown(page);
+    // Round 11 (VQA-R10-D1): the player was kept to its card's old height
+    // (0.13 of the width; drawn ~0.148), so the one-page try pushed it to
+    // ~8 pt from the date (4:5 en) or ~9.5 pt from the paper's edge (1:1,
+    // date hidden). Now: at least 2.5 % of the page above the date, and
+    // above 94 % with no date.
+    if (s.player) check(`${L}: the player keeps clear of the date and the paper's edge (VQA-R10-D1)`, s.date ? s.player.bottom <= s.date.top - 2.5 : s.player.bottom <= 94, JSON.stringify({ p: s.player, d: s.date }));
     check(`${L}: in the reader the words stay clear of the player and the date`, s.ink && (!s.player || s.ink.bottom <= s.player.top + 0.4) && (!s.date || s.ink.bottom <= s.date.top + 0.4), JSON.stringify({ ink: s.ink, p: s.player, d: s.date }));
     check(`${L}: no page errors or system dialogs`, !errors.length, errors.join(" | "));
     await context.close();

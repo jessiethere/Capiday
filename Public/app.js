@@ -39,7 +39,7 @@ import {
   tagsValue,
   fieldLabel,
 } from "./js/personal-ui.mjs";
-import { loadImage, exportJournalImage, exportJournalVideo, shareStory, renderJournalCanvas, renderBookTitleCanvas, exportMemoryFilm, renderFilmEndCanvas, renderStoryCanvas, renderJournalBranded, stampBrandMark, paperOf, plainLike } from "./js/export.mjs";
+import { loadImage, exportJournalImage, exportJournalVideo, shareStory, renderJournalCanvas, renderBookTitleCanvas, exportMemoryFilm, renderFilmEndCanvas, renderStoryCanvas, renderJournalBranded, stampBrandMark, paperOf, plainLike, paperKeepPx } from "./js/export.mjs";
 import { BRAND_MODES, BRAND_KEY, BRAND_DEFAULT, brandModeOf } from "./js/brand-mark.mjs";
 import * as Creative from "./js/creative.mjs";
 import { bookSharePages, limitPages, dateRange, buildPdf, MAX_SHARE_PAGES } from "./js/book-share.mjs";
@@ -1033,7 +1033,8 @@ function storyPagesOf(entry) {
       const layers = p.layers || [];
       const texts = layers.filter((l) => l.kind === "text" && !l.bind && !l.gen && String(l.text || "").trim()).map((l) => String(l.text).trim());
       const title = (p.title || texts[0] || "").trim();
-      const words = (p.body || texts.find((x) => x !== title) || "").replace(/\s+/g, " ").trim();
+      const rawWords = String(p.body || texts.find((x) => x !== title) || "").trim();
+      const words = rawWords.replace(/\s+/g, " ").trim();
       const clips = p.media || [];
       const videos = layers.filter((l) => l.kind === "video").map((l) => clips.find((c) => c.id === l.clipId)).filter(Boolean);
       const audios = layers.filter((l) => l.kind === "audio").map((l) => clips.find((c) => c.id === l.clipId)).filter(Boolean);
@@ -1045,7 +1046,7 @@ function storyPagesOf(entry) {
         // A clip's cover picture stands in for a page that is only video.
         ...videos.map((c) => c.poster).filter(isPhoto),
       ].filter((ref) => ref && safePhoto(ref) && !seen.has(ref) && seen.add(ref));
-      return { page: p, id: p === entry ? "" : p.id, title, words, time: p === entry ? "" : p.time || "", bookId: p.bookId || entry.bookId || "", refs, videos, audios, titleFont: fontFamily(p.font || "serif", catalog), bodyFont: fontFamily(p.bodyFont || p.font || "serif", catalog) };
+      return { page: p, id: p === entry ? "" : p.id, title, words, rawWords, time: p === entry ? "" : p.time || "", bookId: p.bookId || entry.bookId || "", refs, videos, audios, titleFont: fontFamily(p.font || "serif", catalog), bodyFont: fontFamily(p.bodyFont || p.font || "serif", catalog) };
     })
     .filter((x) => x.refs.length || x.title || x.words || x.videos.length || x.audios.length);
 }
@@ -1073,26 +1074,63 @@ function storyCardHTML(entry, { recent = false } = {}) {
   const weight = (x) => x.refs.length * 2 + (x.words ? 1 : 0) + (x.title ? 1 : 0);
   const lead = pages.reduce((best, x) => (weight(x) > weight(best) ? x : best), pages[0]);
   const others = pages.filter((x) => x !== lead);
-  // Pictures from across the day: the lead's first, one from each other page, then the lead's rest.
+  // Round 11 (EXP-HOME-STORY): the card is drawn for what the lead page holds
+  // (words / photos / photos + words / voice / video / 今日灵感 / mixed), from
+  // the same pictures and lengths the page has — read only, never re-laid out.
+  // The look is Home's own: no ruled lines, no red margin, one soft shadow;
+  // the person's own paper styles are not touched (they stay on the page).
   const pool = [lead.refs[0], ...others.map((x) => x.refs[0]), ...lead.refs.slice(1), ...others.flatMap((x) => x.refs.slice(1))].filter(Boolean);
+  const question = String(lead.page.prompt?.text || "").trim();
+  // A long line written with no title is the page's words, not its title.
+  const longTitle = !String(lead.page.title || "").trim() && graphemeList(lead.title).length > 30;
+  const titleText = longTitle ? "" : lead.title;
+  const wordsText = longTitle ? lead.title : lead.rawWords;
+  const visual = lead.refs.length > 0;
+  const kind = question ? "prompt" : lead.videos.length && !lead.words && !titleText && lead.refs.length <= lead.videos.length ? "video" : visual && (lead.audios.length || lead.videos.length) && (titleText || wordsText) ? "mixed" : visual ? (titleText || wordsText ? "photo-words" : "photo") : !titleText && !wordsText && lead.audios.length ? "voice" : "words";
   const shown = pool.slice(0, 3);
-  const pol = (ref, cls, eager) => `<span class="ts-pol ${cls}"><img src="${esc(safePhoto(ref))}" alt="" width="400" height="500" loading="${eager ? "eager" : "lazy"}" decoding="async"></span>`;
+  const img = (ref, cls, eager) => `<span class="ts-img ${cls}"><img src="${esc(safePhoto(ref))}" alt="" width="400" height="500" loading="${eager ? "eager" : "lazy"}" decoding="async"></span>`;
   const photos = shown.length
-    ? `<span class="ts-photos" data-n="${shown.length}">${pol(shown[0], "main", !recent)}<i class="ts-tape" aria-hidden="true"></i>${shown[1] ? pol(shown[1], "s1") : ""}${shown[2] ? pol(shown[2], "s2") : ""}${pool.length > 3 ? `<span class="ts-more">+${pool.length - 3}</span>` : ""}${lead.videos.length ? '<span class="ts-play" aria-hidden="true">▶</span>' : ""}</span>`
+    ? `<span class="ts-pics" data-n="${shown.length}">${shown.map((ref, k) => img(ref, k ? `s${k}` : "main", !recent && !k)).join("")}${pool.length > shown.length ? `<span class="ts-more">+${pool.length - shown.length}</span>` : ""}${lead.videos.length ? '<span class="ts-play" aria-hidden="true">▶</span>' : ""}</span>`
     : "";
   const d = new Date(`${date}T12:00:00`);
   const dayLabel = `${d.toLocaleDateString(locale(), { month: "short", day: "numeric" })} · ${d.toLocaleDateString(locale(), { weekday: "short" })}`;
-  const meta = `<span class="ts-meta"><span>${esc(dayLabel)}${entry.isDemo ? ` · ${t("ts.sample")}` : ""}${entry.isDemo ? "" : draftTagHTML(entry.date)}</span><b>${esc(lead.time)}</b></span>`;
-  const chips = storyMediaChips(lead);
+  const meta = `<span class="ts-meta"><span>${esc([dayLabel, lead.time].filter(Boolean).join(" · "))}${entry.isDemo ? ` · ${t("ts.sample")}` : ""}</span>${entry.isDemo ? "" : draftTagHTML(entry.date)}</span>`;
+  // Voice: the length it was saved with, and a plain bar — no drawn wave.
+  const voiceLen = clipTime({ duration: lead.audios.reduce((sum, c) => sum + (Number(c?.duration) || 0), 0) });
+  const voice = lead.audios.length ? `<span class="ts-voice"><i class="ts-voice-icon" aria-hidden="true">♪</i><span class="audio-bar" aria-hidden="true"><i></i></span><b class="ts-voice-time">${esc(voiceLen || t("add.sound"))}</b>${lead.audios.length > 1 ? `<small>${esc(t("chip.clips", { count: lead.audios.length }))}</small>` : ""}</span>` : "";
+  // A page with only pictures (or a video) gets no made-up title such as
+  // 「2 张照片」: the head already says what the day holds.
+  const label = titleText || (!wordsText && !lead.audios.length && kind !== "photo" && kind !== "video" ? PL.pageLabel(lead.page, { t, dayPage: lead.page === entry, words: !lead.words }).label : "");
+  const head = label ? `<b class="ts-title">${esc(cutGraphemes(label, 60))}</b>` : "";
+  const words = wordsText ? `<span class="ts-words">${esc(cutText(wordsText, kind === "words" ? 140 : 90, kind === "words" ? 5 : 3))}</span>` : "";
+  const q = question ? `<span class="ts-q">${esc(cutGraphemes(question, 60))}</span>` : "";
   const book = state().books.find((bk) => bk.id === lead.bookId);
-  const count = pages.length;
-  const card = `<article class="ts-card ${shown.length ? "" : "ts-paper"} ${recent ? "ts-recent" : ""}" data-photos="${pool.length}"><button class="ts-open today-preview" ${open(lead)} aria-label="${t(recent ? "ts.readRecent" : "home.readToday")}">${meta}${photos}<b class="ts-title" style="font-family:${esc(lead.titleFont)}">${esc(lead.title || PL.pageLabel(lead.page, { t, dayPage: lead.page === entry, words: !lead.words }).label)}</b>${lead.words ? `<span class="ts-words" style="font-family:${esc(lead.bodyFont)}">${esc(lead.words.slice(0, 220))}</span>` : ""}${chips ? `<span class="ts-chips">${chips}</span>` : ""}</button><div class="ts-foot">${book ? `<button class="ts-book" data-action="book" data-book="${esc(book.id)}"><small>${t("ts.keptIn")}</small><b>${esc(book.title)}</b></button>` : "<span></span>"}<button class="ts-go" ${open(lead)}>${count > 1 ? `<i>${String(pages.indexOf(lead) + 1).padStart(2, "0")} / ${String(count).padStart(2, "0")}</i>` : ""}${t("ts.open")} →</button></div></article>`;
-  // V10.56: Home shows one summary card for the day (no list of every page
-  // under it); the numbers come from the same rules as the Calendar and the
-  // book, and 查看今天全部记录 opens the whole day.
-  if (recent) return card;
-  const stats = dayStatsLine(entry);
-  return `${card}<div class="ts-summary"><span class="ts-stats">${esc(stats)}</span><button class="text-button ts-all" data-action="open-day" data-date="${esc(date)}">${t("ts.viewAll")} ›</button></div>`;
+  const body = kind === "prompt" ? `${q}${photos}${head}${words}${voice}` : kind === "voice" ? `${voice}${head}` : `${photos}${head}${words}${voice}`;
+  // Captain (the existing illustration, small) sits with the card's foot.
+  const captain = keeperNow().enabled ? `<span class="ts-captain" aria-hidden="true">${Bot.captainPortrait("reading", { size: 40 })}</span>` : "";
+  const card = `<article class="ts-card ts-v11 ${recent ? "ts-recent" : ""}" data-kind="${kind}" data-photos="${pool.length}"><button class="ts-open today-preview" ${open(lead)} aria-label="${t(recent ? "ts.readRecent" : "home.readToday")}">${body}${meta}</button><div class="ts-foot">${captain}${book ? `<button class="ts-book" data-action="book" data-book="${esc(book.id)}"><small>${t("ts.keptIn")}</small><b>${esc(book.title)}</b></button>` : "<span></span>"}<button class="ts-go" ${open(lead)}>${t("ts.open")} →</button></div></article>`;
+  // Round 11: Home shows this one card for the day (never a growing list);
+  // the head says the day's pages once and holds 查看全部 (todayStoryHTML).
+  return card;
+}
+// Round 11 (EXP-HOME-STORY): words cut on Home by characters as people see
+// them (grapheme clusters: an emoji or an accented letter is never split),
+// with …; the person's own line breaks are kept (at most `lines` lines). The
+// words are never rewritten or summarised.
+const graphemeSeg = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+function graphemeList(value) {
+  const text = String(value || "");
+  return graphemeSeg ? [...graphemeSeg.segment(text)].map((x) => x.segment) : [...text];
+}
+function cutGraphemes(value, max) {
+  const g = graphemeList(value);
+  return g.length > max ? `${g.slice(0, max).join("").trimEnd()}…` : g.join("");
+}
+function cutText(value, max, lines = 4) {
+  const rows = String(value || "").replace(/\r\n?/g, "\n").split("\n");
+  const kept = rows.slice(0, lines).join("\n");
+  const cut = cutGraphemes(kept, max);
+  return rows.length > lines && !cut.endsWith("…") ? `${cut.trimEnd()}…` : cut;
 }
 // "3 页 · 5 张照片 · 1 段声音": pages as the Calendar counts them (blank,
 // photo, sound and video pages alike); photos are different pictures on those
@@ -1113,7 +1151,7 @@ function dayStatsLine(entry) {
       else if (clip.kind === "video" || /^video\//.test(clip.mime || "")) video++;
     }
   }
-  return [t("ts.statPages", { count: counts.pages }), photos.size ? t("ts.statPhotos", { count: photos.size }) : "", audio ? t("ts.statAudio", { count: audio }) : "", video ? t("ts.statVideo", { count: video }) : ""].filter(Boolean).join(" · ");
+  return [tn("ts.statPages", { count: counts.pages }), photos.size ? tn("ts.statPhotos", { count: photos.size }) : "", audio ? tn("ts.statAudio", { count: audio }) : "", video ? tn("ts.statVideo", { count: video }) : ""].filter(Boolean).join(" · ");
 }
 // The most recent day the user really kept (never a sample day).
 function recentStoryEntry() {
@@ -1130,8 +1168,9 @@ function todayStoryHTML() {
   const kept = homeState();
   const entry = kept.entries.find((e) => e.date === dateKey() && !isSampleDay(e));
   const card = entry ? storyCardHTML(entry) : "";
-  const count = entry ? dayCounts(kept, entry.date).pages : 0;
-  const head = sectionTitleHTML("ts.title", card ? t("ts.sub", { count }) : t("ts.subEmpty"), streakChipHTML());
+  // Round 11 (EXP-HOME-STORY): the day's pages said once (with its photos and
+  // voices), 查看全部 beside the title.
+  const head = sectionTitleHTML("ts.title", card ? dayStatsLine(entry) : t("ts.subEmpty"), card ? `<button class="text-button ts-all" data-action="open-day" data-date="${esc(entry.date)}">${t("ts.viewAllShort")} ›</button>` : streakChipHTML());
   if (card) return `<div class="v9-today hs-remember">${head}${card}</div>`;
   // Nothing yet today: a quiet invitation, then the latest real story (if any).
   const scene = todayScene();
@@ -1265,9 +1304,12 @@ function weekCardHTML() {
   return `<button class="week-card${captain ? " has-captain" : ""}${thumbs ? "" : " no-photos"}" data-action="week-open" data-week="${review.start}"><span class="wk-head"><small class="v9-kicker">${t(last ? "week.kickerLast" : "week.kicker")} · ${esc(range)}</small><b class="wk-line">${esc(weekLine(review, last))}</b><small class="wk-meta">${esc(meta)}</small></span>${captain}${thumbs ? `<span class="wk-thumbs" aria-hidden="true">${thumbs}</span>` : ""}<span class="wk-foot"><span class="wk-dots" aria-hidden="true">${dots}</span><span class="wk-go">${t("week.open")} ›</span></span></button>`;
 }
 // Small, light ways to start (手绘 stays one tap away, never hidden).
-function homeSmallActionsHTML(done) {
+// Round 11 (EXP-HOME-STORY): four quick ways under today's page — 写一句,
+// 录一段, 拍一张, 更多. 更多 opens the record sheet, which keeps 手绘, 视频,
+// 声音, 补记昨天 and the rest (nothing is taken away, only one tap further).
+function homeSmallActionsHTML() {
   const item = (action, iconKind, label, extra = "") => `<button class="today-tile hs-small" data-action="${action}"${extra}>${v9Icon(iconKind)}<b>${label}</b></button>`;
-  return `<div class="story-start-row today-tiles v9-secondary home-small" aria-label="${esc(t("home.otherWays"))}">${item("today-write", "write", done ? t("home.writeLine") : t("story.justWrite"), ` title="${esc(t("story.justWriteHint"))}"`)}${item("today-draw", "draw", t("tile.draw"))}<button class="today-tile hs-small moment-cta" data-action="quick-open" data-photo="">${v9Icon("more")}<b>${t("tile.more")}</b></button><button class="today-tile hs-small backfill-link" data-action="backfill" data-date="${addDays(dateKey(), -1)}">${v9Icon("yesterday")}<b>${t("home.backfillShort")}</b></button></div>`;
+  return `<div class="story-start-row today-tiles v9-secondary home-small home-quick4" aria-label="${esc(t("home.otherWays"))}">${item("today-write", "write", t("home.q.write"))}${item("today-voice", "voice", t("home.q.voice"))}${item("today-camera", "camera", t("home.q.photo"))}${item("quick-open", "more", t("home.q.more"), ' data-photo=""').replace('class="today-tile hs-small"', 'class="today-tile hs-small moment-cta"')}</div>`;
 }
 // V10.94 · The separate stamp card page (月令集章, its own month grid and
 // month switching) is retired: Calendar is the one month view, and Home's
@@ -1478,7 +1520,7 @@ function home() {
   // today is kept (its page first, then 再加一页).
   const done = hasTodayContent();
   return `<div class="home-mag"><header class="home-top"><div class="masthead"><div class="brand-title brand-lockup${languageCode() === "en" ? "" : " brand-zh"}" lang="${languageCode() === "en" ? "en" : "zh-Hans"}">${brandMark(30)}${languageCode() === "en" ? brandWordmark(24) : `<span class="brand-name">${t("brand.wordmark")}</span>`}</div></div><span class="home-actions"><button class="icon-button" data-action="open-search" aria-label="${t("search.open")}">${icon("search")}</button>${bell()}<button class="icon-button settings-gear" data-action="nav" data-page="settings" aria-label="${hasUnseen() ? t("news.dotLabel", { version: LATEST }) : t("settings")}">${icon("gear")}${hasUnseen() ? `<i class="news-dot" aria-hidden="true"></i>` : ""}</button></span></header>
- ${backupNudgeHTML()}<section class="hero today-card v9-home"><div class="story-start-card"><div class="v9-masthead">${homeDecorHTML()}<span class="v9-daynum" aria-hidden="true">${now.getDate()}</span><div class="v9-greet"><small class="v9-kicker">${esc(now.toLocaleDateString(locale(), { month: "long" }))} · ${now.getFullYear()}</small>${greetingHTML(weekday, day)}<h1 class="today-prompt">${done ? esc(doneTitle()) : t("story.prompt")}</h1></div></div>${memoryHeroHTML()}${done ? `<div class="v9-hero-wrap v84-done">${keeperPerchHTML()}${todayStoryHTML()}</div><div class="home-done-acts"><button class="primary home-more" data-action="today-photos">＋ ${t("home.addPage")}</button></div>` : `<div class="v9-hero-wrap">${keeperPerchHTML()}<div class="v9-hero"><div class="v9-hero-copy"><small class="v9-kicker v9-sage">Photo Journal</small><h2>${t("tile.photo")}</h2><p>${t("story.promptHint")}</p></div>${heroPolaroidsHTML(now)}<button class="story-photos v9-cta" data-action="today-photos">${t("v9.pickPhotos")}<span aria-hidden="true">→</span></button></div></div>`}${homeSmallActionsHTML(done)}</div></section>
+ ${backupNudgeHTML()}<section class="hero today-card v9-home"><div class="story-start-card"><div class="v9-masthead">${homeDecorHTML()}<span class="v9-daynum" aria-hidden="true">${now.getDate()}</span><div class="v9-greet"><small class="v9-kicker">${esc(now.toLocaleDateString(locale(), { month: "long" }))} · ${now.getFullYear()}</small>${greetingHTML(weekday, day)}<h1 class="today-prompt">${done ? esc(doneTitle()) : t("story.prompt")}</h1></div></div>${memoryHeroHTML()}${done ? `<div class="v9-hero-wrap v84-done">${keeperPerchHTML()}${todayStoryHTML()}</div>` : `<div class="v9-hero-wrap">${keeperPerchHTML()}<div class="v9-hero"><div class="v9-hero-copy"><small class="v9-kicker v9-sage">Photo Journal</small><h2>${t("tile.photo")}</h2><p>${t("story.promptHint")}</p></div>${heroPolaroidsHTML(now)}<button class="story-photos v9-cta" data-action="today-photos">${t("v9.pickPhotos")}<span aria-hidden="true">→</span></button></div></div>`}${homeSmallActionsHTML()}</div></section>
  ${homeDraftsHTML()}${books}<section class="home-section home-prompt">${dailyPromptHTML()}</section><section class="home-section home-review v9-home">${stampStripHTML()}${weekCardHTML()}${memoryHTML()}${keeperInviteHTML()}</section><p class="home-quote hs-colophon">Collect moments, grow gently.</p></div>`;
 }
 // ---------- Today: habits and (Labs) things to do, on Home ----------
@@ -2426,6 +2468,8 @@ function v9Icon(kind) {
     write: '<path d="M6 4.5h9.5a2 2 0 0 1 2 2V19a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1Z"/><path d="M8.5 4.5V20"/><path d="M11 9h4M11 12.5h4"/>',
     draw: '<path d="M12 4c4.7 0 8 3 8 6.7 0 2.4-1.8 3.3-3.4 3.3-1.4 0-2.1.8-2.1 1.8 0 1.6-1 3.2-3.1 3.2C7 19 4 15.6 4 11.5 4 7.4 7.4 4 12 4Z"/><circle cx="8.5" cy="10" r="1.1"/><circle cx="12" cy="7.6" r="1.1"/><circle cx="15.6" cy="10" r="1.1"/>',
     yesterday: '<rect x="4.5" y="5.5" width="15" height="14" rx="1.5"/><path d="M8 3.5v4M16 3.5v4M4.5 10h15"/><path d="M13.5 13.2 11 15.2l2.5 2"/>',
+    voice: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5M9 20.5h6"/>',
+    camera: '<path d="M4 8.5a1.5 1.5 0 0 1 1.5-1.5h2.2l1.4-2h5.8l1.4 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5Z"/><circle cx="12" cy="12.8" r="3.4"/>',
     more: '<path d="M4.5 9.5h15v9a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5Z"/><path d="M3.5 6.5h17v3h-17z"/><path d="M10 13h4"/>',
   }[kind];
   return `<svg class="v9-icon" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
@@ -4650,7 +4694,7 @@ function openReaderMore() {
   const wallKey = item ? Wall.pageKeyOf(item.moment?.id || "", item.date) : "";
   const onWall = item && Wall.wallSettings(state()).pages.some((p) => p.key === wallKey);
   const wallRow = item && !demo ? row(`data-action="wall-pin" data-key="${esc(wallKey)}"`, t(onWall ? "wall.unpin" : "wall.pin")) : "";
-  const exportGroup = `<div class="reader-menu-group reader-export">${wallRow}${item ? row('data-action="brand-sheet" data-from="reader"', t("brand.title"), esc(t(`brand.mode.${brandPref()}`))) + row('data-action="page-export" data-kind="png"', t("pageExport.png")) + row('data-action="page-export" data-kind="share"', t("pageExport.share")) + row('data-action="page-export" data-kind="pdf"', t("pageExport.pdf")) : ""}${row(`data-action="book-share" data-book="${esc(readerBook)}"`, t("pageExport.book"))}</div>`;
+  const exportGroup = `<div class="reader-menu-group reader-export">${wallRow}${item ? row('data-action="brand-sheet" data-from="reader"', t("brand.title"), esc(t(`brand.mode.${brandPref()}`))) + row('data-action="page-export" data-kind="png"', t("pageExport.png")) + row('data-action="page-export" data-kind="share"', t("pageExport.share")) + row('data-action="page-export" data-kind="pdf"', t("pageExport.pdf")) : ""}${row(`data-action="book-share" data-book="${esc(readerBook)}" data-out="pdf"`, t("pageExport.book"))}</div>`;
   const coverRow = item && isDayCover(item.entry) ? row(`data-action="day-cover-toggle" data-date="${esc(item.date)}" data-hide="${item.entry.dayCoverHidden ? "" : "1"}"`, t(item.entry.dayCoverHidden ? "cover.show" : "cover.hide")) : "";
   const dialog = $("#choose-dialog");
   dialog.innerHTML = `<div class="choose-sheet kp reader-sheet"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${item ? esc(Reader.positionLabel(flipIndex, pages.length, t)) : t("reader.more")}</b><button class="kp-x" data-action="choose-close" aria-label="${t("close")}">×</button></div>${checklist}<div class="reader-menu-group">${row(`data-action="pm-open" data-book="${esc(readerBook)}"`, t("pm.manage"))}${row(`data-action="book-style-open" data-book="${esc(readerBook)}"`, t("bs.open"))}${item ? row(`data-action="open-day" data-date="${esc(item.date)}"`, t("flip.openDay")) : ""}${item && !demo && ((item.moment || item.entry)?.media || []).some((c) => c.kind === "video") ? row(`data-action="clip-cover" data-date="${esc(item.date)}" data-moment="${esc(item.moment?.id || "")}"`, t("poster.pageCover")) : ""}</div>${demo ? "" : `<div class="reader-menu-group reader-story">${row('data-action="story-reader"', t("bm.title"), item?.moment?.storyId ? t("bm.editThis") : "")}${state().books.find((b) => b.id === readerBook)?.memory ? row(`data-action="memory-dates" data-book="${esc(readerBook)}"`, t("dates.check")) : ""}</div>`}<div class="reader-menu-group">${row('data-action="music-sheet" data-target="book"', t("music.bookTitle"), track ? esc(trackName(track, languageCode())) : "")}${flipIndex > 0 ? row('data-action="reader-go" data-at="0"', t("reader.toCover")) : ""}${coverRow}<button class="privacy-row s2-toggle reader-controls-row" data-action="reader-controls" role="switch" aria-checked="${readerControlsAlways()}"><span><b>${t("reader.controlsAlways")}</b><small>${t("reader.controlsNote")}</small></span><i class="switch ${readerControlsAlways() ? "on" : ""}" aria-hidden="true"></i></button><button class="privacy-row s2-toggle reader-folio-row" data-action="reader-folio" role="switch" aria-checked="${folioOn()}"><span><b>${t("reader.folio")}</b><small>${t("reader.folioNote")}</small></span><i class="switch ${folioOn() ? "on" : ""}" aria-hidden="true"></i></button></div>${exportGroup}${item && !demo ? `<div class="reader-menu-group reader-keeper">${keeperAskHTML(item.date, item.moment?.id || "")}</div>` : ""}</div>`;
@@ -4695,12 +4739,12 @@ async function exportReaderPage(kind) {
     if (canvasLooksBlank(canvas)) throw Object.assign(new Error("blank"), { code: "blank" });
     const book = state().books.find((b) => b.id === (pageData.bookId || entry.bookId));
     const sameDay = pages.filter((p) => p.date === date);
-    const base = `Capiday-${date}${sameDay.length > 1 ? "-" + (sameDay.indexOf(item) + 1) : ""}`;
+    const base = shareName(`${date}${sameDay.length > 1 ? "-" + (sameDay.indexOf(item) + 1) : ""}`);
     let file;
     if (kind === "pdf") {
       const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
       if (!jpeg || jpeg.size < 2000) throw Object.assign(new Error("blank"), { code: "blank" });
-      const pdf = buildPdf([{ bytes: new Uint8Array(await jpeg.arrayBuffer()), width: canvas.width, height: canvas.height }], { title: book?.title || "Capiday" });
+      const pdf = buildPdf([{ bytes: new Uint8Array(await jpeg.arrayBuffer()), width: canvas.width, height: canvas.height }], { title: book?.title || "Capiday", producer: brandPref() !== "none" });
       file = new File([pdf], `${base}.pdf`, { type: "application/pdf" });
     } else {
       const png = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
@@ -6595,7 +6639,7 @@ function studioTools() {
       label: "tool.paper",
       value: page.backdrop ? t("backdrop.on") : t("template." + (page.template || "minimal")),
       body: () =>
-        `${backdropHTML(page)}<div class="scene-head paper-head"><b>${t("paper.title")}</b></div><div class="paper-grid">${features.templates.map((template) => `<button data-action="${paperAction}" data-template="${template.id}" class="paper-option ${!/^(scene|photo):/.test(page.backdrop || "") && page.template === template.id ? "selected" : ""}" aria-pressed="${!/^(scene|photo):/.test(page.backdrop || "") && page.template === template.id}"><span class="paper-swatch journal-canvas ${template.id}" aria-hidden="true"></span>${t("template." + template.id)}</button>`).join("")}</div>`,
+        backdropHTML(page, "backdrop", { papers: `<div class="scene-head paper-head"><b>${t("paper.title")}</b></div><div class="paper-grid">${features.templates.map((template) => `<button data-action="${paperAction}" data-template="${template.id}" class="paper-option ${!/^(scene|photo):/.test(page.backdrop || "") && page.template === template.id ? "selected" : ""}" aria-pressed="${!/^(scene|photo):/.test(page.backdrop || "") && page.template === template.id}"><span class="paper-swatch journal-canvas ${template.id}" aria-hidden="true"></span>${t("template." + template.id)}</button>`).join("")}</div>` }),
     },
     {
       id: "mood",
@@ -6906,24 +6950,51 @@ function todayPicks() {
 function backdrops() {
   return (catalog.scenes || []).filter((scene) => !scene.retired);
 }
-function backdropHTML(page, action = "backdrop") {
+// Round 11 (EXP-PAPER-TABS): five tabs — 原创纸品 / Originals first, then
+// 基础纸张 (no background: the page's own paper, and in the Studio the paper
+// styles), 纯色, 渐变, 图片 (照片氛围 and 可爱图案). Every background and its id
+// are kept; a page's current choice opens its own tab. Retired backgrounds
+// stay readable on old pages and are not offered (as before).
+const ORIGINALS_TAB = true; // false: Build 20 without the Originals (no empty tab)
+let bgTabChoice = ""; // the tab last chosen in this session
+const BG_TABS = ["orig", "paper", "solid", "gradient", "image"];
+function bgTabOf(reference) {
+  if (!reference) return "paper";
+  if (Originals.isOriginal(reference)) return ORIGINALS_TAB ? "orig" : "";
+  if (reference.startsWith("photo:")) return "image";
+  const scene = (catalog.scenes || []).find((x) => `scene:${x.id}` === reference);
+  return scene?.collection === "solid" ? "solid" : scene?.collection === "color" ? "gradient" : scene ? "image" : "";
+}
+function backdropHTML(page, action = "backdrop", { papers = "" } = {}) {
   const en = languageCode() === "en";
   const current = /^(scene|photo):/.test(page.backdrop || "") ? page.backdrop : "";
   const option = (reference, inner, label) =>
     `<button class="backdrop-option ${current === reference && !Originals.isOriginal(reference) ? "selected" : ""}" data-action="${action}" data-backdrop="${esc(reference)}" aria-pressed="${current === reference}" aria-label="${esc(label)}">${inner}</button>`;
   const thumb = (reference) => `<img src="${esc(safePhoto(reference))}" alt="" loading="lazy">`;
   const photoMood = libraryPhotos().filter((photo) => photo.backdrop);
-  const groups = [
-    photoMood.length ? `<h4>${t("backdrop.photos")}</h4><div class="backdrop-row">${photoMood.map((photo) => option(`photo:${photo.id}`, thumb(`photo:${photo.id}`), sceneName(photo))).join("")}</div>` : "",
-    // Round 11: the Originals' collections are shown by originalsPickerHTML.
-    ...(catalog.sceneCollections || []).filter((c) => !c.original).map((c) => {
-      const items = backdrops().filter((scene) => scene.collection === c.id);
-      return items.length
-        ? `<h4>${esc(en ? c.nameEn : c.nameZh)}</h4><div class="backdrop-row">${items.map((scene) => option(`scene:${scene.id}`, thumb(`scene:${scene.id}`), sceneName(scene))).join("")}</div>`
-        : "";
-    }),
-  ];
-  return `<section class="backdrop-picker"><div class="scene-head"><b>${t("backdrop.title")}</b><small>${t("backdrop.note")}</small></div><div class="backdrop-row backdrop-row-none">${option("", `<span class="backdrop-none">${t("backdrop.none")}</span>`, t("backdrop.none"))}</div>${originalsPickerHTML(current, action)}${groups.join("")}</section>`;
+  const collection = (id) => {
+    const c = (catalog.sceneCollections || []).find((x) => x.id === id);
+    const items = backdrops().filter((scene) => scene.collection === id);
+    return c && items.length ? `<h4>${esc(en ? c.nameEn : c.nameZh)}</h4><div class="backdrop-row">${items.map((scene) => option(`scene:${scene.id}`, thumb(`scene:${scene.id}`), sceneName(scene))).join("")}</div>` : "";
+  };
+  // Collections not named here (none today) still show, under 图片.
+  const named = new Set(["solid", "color", "pattern"]);
+  const others = (catalog.sceneCollections || []).filter((c) => !c.original && !named.has(c.id)).map((c) => collection(c.id));
+  const panels = {
+    orig: ORIGINALS_TAB ? originalsPickerHTML(current, action) : "",
+    paper: `<div class="backdrop-row backdrop-row-none">${option("", `<span class="backdrop-none">${t("backdrop.none")}</span>`, t("backdrop.none"))}</div><p class="bg-tab-note">${t("bgtab.paperNote")}</p>${papers}`,
+    solid: collection("solid"),
+    gradient: collection("color"),
+    image: [photoMood.length ? `<h4>${t("backdrop.photos")}</h4><div class="backdrop-row">${photoMood.map((photo) => option(`photo:${photo.id}`, thumb(`photo:${photo.id}`), sceneName(photo))).join("")}</div>` : "", collection("pattern"), ...others].join(""),
+  };
+  const tabs = BG_TABS.filter((k) => panels[k]);
+  // The tab of the page's background. With none: the tab last chosen here;
+  // else, in the Studio (where the paper styles are), 基础纸张 — the page's
+  // own paper is what it has; elsewhere 原创纸品.
+  const chosen = current && tabs.includes(bgTabOf(current)) ? bgTabOf(current) : tabs.includes(bgTabChoice) ? bgTabChoice : papers ? "paper" : tabs[0];
+  const tabBar = `<div class="bg-tabs" role="tablist" aria-label="${esc(t("backdrop.title"))}">${tabs.map((k) => `<button class="bg-tab" role="tab" id="bg-tab-${k}" data-action="bg-tab" data-tab="${k}" aria-selected="${k === chosen}" aria-controls="bg-panel-${k}">${t("bgtab." + k)}</button>`).join("")}</div>`;
+  const body = tabs.map((k) => `<div class="bg-panel bg-panel-${k}" id="bg-panel-${k}" role="tabpanel" data-bg-panel="${k}" aria-labelledby="bg-tab-${k}"${k === chosen ? "" : " hidden"}>${panels[k]}</div>`).join("");
+  return `<section class="backdrop-picker"><div class="scene-head"><b>${t("backdrop.title")}</b><small>${t("backdrop.note")}</small></div>${tabBar}${body}</section>`;
 }
 // Round 11 · Capiday Originals / 开铺原创纸品: the 12 papers, by series, as
 // same-shape (4:5) thumbnails drawn like the page; all free.
@@ -7136,7 +7207,7 @@ const QUICK_ALSO_LABEL = { video: "add.video", voice: "add.sound", layout: "mode
 const QUICK_ALSO_GLYPH = { video: "video", voice: "sound", layout: "layout" };
 // V10.96 · 拍照 is its own action (the camera at once), not a way to pick.
 function quickAlsoHTML() {
-  return `<div class="quick-also" role="group" aria-label="${t("quick.also")}"><span>${t("quick.also")}</span><button class="quick-camera" data-action="quick-camera">${uiIcon("camera")}${t("quick.camera")}</button>${QUICK_ALSO.map((w) => `<button data-action="quick-way" data-way="${w}" aria-pressed="${quick.way === w}">${uiIcon(QUICK_ALSO_GLYPH[w])}${t(QUICK_ALSO_LABEL[w])}</button>`).join("")}</div>`;
+  return `<div class="quick-also" role="group" aria-label="${t("quick.also")}"><span>${t("quick.also")}</span><button class="quick-camera" data-action="quick-camera">${uiIcon("camera")}${t("quick.camera")}</button>${QUICK_ALSO.map((w) => `<button data-action="quick-way" data-way="${w}" aria-pressed="${quick.way === w}">${uiIcon(QUICK_ALSO_GLYPH[w])}${t(QUICK_ALSO_LABEL[w])}</button>`).join("")}</div><button class="text-button quick-backfill" data-action="backfill" data-date="${addDays(dateKey(), -1)}">${t("home.backfillShort")} ›</button>`;
 }
 function lastQuickWay() {
   try {
@@ -9259,7 +9330,7 @@ function openJot({ from = "free", draftId = "", fresh = false } = {}) {
       .then(() => {
         if (page === "jot" && jot?.id === draft.id) render();
       });
-  if (from === "say") startTake("jot");
+  if (from === "say" || from === "voice") startTake("jot");
   // V10.108 (CAP-039): only with a mouse / trackpad. On an iPhone a field
   // focused by the page gets no keyboard, yet it counted as typing — the
   // page was laid out for a keyboard that was not there.
@@ -9323,7 +9394,7 @@ async function continueDraft(draftId, from) {
     render();
     logEvent("jot_prompt_added", {});
   } else if (asked && draft.prompt && draft.prompt.id !== asked.id) toast(t("drafts.keptPrompt"));
-  if (from === "say") startTake("jot");
+  if (from === "say" || from === "voice") startTake("jot");
 }
 // ---------- V10.109 · 草稿 / Drafts (Home's 继续创作, and the list) ----------
 // Quiet: shown only when there is a draft, under the photo journal card.
@@ -9714,8 +9785,14 @@ function layoutReflectionPage(m) {
   // and the whole group sits at the page's optical centre.
   // (The same test the page is drawn with: canvas.mjs voiceFocusPage.)
   const focusVoice = Boolean(voice && !visuals.length && voiceFocusPage({ ...m, title: text }));
-  const voiceScale = focusVoice ? (tall ? 1.55 : aspect > 0.95 ? 1.2 : 1.35) : 1;
-  const voiceH = voice ? pct((focusVoice ? 0.17 : 0.13) * voiceScale) : 0;
+  // Round 11 (VQA-R10-5, Founder: the player looked small on a voice-only
+  // page): larger on every shape, most on 9:16 (was 1.55 / 1.35 / 1.2).
+  const voiceScale = focusVoice ? (tall ? 1.85 : aspect > 0.95 ? 1.25 : 1.45) : 1;
+  // Round 11 (VQA-R10-D1): the room kept for the player is the height it is
+  // drawn at (measured: 0.148 of the page's width for the card, 0.152 × its
+  // scale for the voice-only player), so the one-page try no longer pushes it
+  // onto the date or the paper's edge (it kept 0.13, the card is ~0.148).
+  const voiceH = voice ? pct((focusVoice ? 0.155 : 0.15) * voiceScale) : 0;
   const gapV = words && voice ? (focusVoice ? (tall ? 5 : 5.5) : tall ? 3 : 4) : 0;
   const bs = bookOfPage(m)?.bookStyle || {};
   let aH = 0;
@@ -9747,7 +9824,11 @@ function layoutReflectionPage(m) {
     // Measured a little narrower than it is drawn: on a small phone a line
     // that only just fits the 1000-px measure can wrap (QA, 375 wide).
     const mw = width / 1.04;
-    const roomWith = (share) => avail - gapV - voiceH - (visuals.length ? avail * share + gapM : 0);
+    // Round 11 (VQA-R10-D1): the pictures never go under their least height
+    // (below), so the words' room counts that height, not a smaller share
+    // they would not really give up.
+    const leastMedia = paperSafe ? 10 : 18;
+    const roomWith = (share) => avail - gapV - voiceH - (visuals.length ? Math.max(avail * share, leastMedia) + gapM : 0);
     const pick = (room, list = sizes) => list.find((s) => {
       const h = pct(reflectWordsWidths(text, s, mw, font, weight, REFLECT.aLine));
       const lines = h / pct((s / 320) * REFLECT.aLine);
@@ -9821,6 +9902,11 @@ function layoutReflectionPage(m) {
     ({ boxes, height: mediaH } = reflectMediaRows(visuals.map((l) => reflectVisualShape(l, m, aspect).aspect), high, wide, aspect));
   }
   const group = qH + 2 * gapQ + mediaH + (visuals.length && (words || voice) ? gapM : 0) + aH + gapV + voiceH;
+  // Round 11 (VQA-R10-D1): the pictures keep a least height even when the
+  // room left is smaller, so the whole group (with the player under it) could
+  // reach the date or the paper's edge while the words alone "fitted". Words
+  // that make the group taller than the room do not fit: some go on.
+  if (words && aH > 0 && group > bottom - top + 0.5) fits = false;
   // Above the middle when there is room to spare (a page's optical centre);
   // from the top when the answer fills the page.
   let y = top + Math.max(0, (bottom - top - group) * (tall ? 0.4 : 0.42));
@@ -11292,9 +11378,38 @@ function settlePaper(p) {
 // Whether the page has content over its Original paper's decorations. The
 // words and photo a day page / text page / photo page draw in fixed places are
 // counted where they are drawn (approximately).
-function paperOverlap(p, dayPage = p === editor) {
+// Round 11 (functional QA P2-1: the note appeared on the App's own long
+// pages where nothing touched the art — the estimate of a text page's words
+// was a fixed, too-large box): where the page is on screen, what is really
+// drawn is measured — each line of words (not its box) and each picture or
+// player — against the art's boxes. The estimate stays for a page not shown.
+function inkOverPaper(canvasEl, p) {
+  const paper = Originals.originalOf(p?.backdrop);
+  if (!paper || !canvasEl) return null;
+  const P = canvasEl.getBoundingClientRect();
+  if (!(P.width > 20 && P.height > 20)) return null;
+  const zones = Originals.decoZones(paper, P.width / P.height);
+  const pct = (r) => ({ l: ((r.left - P.left) / P.width) * 100, r: ((r.right - P.left) / P.width) * 100, t: ((r.top - P.top) / P.height) * 100, b: ((r.bottom - P.top) / P.height) * 100 });
+  const boxes = [];
+  const walker = document.createTreeWalker(canvasEl, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!n.textContent.trim() || n.parentElement?.closest(".orig-paper, .folio-layer, [hidden], [aria-hidden='true']")) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1) boxes.push(pct(r));
+  }
+  for (const el of canvasEl.querySelectorAll(".photo-layer, .video-layer, .audio-ticket")) {
+    if (el.closest(".orig-paper")) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width > 1 && r.height > 1) boxes.push(pct(r));
+  }
+  return boxes.some((b) => zones.some((z) => b.l < z.r && b.r > z.l && b.t < z.b && b.b > z.t));
+}
+function paperOverlap(p, dayPage = p === editor, canvasEl = null) {
   const paper = Originals.originalOf(p?.backdrop);
   if (!paper) return false;
+  const seen = inkOverPaper(canvasEl, p);
+  if (seen !== null) return seen;
   const aspect = pageAspectOf(p);
   if (Originals.overDecorations(p.layers, paper, aspect, paperMeasure(p), isFolio)) return true;
   const fixed = [];
@@ -11349,7 +11464,7 @@ function paintBackdropPreview() {
   // Round 11: content over an Original's decorations is said, never moved.
   const note = dialog.querySelector(".bg-orig-note");
   if (note) {
-    const over = paperOverlap(copy, !bgSheet.pageId);
+    const over = paperOverlap(copy, !bgSheet.pageId, paper.querySelector(".journal-canvas"));
     note.hidden = !over;
     note.textContent = over ? t(copy.layoutEdited ? "orig.overlapEdited" : "orig.overlap") : "";
   }
@@ -12015,7 +12130,7 @@ function rememberShare(bookId, o) {
     return next;
   });
 }
-function openShareSheet(bookId, { keep = false } = {}) {
+function openShareSheet(bookId, { keep = false, out = "" } = {}) {
   const book = state().books.find((b) => b.id === bookId);
   if (!book) return;
   if (!bookSharePages(state(), bookId).length) return toast(t("bookShare.empty"));
@@ -12023,6 +12138,9 @@ function openShareSheet(bookId, { keep = false } = {}) {
     const o = shareOptsOf(book);
     shareSel = { book: bookId, mode: "all", picked: new Set(shareablePages(bookId, o).map(sharePageKey)), o };
   }
+  // Round 11 (SB-R10-10): 「整本书做成 PDF」 in the reader opens with PDF chosen
+  // (it opened on the last choice, often 回忆卡片, and its button made cards).
+  if (out && shareSel.o.out !== out) shareSel.o = { ...shareSel.o, out };
   const o = shareSel.o;
   const pages = shareablePages(bookId, o);
   const range = dateRange(pages.length ? pages : bookSharePages(state(), bookId));
@@ -12061,8 +12179,8 @@ function openShareSheet(bookId, { keep = false } = {}) {
         const r = dateRange(list);
         return r.from === r.to ? when(r.from) : `${when(r.from)} – ${when(r.to)}`;
       };
-      go = `<p class="share-note pdf-parts-note" role="note">${esc(t("share.pdfParts", { count, max: MAX_SHARE_PAGES, parts: parts.length }))}</p><div class="pdf-parts">${parts.map((list, k) => `<button class="${k ? "secondary" : "primary"} full-width" data-action="share-pdf" data-book="${esc(book.id)}" data-part="${k}"><b>${esc(t("share.pdfPart", { n: k + 1, total: parts.length, count: list.length }))}</b><small>${esc(partSpan(list))}</small></button>`).join("")}</div><p class="share-note">${t("share.pdfNote")}</p>`;
-    } else go = `<button class="primary full-width" data-action="share-pdf" data-book="${esc(book.id)}" ${count ? "" : "disabled"}>${esc(pick ? t("share.pdfPicked", { count }) : t("share.pdfAll", { count }))}</button><p class="share-note">${t("share.pdfNote")}</p>`;
+      go = `<p class="share-note pdf-parts-note" role="note">${esc(t("share.pdfParts", { count, max: MAX_SHARE_PAGES, parts: parts.length }))}</p><div class="pdf-parts">${parts.map((list, k) => `<button class="${k ? "secondary" : "primary"} full-width" data-action="share-pdf" data-book="${esc(book.id)}" data-part="${k}"><b>${esc(t("share.pdfPart", { n: k + 1, total: parts.length, count: list.length + 1 }))}</b><small>${esc(partSpan(list))}</small></button>`).join("")}</div><p class="share-note">${t("share.pdfNote")}</p>`;
+    } else go = `<button class="primary full-width" data-action="share-pdf" data-book="${esc(book.id)}" ${count ? "" : "disabled"}>${esc(pick ? t("share.pdfPicked", { count: count + 1, picked: count }) : t("share.pdfAll", { count: count + 1 }))}</button><p class="share-note">${t("share.pdfNote")}</p>`;
   } else {
     // What a link WOULD carry (made on the phone, nothing uploaded): only the
     // chosen pages and the media they use; stories and voices stay private.
@@ -12131,7 +12249,7 @@ async function bookPdfPage(pages, i, o, { brand = "none", onMissingPicture } = {
   // QA r3 (CAP-139): with 日期 on, every page carries its date (a page
   // that shows no date of its own gets a small one in the corner).
   if (!o.hideDate && !pageShowsDate(copy)) stampPageDate(canvas, new Date(`${date}T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "short", day: "numeric" }));
-  canvas.brandMark = brand !== "none" ? await stampBrandMark(canvas, await paperOf(copy, { ...opts, onMissingPicture: undefined }, canvas), brand) : { placed: false, mode: "none", reason: "none" };
+  canvas.brandMark = brand !== "none" ? await stampBrandMark(canvas, await paperOf(copy, { ...opts, onMissingPicture: undefined }, canvas), brand, { keepPx: paperKeepPx(copy, canvas.width, canvas.height) }) : { placed: false, mode: "none", reason: "none" };
   return canvas;
 }
 async function drawCard(p, o, { hd = true } = {}) {
@@ -12140,7 +12258,7 @@ async function drawCard(p, o, { hd = true } = {}) {
   const pageCanvas = await renderJournalCanvas(copy, opts);
   const card = Creative.cardCanvas(pageCanvas, o.ratio, { hd });
   const brand = brandPref();
-  card.brandMark = brand !== "none" ? await stampBrandMark(card, Creative.cardCanvas(await paperOf(copy, opts, pageCanvas), o.ratio, { hd }), brand) : { placed: false, mode: "none", reason: "none" };
+  card.brandMark = brand !== "none" ? await stampBrandMark(card, Creative.cardCanvas(await paperOf(copy, opts, pageCanvas), o.ratio, { hd }), brand, { keepPx: paperKeepPx(copy, pageCanvas.width, pageCanvas.height, card.pageRect) }) : { placed: false, mode: "none", reason: "none" };
   return card;
 }
 let cardResult = null; // { files: File[], urls: string[] }
@@ -12166,7 +12284,7 @@ async function makeCards(sel) {
   $("#choose-dialog").close();
   dialog.showModal();
   const jpg = sel.o.fmt === "jpg";
-  const base = `Capiday-${book.title.replace(/[\\/:*?"<>|]+/g, "").slice(0, 30) || "card"}`;
+  const base = shareName(book.title.replace(/[\\/:*?"<>|]+/g, "").slice(0, 30), brandPref(), "card");
   const files = [];
   try {
     for (let i = 0; i < list.length; i++) {
@@ -12218,7 +12336,7 @@ async function shareFiles(files, title) {
   for (const file of files) {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(file);
-    link.download = /^[\w .()-]+\.\w+$/.test(file.name) ? file.name : `Capiday-${dateKey()}-${files.indexOf(file) + 1}.${file.name.split(".").pop()}`;
+    link.download = /^[\w .()-]+\.\w+$/.test(file.name) ? file.name : `${shareName("", brandPref())}-${files.indexOf(file) + 1}.${file.name.split(".").pop()}`;
     link.hidden = true;
     document.body.append(link);
     link.click();
@@ -12350,7 +12468,7 @@ async function makeFilm(sel) {
       },
     });
     const ext = blob.type.includes("mp4") ? "mp4" : "webm";
-    const file = new File([blob], `Capiday-${book.title.replace(/[\\/:*?"<>|]+/g, "").slice(0, 30) || "film"}.${ext}`, { type: blob.type });
+    const file = new File([blob], `${shareName(book.title.replace(/[\\/:*?"<>|]+/g, "").slice(0, 30), brandPref(), "film")}.${ext}`, { type: blob.type });
     logEvent("cs_film", { pages: plan.segments.length, seconds: Math.round(plan.total) });
     dialog.close();
     openFilmResult(file, sel);
@@ -12468,8 +12586,8 @@ async function shareBook(bookId, { only = null, opts = null, part = null } = {})
       $("#export-progress").style.width = `${Math.round(((i + 1) / pages.length) * 100)}%`;
       $("#export-time").textContent = t("bookShare.progress", { now: i + 1, total: pages.length });
     }
-    const pdf = buildPdf(images, { title: book.title });
-    const name = `Capiday-${book.title.replace(/[\\/:*?"<>|]+/g, "").slice(0, 40) || "book"}${part ? `-${part.n}` : ""}.pdf`;
+    const pdf = buildPdf(images, { title: book.title, producer: brand !== "none" });
+    const name = `${shareName(book.title.replace(/[\\/:*?"<>|]+/g, "").slice(0, 40), brand, "book")}${part ? `-${part.n}` : ""}.pdf`;
     const file = new File([pdf], name, { type: "application/pdf" });
     dialog.close();
     // V10.114 (CAP-077): the PDF is made; the share sheet is the person's now.
@@ -12478,7 +12596,8 @@ async function shareBook(bookId, { only = null, opts = null, part = null } = {})
     busyMedia = false;
     // QA r3 (CAP-077): the file is made — said now, even if the share sheet
     // never answers (the result below replaces this line when it does).
-    toast(t("bookShare.made", { name: book.title, count: pages.length }) + (skipped ? ` ${t("bookShare.skipped", { count: skipped })}` : "") + (missingPics ? ` ${t("bookShare.missingPics", { count: missingPics })}` : ""));
+    // Round 11 (SB-R10-13): the count is the file's pages, the cover included.
+    toast(t("bookShare.made", { name: book.title, count: images.length }) + (skipped ? ` ${t("bookShare.skipped", { count: skipped })}` : "") + (missingPics ? ` ${t("bookShare.missingPics", { count: missingPics })}` : ""));
     let how = "saved";
     if (navigator.canShare?.({ files: [file] })) {
       try {
@@ -12492,7 +12611,7 @@ async function shareBook(bookId, { only = null, opts = null, part = null } = {})
       const link = document.createElement("a");
       link.href = URL.createObjectURL(file);
       // Some browsers drop non-Latin download names; the PDF keeps the title.
-      link.download = /^[\w .()-]+\.pdf$/.test(name) ? name : `Capiday-book-${dateKey()}.pdf`;
+      link.download = /^[\w .()-]+\.pdf$/.test(name) ? name : brand === "none" ? `${dateKey()}.pdf` : `Capiday-book-${dateKey()}.pdf`;
       link.hidden = true;
       document.body.append(link);
       link.click();
@@ -15132,6 +15251,27 @@ async function action(target) {
     }
     return;
   }
+  // Round 11 (QA-R10-4): a page of the preview — a line on it, or left out.
+  if (actionName === "memory-append-page" && memoryStudio?.step === "append") return appendPageSheet(target.dataset.key);
+  if (["memory-append-line", "memory-append-drop", "memory-append-keep"].includes(actionName) && memoryStudio?.step === "append") {
+    const pv = memoryStudio.preview;
+    const key = target.dataset.key;
+    if (actionName === "memory-append-line") {
+      const text = String($("#choose-dialog [data-mem-line]")?.value || "").trim();
+      const lines = { ...(pv.choices.lines || {}) };
+      if (text) lines[key] = text;
+      else delete lines[key];
+      $("#choose-dialog").close();
+      rechooseAppend({ lines });
+      return toast(t(text ? "ms.lineSaved" : "ms.lineCleared"));
+    }
+    const drop = new Set(pv.choices.drop || []);
+    if (actionName === "memory-append-drop") drop.add(key);
+    else drop.delete(key);
+    $("#choose-dialog").close();
+    rechooseAppend({ drop: [...drop] });
+    return toast(t(actionName === "memory-append-drop" ? "ms.appendDropped" : "ms.appendPutBackDone"));
+  }
   if (actionName === "memory-append-dup" && memoryStudio?.step === "append") return rechooseAppend({ dup: target.dataset.how === "import" ? "import" : "skip" });
   if (actionName === "memory-append-confirm") return commitAppend();
   if (actionName === "memory-append-cancel") {
@@ -15885,7 +16025,17 @@ async function action(target) {
       toast(t("shelf.moved"));
     }
   }
-  if (actionName === "book-share") openShareSheet(target.dataset.book);
+  // Round 11 (EXP-PAPER-TABS): a tab of the background picker (no re-render).
+  if (actionName === "bg-tab") {
+    const picker = target.closest(".backdrop-picker");
+    bgTabChoice = target.dataset.tab;
+    if (picker) {
+      for (const tab of picker.querySelectorAll(".bg-tab")) tab.setAttribute("aria-selected", String(tab === target));
+      for (const panel of picker.querySelectorAll("[data-bg-panel]")) panel.hidden = panel.dataset.bgPanel !== bgTabChoice;
+    }
+    return;
+  }
+  if (actionName === "book-share") openShareSheet(target.dataset.book, { out: target.dataset.out || "" });
   if (actionName === "share-scope") {
     if (!shareSel) return;
     shareSel.mode = target.dataset.scope === "pick" ? "pick" : "all";
@@ -16430,8 +16580,12 @@ async function action(target) {
       settlePaper(p);
     });
     // Round 11: content over an Original's decorations stays where it is; say so.
+    // (measured once the page is drawn again with its new paper)
     const now = activePage();
-    if (now && paperOverlap(now, isDayPage())) toast(t(now.layoutEdited ? "orig.overlapEdited" : "orig.overlap"));
+    if (now && Originals.originalOf(now.backdrop))
+      requestAnimationFrame(() => {
+        if (activePage() === now && paperOverlap(now, isDayPage(), $("#journal-canvas"))) toast(t(now.layoutEdited ? "orig.overlapEdited" : "orig.overlap"));
+      });
   }
   if (actionName === "bg-preview") return previewBackdrop(target.dataset.backdrop);
   if (actionName === "bg-apply") return applyBackdropSheet();
@@ -16465,6 +16619,8 @@ async function action(target) {
   }
   // V10.80 · 自己写 and 每日一问 open 快速记录.
   if (actionName === "today-write") return openJot({ from: "free" });
+  // Round 11: 录一段 — the 写一句 page with the recorder already started.
+  if (actionName === "today-voice") return openJot({ from: "voice" });
   if (actionName === "prompt-write") return openJot({ from: "prompt" });
   if (actionName === "prompt-say") return openJot({ from: "say" });
   if (actionName === "prompt-next") {
@@ -16477,18 +16633,18 @@ async function action(target) {
   if (actionName.startsWith("jotdraft") || actionName.startsWith("jot-choice-")) return draftsAction(actionName, target);
   if (actionName.startsWith("jot-") || actionName.startsWith("take-")) return jotAction(actionName, target);
   if (["stamps-open", "stamp-calendar", "week-open"].includes(actionName)) return stampsAction(actionName, target);
-  if (actionName === "today-photos" || actionName === "today-write" || actionName === "today-draw") {
+  if (actionName === "today-photos" || actionName === "today-camera" || actionName === "today-write" || actionName === "today-draw") {
     // Home's "what's worth keeping today?": start straight away, no sheet.
     quickOpenedAt = Date.now();
     quickTaps = 1;
-    const way = actionName === "today-photos" ? "photo" : actionName === "today-draw" ? "draw" : "write";
+    const way = actionName === "today-photos" || actionName === "today-camera" ? "photo" : actionName === "today-draw" ? "draw" : "write";
     // V10.79: photos chosen before but not yet put into a journal — the same
     // photos come back, with the question still to answer.
     if (way === "photo" && pendingPhotos) return choosePhotoBook();
     logEvent("quick_open", { way, from: "home" });
     // 照片手帐 asks which journal after the photos (V10.79) — none is chosen
     // for the person here. 随手写 / 手绘 keep their journal as before.
-    quick = { date: dateKey(), book: way === "photo" ? "" : lastQuickBook() || todayEntry()?.bookId || state().books[0]?.id || "daily", way, photo: "mine", fromHome: true };
+    quick = { date: dateKey(), book: way === "photo" ? "" : lastQuickBook() || todayEntry()?.bookId || state().books[0]?.id || "daily", way, photo: "mine", fromHome: true, ...(actionName === "today-camera" ? { source: "camera" } : {}) };
     quickSession = { started: quickOpenedAt, taps: 1, shuffles: 0 };
     await startQuickRecord();
     return;
@@ -19564,6 +19720,15 @@ function brandPref() {
     return BRAND_DEFAULT;
   }
 }
+// Round 11 (SB-R10-12): with the share mark set to None the file carries no
+// Capiday either: it is named after the journal (or the day) alone, and a PDF
+// has no Producer line. The person's own paper — an Original included — is
+// part of their page and is not touched.
+function shareName(base, brand = brandPref(), fallback = "") {
+  const clean = String(base || "").replace(/[\\/:*?"<>|]+/g, "").trim();
+  if (brandModeOf(brand) === "none") return clean || dateKey();
+  return `Capiday-${clean || fallback || dateKey()}`;
+}
 function setBrandPref(mode) {
   try {
     localStorage.setItem(BRAND_KEY, brandModeOf(mode));
@@ -21107,13 +21272,8 @@ async function fillPeaks(clipId, blob) {
   if (editor && patch(editor)) {
     for (const snapshot of [...history, ...future]) patch(snapshot); // undo / redo keep the same waveform
     scheduleDraft();
-    // Only the bars are redrawn, in place: re-rendering the page would replace
-    // the <audio> element and cut off a sound that is already playing.
-    const pages = [editor, ...(editor.moments || [])];
-    for (const layer of pages.flatMap((pg) => pg.layers || []).filter((l) => l.clipId === clipId)) {
-      const wave = document.querySelector(`[data-layer="${CSS.escape(layer.id)}"] .audio-wave`);
-      if (wave) wave.innerHTML = Voice.peaksOf({ peaks }).map((v) => `<i style="--h:${Math.round(v * 100)}%"></i>`).join("");
-    }
+    // (Round 11, CAP-299: the measured loudness is kept with the clip, as
+    // before, but no card draws it, so nothing on the page is redrawn.)
     return;
   }
   try {
@@ -22023,8 +22183,9 @@ for (const type of ["timeupdate", "seeked", "ended", "emptied", "loadedmetadata"
       const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
       const shown = layer.querySelector(".audio-now");
       if (shown) shown.textContent = Voice.clock(now);
-      const lit = Voice.playedBars(now, duration);
-      layer.querySelectorAll(".audio-wave i").forEach((bar, i) => bar.classList.toggle("on", i < lit));
+      // Round 11 (CAP-299): the card's plain bar (no drawn waveform).
+      const bar = layer.querySelector(".audio-bar");
+      if (bar) bar.style.setProperty("--p", `${duration ? Math.round(Math.min(1, now / duration) * 1000) / 10 : 0}%`);
       // Round 10 (phase C): the voice-only page's bar follows (not while a finger moves it).
       const seek = layer.querySelector(".audio-seek");
       const total = duration || Number(seek?.dataset.duration) || 0;
@@ -22889,21 +23050,40 @@ function buildAppendPreview(items, targetId, written = [], choices = {}) {
       pages.push({ date: day.date, moment: m, chosen: true });
     }
   });
-  const included = [...dated, ...(und && und !== "skip" ? undated : [])];
+  // Round 11 (QA-R10-4): the preview can be adjusted before anything is
+  // written — a line on a page, a page left out (and put back) — with the
+  // same 补一句 sheet as a new journal. Kept as choices, so a page keeps its
+  // line and its place when the undated / duplicate choices make it again.
+  // Still only in memory (nothing is saved until 确认导入).
+  const pageKey = (m) => [...(m.layers || []).filter((l) => l.kind === "photo" && l.mediaRef && !l.gen && !l.deco).map((l) => l.mediaRef), ...(m.media || []).map((c) => c.source)].filter(Boolean).join("|");
+  const lines = choices.lines && typeof choices.lines === "object" ? choices.lines : {};
+  const drop = new Set(Array.isArray(choices.drop) ? choices.drop : []);
+  for (const p of pages) {
+    p.key = pageKey(p.moment);
+    if (lines[p.key]) {
+      p.moment.title = lines[p.key];
+      layoutStoryPage(p.moment, false, p.date);
+    }
+  }
+  const dropped = pages.filter((p) => drop.has(p.key));
+  const kept = pages.filter((p) => !drop.has(p.key));
+  const droppedRefs = new Set(dropped.flatMap((p) => p.key.split("|")));
+  const included = [...dated, ...(und && und !== "skip" ? undated : [])].filter((i) => !droppedRefs.has(i.ref));
   return {
     targetId,
     targetTitle: target?.title || "",
     items,
     written: [...written],
-    choices: { dup: dupHow, undated: und },
+    choices: { dup: dupHow, undated: und, lines: { ...lines }, drop: [...drop] },
     dup,
     undated,
     near,
     included,
-    pages,
-    from: pages[0]?.date || "",
-    to: pages.at(-1)?.date || "",
-    ready: !(undated.length && !und) && pages.length > 0,
+    pages: kept,
+    dropped,
+    from: kept[0]?.date || "",
+    to: kept.at(-1)?.date || "",
+    ready: !(undated.length && !und) && kept.length > 0,
   };
 }
 // 加进: one write. The journal must still be there; a page already in it (a
@@ -23012,6 +23192,24 @@ async function cancelAppend({ ask = true } = {}) {
   logEvent("memory_append_cancel", { pages: pv.pages.length });
   return true;
 }
+// Round 11 (QA-R10-4): the 补一句 sheet of a new journal's page, for a page
+// of the 导入已有手帐 preview (in memory: the line and the choice to leave the
+// page out are kept with the preview until 确认导入 or 不导入了).
+function appendPageSheet(key) {
+  const pv = memoryStudio?.step === "append" ? memoryStudio.preview : null;
+  if (!pv || appendSaving) return;
+  const out = (pv.dropped || []).find((p) => p.key === key);
+  const page = out || pv.pages.find((p) => p.key === key);
+  if (!page) return;
+  const list = out ? pv.dropped : pv.pages;
+  const n = list.filter((p) => p.date === page.date).indexOf(page) + 1;
+  const head = `<div class="choose-sheet mem-sheet mem-append-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${esc(t("ms.pageN", { date: memoryDayLabel(page.date), n }))}</h2><div class="mem-append-sheet-page"><span class="mem-page">${memoryPageThumb(page.moment)}</span></div>`;
+  const body = out
+    ? `<p class="s2-hint">${t("ms.appendOutWhy")}</p><button class="primary full-width" data-action="memory-append-keep" data-key="${esc(key)}">${t("ms.appendPutBack")}</button>`
+    : `<label class="mem-line"><span>${t("ms.addLine")}</span><textarea data-mem-line rows="3" maxlength="400" placeholder="${esc(t("ms.prompt1"))}">${esc(page.moment.title || "")}</textarea></label><p class="s2-hint">${t("ms.optional")} · ${t("ms.appendLineNote")}</p><button class="primary full-width" data-action="memory-append-line" data-key="${esc(key)}">${t("ms.lineSave")}</button><button class="text-button danger-text full-width" data-action="memory-append-drop" data-key="${esc(key)}">${t("ms.appendDrop")}</button>`;
+  $("#choose-dialog").innerHTML = `${head}${body}<button class="text-button" data-action="choose-close">${t("cancel")}</button></div>`;
+  if (!$("#choose-dialog").open) $("#choose-dialog").showModal();
+}
 // The journal it was going into is no longer there: another one, chosen.
 function retargetAppend(bookId) {
   const pv = memoryStudio?.step === "append" ? memoryStudio.preview : null;
@@ -23040,7 +23238,12 @@ function memoryAppendHTML(m, back) {
   const order = target?.pageOrder === "custom" && Array.isArray(target.customOrder) ? "Custom" : target?.pageOrder === "date-desc" ? "Desc" : "Date";
   const sk = m.skipped || {};
   const notes = [sk.liveLost ? t("live.lost", { count: sk.liveLost }) : "", sk.dup ? stampCount("ms.skipDup", sk.dup) : "", sk.big ? t("ms.skipBig", { count: sk.big, mb: MEMORY_VIDEO_MB }) : "", sk.failed ? stampCount("ms.skipFailed", sk.failed) : "", sk.missing ? stampCount("ms.skipMissing", sk.missing) : ""].filter(Boolean);
-  const dayHTML = days.map((d) => `<section class="mem-day"><header><b>${esc(memoryDayLabel(d.date))}</b><small>${stampCount("ms.dayPages", d.pages.length)}</small></header><div class="mem-pages">${d.pages.map((p) => `<span class="mem-page mem-page-preview"${p.chosen ? ' data-chosen="1"' : ""}>${memoryPageThumb(p.moment)}</span>`).join("")}</div></section>`).join("");
+  // Round 11 (QA-R10-4): a page in the preview opens the same 补一句 sheet
+  // (and 这一页不导入); pages left out are listed after, to put back.
+  const pageButton = (p, out = false) => `<button class="mem-page mem-page-preview${out ? " is-out" : ""}" data-action="memory-append-page" data-key="${esc(p.key)}"${p.chosen ? ' data-chosen="1"' : ""} aria-label="${esc(t(out ? "ms.appendPageOut" : "ms.appendPageOpen", { date: memoryDayLabel(p.date) }))}">${memoryPageThumb(p.moment)}</button>`;
+  const dayHTML =
+    days.map((d) => `<section class="mem-day"><header><b>${esc(memoryDayLabel(d.date))}</b><small>${stampCount("ms.dayPages", d.pages.length)}</small></header><div class="mem-pages">${d.pages.map((p) => pageButton(p)).join("")}</div></section>`).join("") +
+    (pv.dropped?.length ? `<section class="mem-day mem-append-out"><header><b>${esc(countT("ms.appendOutHead", pv.dropped.length))}</b><small>${t("ms.appendOutWhy")}</small></header><div class="mem-pages">${pv.dropped.map((p) => pageButton(p, true)).join("")}</div></section>` : "");
   const goneHTML = target ? "" : `<div class="mem-append-gone" role="alert"><p>${esc(t("ms.appendGone", { title }))}</p><button class="secondary" data-action="memory-append-other">${t("ms.appendOther")}</button></div>`;
   // Round 10: where, which days, how many new pages — before anything is written.
   const sum = `<dl class="mem-append-sum"><div><dt>${t("ms.sumTarget")}</dt><dd><b>${esc(bookName(title))}</b>${target ? `<button class="text-button" data-action="memory-append-other">${t("ms.sumChange")}</button>` : ""}</dd></div><div><dt>${t("ms.sumRange")}</dt><dd>${range ? esc(range) : t("ms.sumNone")}</dd></div><div><dt>${t("ms.sumPages")}</dt><dd><b>${esc(stampCount("ms.nPages", pv.pages.length))}</b></dd></div></dl>`;

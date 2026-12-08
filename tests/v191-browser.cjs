@@ -99,7 +99,10 @@ const first = (family) => String(family || "").split(",")[0].replace(/"/g, "").t
       check(`H ${L}: no brush font in the interface`, brush.length === 0, JSON.stringify(brush));
       // G · the person's own fonts are untouched.
       const own = await page.evaluate(() => { const el = document.querySelector(".ts-card .ts-title"); return el ? { inline: el.style.fontFamily, computed: getComputedStyle(el).fontFamily } : null; });
-      check(`G ${L}: today's card keeps the page's own title font (not a UI token)`, own && own.inline && own.computed === own.inline, JSON.stringify(own));
+      // Round 11 (EXP-HOME-STORY, Founder: 中英文混排的字体不协调): Home's card uses
+      // the one interface sans for Chinese and English; the page's own font
+      // stays on the page itself (the reader and the studio are not changed).
+      check(`G ${L}: today's card uses Home's one sans (no inline page font)`, own && !own.inline && /PingFang SC/.test(own.computed), JSON.stringify(own));
       await page.locator(".ts-card .ts-go, .ts-card .ts-open").first().tap();
       await page.waitForSelector("#phone.in-reader, .day-detail", { timeout: 10000 });
       await page.waitForTimeout(800);

@@ -112,7 +112,7 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
       const { page, errors, context } = await fresh(browser);
       const today = keyOf(0);
       // ------------------------------------------------ Today: 自己写 + 每日一问
-      check("首页：「自己写」入口", (await page.locator('[data-action="today-write"] b').innerText()) === "自己写");
+      check("首页：「写一句」入口（Round 11 四个快捷方式）", (await page.locator('[data-action="today-write"] b').innerText()) === "写一句");
       const q1 = await page.locator(".daily-prompt .dp-q").innerText();
       check("首页：每日一问显示题目和写一句 / 说一句 / 换一题", q1.length > 4 && (await page.locator(".daily-prompt [data-action=prompt-write]").count()) === 1 && (await page.locator(".daily-prompt [data-action=prompt-say]").count()) === 1 && (await page.locator(".daily-prompt [data-action=prompt-next]").count()) === 1);
       await page.locator('[data-action="prompt-next"]').tap();
@@ -127,7 +127,7 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
       await page.reload();
       await page.waitForSelector(".hero");
       // Round 8 (CAP-232): renamed Daily Reflection (今日灵感).
-      check("English: Write freely + Daily Reflection", (await page.locator('[data-action="today-write"] b').innerText()) === "Write freely" && /Daily Reflection/i.test(await page.locator(".daily-prompt .v9-kicker").innerText()));
+      check("English: Write + Daily Reflection", (await page.locator('[data-action="today-write"] b').innerText()) === "Write" && /Daily Reflection/i.test(await page.locator(".daily-prompt .v9-kicker").innerText()));
       check("English: buttons", (await page.locator(".daily-prompt").innerText()).includes("Write a line") && (await page.locator(".daily-prompt").innerText()).includes("Say it") && (await page.locator(".daily-prompt").innerText()).includes("Another one"));
       await page.evaluate(() => localStorage.setItem("little-days.language", "zh-CN"));
       await page.reload();
@@ -340,7 +340,7 @@ const notesText = (page) => page.locator("#wv-notes").innerText();
       await page.evaluate(() => localStorage.setItem("little-days.language", "en"));
       await page.reload();
       await page.waitForSelector(".hero");
-      check("English: today kept → Write a line (small button)", (await page.locator('.home-small [data-action="today-write"] b').innerText()) === "Write a line");
+      check("English: today kept → Write (small button)", (await page.locator('.home-small [data-action="today-write"] b').innerText()) === "Write");
       r = await lastReminder(page);
       check("English: the reminder text follows the app language", r?.body === "Anything you’d like to remember from today? Write a line or leave a quick voice note." && r.title === "Capiday");
       s = await read(page);

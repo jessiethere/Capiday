@@ -121,7 +121,7 @@ const shots = process.env.SHOTS || "";
 
       // 3 · The first page saved → the card, once.
       const save = async (name) => {
-        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="today-photos"]').first().tap()]);
+        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="today-photos"], .home-small [data-action="today-camera"]').first().tap()]);
         await chooser.setFiles(path.join(lib, `LD-photo-${name}.jpg`));
         await page.waitForSelector('[data-action="story-save"]');
         await page.locator('[data-action="story-save"]').tap();

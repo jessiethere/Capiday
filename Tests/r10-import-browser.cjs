@@ -572,12 +572,12 @@ const confirmBtn = (page) => page.locator('[data-action="memory-append-confirm"]
       check(`W ${lang} 375: the Home card is not clipped`, !home.length, home.join(" | "));
       if (lang === "en") {
         const card = await page.locator(".memory-hero").innerText();
-        check("W en: MULTI-DAY IMPORT · Start Import", /MULTI-DAY IMPORT/i.test(card) && /Start Import/.test(card), card);
+        check("W en: MULTI-DAY IMPORT · Turn your memories into pages · Import Memories (Round 11 copy)", /MULTI-DAY IMPORT/i.test(card) && /Turn your memories into pages/.test(card) && /Import Memories/.test(card), card);
       }
       await toMode(page);
       const mode = await fit(".mem-mode-option, .mem-mode-copy b, .mem-mode-copy small, .mem-mode h2");
       check(`W ${lang} 375: 导入到哪里？ is not clipped`, !mode.length, mode.join(" | "));
-      if (lang === "en") check("W en: Create a New Journal / Import into an Existing Journal", /Create a New Journal/.test(await page.locator(".mem-start").innerText()) && /Import into an Existing Journal/.test(await page.locator(".mem-start").innerText()));
+      if (lang === "en") check("W en: Where would you like to add your memories? · Create a New Journal / Add to an Existing Journal (Round 11 copy)", /Where would you like to add your memories\?/.test(await page.locator(".mem-start").innerText()) && /Create a New Journal/.test(await page.locator(".mem-start").innerText()) && /Add to an Existing Journal/.test(await page.locator(".mem-start").innerText()));
       check(`W ${lang} no page errors`, !errors.length, errors.join(" | "));
       await context.close();
     } catch (e) {

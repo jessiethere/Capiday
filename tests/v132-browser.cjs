@@ -91,6 +91,9 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
         await page.evaluate(() => document.querySelector("#choose-dialog").close());
         await page.locator('#navigation [data-page="home"]').tap();
         const yesterday = await page.evaluate(() => { const d = new Date(Date.now() - 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
+        // Round 11: 补记昨天 is in Home's 更多 (the record sheet).
+        await page.locator(".today-tile.moment-cta").tap();
+        await page.waitForSelector("#choose-dialog[open] .quick-sheet");
         await page.locator(`[data-action="backfill"][data-date="${yesterday}"]`).first().tap();
         await page.waitForSelector("#choose-dialog[open] .quick-sheet");
         await page.locator('#choose-dialog .quick-also [data-way="video"]').tap();

@@ -100,6 +100,7 @@
 - **上传**：2026-12-08 03:54（美东，EST）`ExportOptions-internal.plist`（只限 Internal Testing）从归档 `Capiday 0.3.0 (19).xcarchive`（bbec419）上传：Upload succeeded；没有提交 App Store。
 - **结论：Not Release Ready。** 0.3.0 (19) 只作为「待验收测试版本」给 Founder 真机验收：Critical Smoke Test 26 项，重点第 20 – 26 项（构建 19 新加）和以前没做的第 11、12 项。
 - **补充（2026-12-08，V10.125）**：构建 19 上传之后做了 C 阶段补充「分享品牌落款」（只在导出时画，不改手帐和备份格式），只在在线链接里，**不在构建 19 里**。它不改变上面的结论；进下一个构建前要重新回归（`Tests/r10-brand-browser.cjs` 加入全量）和独立 QA。
+- **补充（2026-12-08，第 11 轮，V10.126）**：Capiday Originals 原创纸品接入（只用已有的 `backdrop` 字段，不改存储和备份格式），同样**不在构建 19 里**、没有新构建。只有浏览器结果；进下一个构建前要把 `Tests/r11-originals-browser.cjs` 加入全量回归，独立 QA，并在真机上检查换纸、导出和旧手帐。
 
 （以下是第 9 轮的结论，保留。）
 

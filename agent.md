@@ -105,6 +105,41 @@
 
 ## 更新日志
 
+### 2026-12-08 — V10.127 第 11 轮 A – C 阶段：稳定（播放器、排版、触控区）、分享导出、导入预览、首页一张卡、背景分类
+
+- **需求**：Founder 第 11 轮（Experience Completion & Release Stabilization，经主会话转来）：A 稳定（VQA-R10 D1 / 1 / 5 / 6 / 7、CAP-215、P2、QA-R10D-1 / D4 写决定稿、A2 导入草稿只写方案、CAP-299 不画假波形）；B 分享导出（SB-R10-1 / 6 / 10 / 12 / 13，SB-R10-2 Deferred）+ 导入已有手帐可调整的预览（QA-R10-4）+ 多日导入英文文案；C 首页「今天的故事」（EXP-HOME-STORY）和背景分类 Tab（EXP-PAPER-TABS）。
+- **文件**：
+  - 修改：`Public/app.js`（播放器留高、纯语音页放大、`shareName` / PDF 页数 / `openShareSheet(out)`、`buildAppendPreview` 与 `appendPageSheet`、`backdropHTML` 分类、`storyCardHTML` 重写、`cutGraphemes` / `cutText`、`homeSmallActionsHTML` 四个快捷方式、`today-voice` / `today-camera`）、`Public/js/export.mjs`（`breakLines`、`fileName`、`stampBrandMark` 深色只用文字）、`Public/js/book-share.mjs`（`/Producer` 可省）、`Public/js/originals.mjs`（`folioClear`、`decoZones`）、`Public/js/canvas.mjs`、`Public/js/creative.mjs`、`Public/styles.css`、`Public/js/whats-new.mjs`；
+  - 资源：`i18n.json`（新键，英文单复数）、`library.json`（6 个纯色 + 「纯色」分类）、`Resources/Scenes/LD-scene-solid-*.svg`、`LittleDays-Original-Scenes.txt`；
+  - 新测试：`Tests/linebreak.test.mjs`、`Tests/r11-phaseB-browser.cjs`、`Tests/r11-home-browser.cjs`；改了 v41 / CoreTests（场景数）、v44 / v124 / v183（`bgPick`）、r10-brand / r10-import / r10-phaseC / v201，以及首页相关 v102 / v132 / v158 / v184 / v188 / v189 / v191 / v45 / v65 / v66（新首页结构）；
+  - 文档：`docs/IMPORT_DRAFTS.md`（新，A2 方案，未实现）、`docs/R11_FOUNDER_DECISIONS.md`（新）、`docs/DESIGN_SYSTEM.md`、`docs/PRODUCT_SPEC.md`、`BUG_BACKLOG.md`（第 11 轮 A – C 表）。
+- **功能**：见 BUG_BACKLOG「第 11 轮 · 体验完成与发布稳定」表；首页：一天一张卡 + 「查看全部 ›」，按内容类型显示，无横线 / 红页边，按字符截断保留换行，四个快捷方式「写一句 / 录一段 / 拍一张 / 更多」（手绘、视频、声音、补记昨天在「更多」里），去掉重复的「再加一页」；背景：原创纸品 → 基础纸张 → 纯色 → 渐变 → 图片。
+- **决策与原因**：
+  - D1 让 4:5 英文一个例子变成 2 页（不用小于最小值的照片），写进决定稿等 Founder；
+  - A2 涉及持久化（新记录类型），只写方案不实现；
+  - SB-R10-1 不做新的正式 Logo 素材，只在深色时退到奶油色文字；
+  - 首页卡片统一用界面黑体（Founder 第 11 条：中英文混排字体不协调），页面自己的字体只留在页面里；旧测试 v191 / v66 的「卡片用页面字体」改为新规则；
+  - 「更多」里的补记昨天放在一行四个方式下面的文字链接，不挤第五个按钮（v132 / v219 的一行四个检查保留）。
+- **运行 / 测试**（全是 Chromium 浏览器，非真机）：
+  - 单元 525 / 525（v41 场景数更新后）、Python 25 / 25（Pillow venv）；
+  - `r11-home` 270 / 0（375×667 / 390×844 / 430×932，中 / 英，八种状态，绘制前后数据逐字节相同，四个快捷方式都打开对应功能）；
+  - 首页相关旧测试 26 个：24 个通过；v184「点播：真的在播放」、v214「录音真的发声」在构建 19 冻结副本上同样失败（无界面 Chromium 的 `currentTime` 一直 0，环境限制）；
+  - Originals 证据重跑（R 组，9:16 六张纸七种页 392 / 0，4:5 58 / 0，1:1 86 / 0）；r11-phaseB 23 / 0；冻结副本上 r11-originals 643 / 0、r10-phaseC 206 / 2（同样是无界面录音）。
+- **已知问题**：VQA-R10-7（长文分页 / 段落间距）没改；CAP-215 375 宽笔记打字栏 < 44；9:16 导出按钮偶发超时（未排除）；今日灵感短回答在 9:16 大字号时仍会「想念外 / 婆」（VQA-R10-6 / 8 剩余）。
+- **未完成**：独立视觉 / 功能 QA（首页、Tab、P1 复验）；冻结提交上的全量回归；构建 20；在线链接发布。
+- **下一步**：提交 → 冻结副本全量回归 → 独立 QA → 发布在线链接 → 满足条件时向主会话报告后再上传构建 20（Internal only）。
+- **AGENTS.md（E2）**：加两组规则的编辑被权限检查拒绝（第 11 轮，2026-12-08），没有绕过。建议文字（Founder 同意后可手动加在「长期产品测试 Agent」那条后面）：
+  > **分享品牌标识（2026-12-08 Founder 确认，V10.125）**：导出与分享的图片可带一个小的官方 Logo（仅 Logo 默认 / Logo + Capiday / Logo + 开铺手帐 / 不显示），免费、记住上次选择（`little-days.brand-mark`，不进手帐和备份）；只画在导出层的空白处，不遮挡字、照片、播放器和日期；预览与导出用同一个函数；选「不显示」时文件名和 PDF 元数据也不带 Capiday。不擅自做新的 Logo 变体。
+  > **Capiday Originals 原创纸品（2026-12-08 Founder 批准 V1 全部 12 张，V10.126）**：只用页面已有的 `backdrop` 字段（`scene:orig-…`），不加存储键、字段或备份格式；全部免费；App 排的页避开纸上的装饰，用户自己摆的页换纸时一样不动；旧纸、旧背景和旧手帐的显示必须不变；Captain 只用现有正式插画，不生成新的猫；新素材保留来源与原创声明（`Resources/Scenes/Capiday-Originals.txt`）。
+
+### 2026-12-08 — V10.126 第 11 轮：Capiday Originals 原创纸品接入（268c407、65363cc，补记日志）
+
+- **需求**：Founder 批准 Design Pack V1 全部 12 张，接进「背景与纸张」、全部免费、自动排版避开装饰、自己摆的页不动、旧纸和旧手帐不变。
+- **文件**：`Public/js/originals.mjs`、`Public/originals/*`（原创插画，`tools/make_originals_art.py` 画）、`library.json`（12 个场景、3 个系列）、`Resources/Scenes/Capiday-Originals.txt`、`Tests/originals.test.mjs`、`Tests/r11-originals-browser.cjs`、`docs/ORIGINALS_DESIGN_PACK_V1.md` 第 10 节。
+- **决策**：只用已有的 `backdrop` 字段（`scene:orig-…`），不加存储键、字段或备份格式；Captain 只用现有正式插画。
+- **测试**：浏览器 r11-originals 643 / 0（冻结副本）；两轮独立视觉 QA（第 1 轮 1 个 P1 已修并加回归）；功能 QA 的 P1-1 / P1-2 / P2-1 在 V10.127 修。**没有模拟器或真机结果；不在构建 19 里。**
+- **下一步**：Founder 看总览图和使用效果图签收；进构建 20 要签收 + QA + 回归都通过。
+
 ### 2026-12-08 — V10.125 第 10 轮 C 阶段补充：分享品牌落款（Share Branding）；首页「今天的故事」、纸张 Tab 记进 Backlog；Capiday Originals 设计方案
 
 - **需求**：Founder 2026-12-08（经主会话转来）三件事：

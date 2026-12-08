@@ -10,16 +10,16 @@ const library = JSON.parse(readFileSync(new URL("library.json", R)));
 
 test("every scene is listed with an original-art notice and its file exists", () => {
   // Round 11: + the 12 Capiday Originals (开铺原创纸品), three series.
-  assert.equal(library.scenes.length, 45);
+  assert.equal(library.scenes.length, 51); // Round 11: + 6 solid colours (纯色)
   // Two background collections, each listed with names and a line about it,
   // and the Originals' three series (drawn by originals.mjs; the SVG is a
   // plain-colour stand-in for older readers of the catalogue).
   // Retired (kept for older pages, not offered): the hand-drawn "life" scenes,
   // kaleidoscopes, ribbons and the cartoon sky.
-  assert.deepEqual(library.sceneCollections.map((c) => c.id), ["color", "pattern", "orig-signature", "orig-captain", "orig-seasons"]);
+  assert.deepEqual(library.sceneCollections.map((c) => c.id), ["solid", "color", "pattern", "orig-signature", "orig-captain", "orig-seasons"]);
   assert.deepEqual(library.sceneCollections.filter((c) => c.original).map((c) => c.id), ["orig-signature", "orig-captain", "orig-seasons"]);
   assert.deepEqual([...new Set(library.scenes.filter((s) => s.retired).map((s) => s.collection))], ["life", "ribbons", "kaleido", "sky"]);
-  assert.equal(library.scenes.filter((s) => !s.retired).length, 22);
+  assert.equal(library.scenes.filter((s) => !s.retired).length, 28); // Round 11: + 6 solid colours
   for (const c of library.sceneCollections) {
     assert.ok(c.nameZh && c.nameEn && c.descZh && c.descEn);
     assert.ok(library.scenes.some((s) => s.collection === c.id), c.id);

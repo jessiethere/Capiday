@@ -300,7 +300,7 @@ async function pageModes(page, L, { save = "" } = {}) {
             if (Math.abs(N[i] - P[i]) + Math.abs(N[i + 1] - P[i + 1]) + Math.abs(N[i + 2] - P[i + 2]) > 18) touching++;
           }
       }
-      out[mode] = { placed: true, rect: m.rect, dark: m.dark, changed: d.n, inside, paper: Boolean(paper), touching, band: m.rect.y >= c.height * 0.84 - 1, h: c.height, w: c.width };
+      out[mode] = { placed: true, rect: m.rect, dark: m.dark, textOnly: Boolean(m.textOnly), bandLum: m.bandLum, changed: d.n, inside, paper: Boolean(paper), touching, band: m.rect.y >= c.height * 0.84 - 1, h: c.height, w: c.width };
     }
     return out;
   });
@@ -399,6 +399,11 @@ async function singles(browser, { ratio = "9:16", lang = "zh-CN", bgs = ["light"
       }
       if (bg === "dark" && kind === "text") check(`${L}: on a dark background the words follow (light words)`, results["logo-en"]?.dark === true && results["logo-zh"]?.dark === true, JSON.stringify(results));
       if (bg === "light" && kind === "text") check(`${L}: on light paper the words are the brand's dark green`, results["logo-en"]?.dark === false, JSON.stringify(results));
+      // Round 11 (SB-R10-1): on a dark page the mark is the words alone, in
+      // cream (the logo's red frame hardly shows there); on light paper, the logo.
+      const placedModes = ["logo", "logo-en", "logo-zh"].filter((m) => results[m]?.placed);
+      if (bg === "dark" && placedModes.length) check(`${L}: on a dark page every mark is the words alone, light (SB-R10-1)`, placedModes.every((m) => results[m].textOnly && results[m].dark), JSON.stringify(placedModes.map((m) => [m, results[m].textOnly, results[m].dark, results[m].bandLum])));
+      if (bg === "light" && placedModes.length) check(`${L}: on light paper the logo is drawn (no words-only fallback)`, placedModes.every((m) => !results[m].textOnly), JSON.stringify(placedModes.map((m) => results[m].bandLum)));
     }
     const after = await page.evaluate(() => localStorage.getItem("little-days.v1"));
     check(`${L0} ${bg} D: the saved journal is byte for byte the same after every export`, after === saved, after.length + " vs " + saved.length);

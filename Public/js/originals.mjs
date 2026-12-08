@@ -166,6 +166,20 @@ export function clearAt(paper, aspect, box) {
   });
 }
 
+// Round 11 (functional QA, P1): the optional "CAPIDAY · NO." footer a
+// layout made (a text layer near the page's foot) sat on Captain, the leaves
+// or the frame. On an Original it is drawn only where it is clear of the
+// paper's art (the paper carries Capiday's look itself); the layer is kept.
+export function folioClear(paper, aspect, layer) {
+  if (!paper || !layer) return true;
+  const k = Number(layer.scale) || 1;
+  const w = Math.max(10, Math.min(100, Number(layer.w) || 40)) * k;
+  const x = Number(layer.x) || 50;
+  const y = Number(layer.y) || 95;
+  const half = 2 * k;
+  return clearAt(paper, aspect, { l: x - w / 2, r: x + w / 2, t: y - half, b: y + half });
+}
+
 // ---------------------------------------------------------------- on screen
 // The paper as HTML (behind the page's content: the canvas is a size
 // container, so cqw are 1 % of the page's width).
@@ -299,6 +313,11 @@ export function contentBox(layers, aspect, measure = null, skip = null) {
     b = Math.max(b, Number(layer.y) + hh);
   }
   return Number.isFinite(l) ? { l, t, r, b } : null;
+}
+// The decorations' boxes in % of the page (left, top, right, bottom).
+export function decoZones(paper, aspect) {
+  const H = pageHeight(aspect);
+  return keepClear(paper, H).map((z) => ({ l: (z.x / W) * 100, r: ((z.x + z.w) / W) * 100, t: (z.y / H) * 100, b: ((z.y + z.h) / H) * 100 }));
 }
 // Whether any of the page's layers reach into the paper's decorations (or
 // their clear margin), for the note "this page has content over the paper's

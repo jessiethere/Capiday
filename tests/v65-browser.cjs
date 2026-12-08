@@ -131,7 +131,10 @@ const lib = path.join(__dirname, "../Packages/LittleDaysCore/Sources/LittleDaysC
 
     // 5. Home: "Forgot? Fill in yesterday" opens the sheet for yesterday.
     await menu(page, "home");
-    await page.locator(".backfill-link").tap();
+    // Round 11: 补记昨天 is in Home's 更多 (the record sheet).
+    await page.locator('.home-small [data-action="quick-open"]').tap();
+    await page.waitForSelector("#choose-dialog[open] .quick-sheet");
+    await page.locator('#choose-dialog[open] [data-action="backfill"]').tap();
     await page.waitForSelector("#choose-dialog[open] .quick-sheet");
     assert.doesNotMatch(await page.locator(".quick-sheet h2").innerText(), /今天/);
     passed.push("Home: “Forgot? Fill in yesterday” opens the record sheet for yesterday");

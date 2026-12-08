@@ -25,6 +25,15 @@ const SS = require("./signed-in.cjs");
 SS(chromium);
 const assert = require("node:assert/strict");
 const path = require("node:path");
+// Round 11 (EXP-PAPER-TABS): a background sits in its tab of the picker —
+// the tab is opened first, as a person would.
+const bgPick = async (page, sel) => {
+  await page.evaluate((sel) => {
+    const panel = document.querySelector(sel)?.closest("[data-bg-panel]");
+    if (panel?.hidden) panel.closest(".backdrop-picker").querySelector(`[data-action="bg-tab"][data-tab="${panel.dataset.bgPanel}"]`).click();
+  }, sel);
+  await page.locator(sel).first().tap();
+};
 const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
 const lib = path.join(__dirname, "../Packages/LittleDaysCore/Sources/LittleDaysCore/Resources/Photos");
 const photos = (...names) => names.map((n) => path.join(lib, `LD-photo-${n}.jpg`));
@@ -179,7 +188,7 @@ async function openBook(page, id) {
       await page.locator('.story-bar [data-action="story-custom"]').tap();
       await page.locator('#choose-dialog [data-action="story-bg"]').tap();
       await page.waitForSelector("#choose-dialog[open] .bg-sheet");
-      await page.locator('.bg-options [data-backdrop="scene:color-mint"]').tap();
+      await bgPick(page, '.bg-options [data-backdrop="scene:color-mint"]');
       await page.locator('[data-action="bg-apply"]').tap();
       await page.waitForTimeout(500);
       const draft0 = (await read(page)).drafts[today];
@@ -390,9 +399,9 @@ async function openBook(page, id) {
       check("入口 1（自定义）打开页面背景面板，没有打开写字或照片面板", (await page.locator(".sw-head").count()) === 0 && (await page.locator("#choose-dialog .choose-backdrop[data-action='open-backdrops']").count()) === 0);
       check("应用按钮在没选之前不能点", await page.locator('[data-action="bg-apply"]').isDisabled());
       // preview two, the page itself stays
-      await page.locator('.bg-options [data-backdrop="scene:color-peach"]').tap();
+      await bgPick(page, '.bg-options [data-backdrop="scene:color-peach"]');
       await page.waitForTimeout(200);
-      await page.locator('.bg-options [data-backdrop^="photo:"]').first().tap();
+      await bgPick(page, '.bg-options [data-backdrop^="photo:"]');
       await page.waitForTimeout(250);
       const previewBg = await page.evaluate(() => document.querySelector(".bg-paper .journal-canvas")?.getAttribute("style") || "");
       const p1 = await pageNow();
@@ -416,7 +425,7 @@ async function openBook(page, id) {
       await page.locator('.story-bar [data-action="story-custom"]').tap();
       await page.locator('#choose-dialog [data-action="story-bg"]').tap();
       await page.waitForSelector("#choose-dialog[open] .bg-sheet");
-      await page.locator('.bg-options [data-backdrop="scene:color-lavender"]').tap();
+      await bgPick(page, '.bg-options [data-backdrop="scene:color-lavender"]');
       await page.locator('[data-action="bg-apply"]').tap();
       await page.waitForTimeout(500);
       const p3 = await pageNow();
@@ -443,15 +452,15 @@ async function openBook(page, id) {
       check("入口 2（添加照片 → 换个页面背景）打开同一个页面背景面板", (await page.locator("#choose-dialog .bg-sheet .bg-options .backdrop-picker").count()) === 1 && (await page.locator(".sw-head").count()) === 0 && (await page.locator('#choose-dialog [data-action="choose-photo"], #choose-dialog .photo-browser').count()) === 0);
       const studioPage = async () => { const st = await read(page); const d = st.drafts[today] || dayOf(st, today); return d; };
       const sBefore = JSON.stringify((await studioPage()).moments.map((m) => [m.id, m.backdrop || ""]));
-      await page.locator('.bg-options [data-backdrop="scene:color-mint"]').tap();
-      await page.locator('.bg-options [data-backdrop="scene:color-peach"]').tap();
+      await bgPick(page, '.bg-options [data-backdrop="scene:color-mint"]');
+      await bgPick(page, '.bg-options [data-backdrop="scene:color-peach"]');
       await page.locator('[data-action="bg-cancel"]').tap();
       await page.waitForTimeout(600);
       check("工作室里预览后取消：所有页的背景都没变", JSON.stringify((await studioPage()).moments.map((m) => [m.id, m.backdrop || ""])) === sBefore);
       await page.locator('.sv-tools [data-action="add-photos"]').tap();
       await page.locator('[data-action="open-backdrops"]').tap();
       await page.waitForSelector("#choose-dialog[open] .bg-sheet");
-      await page.locator('.bg-options [data-backdrop="scene:color-mint"]').tap();
+      await bgPick(page, '.bg-options [data-backdrop="scene:color-mint"]');
       await page.locator('[data-action="bg-apply"]').tap();
       await page.waitForTimeout(700);
       const after = await studioPage();

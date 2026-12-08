@@ -5,6 +5,15 @@ require("./signed-in.cjs")(chromium);
 const { studioTool, studioDetails, studioMode, studioPreview, studioEdit, studioClose, studioMore, studioMoreAction, momentField } = require("./signed-in.cjs");
 const { menu, openToday } = require("./signed-in.cjs");
 const assert = require("node:assert/strict");
+// Round 11 (EXP-PAPER-TABS): a background sits in its tab of the picker —
+// the tab is opened first, as a person would.
+const bgPick = async (page, sel) => {
+  await page.evaluate((sel) => {
+    const panel = document.querySelector(sel)?.closest("[data-bg-panel]");
+    if (panel?.hidden) panel.closest(".backdrop-picker").querySelector(`[data-action="bg-tab"][data-tab="${panel.dataset.bgPanel}"]`).click();
+  }, sel);
+  await page.locator(sel).first().tap();
+};
 const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
 const shots = process.env.SHOTS_DIR || "";
 
@@ -52,13 +61,14 @@ const shots = process.env.SHOTS_DIR || "";
     // shared 页面背景 sheet (preview, then 应用) — the same one as 自定义 in 今天的故事.
     await page.locator('#choose-dialog [data-action="open-backdrops"]').tap();
     await page.waitForSelector("#choose-dialog[open] .bg-sheet .backdrop-picker");
-    assert.deepEqual(await page.$$eval("#choose-dialog .backdrop-picker h4", (els) => els.map((el) => el.textContent)), ["原创纸品开铺手帐原创 · 全部免费", "照片氛围", "渐变色彩", "可爱图案"]); // Round 11: 原创纸品 first
-    assert.equal(await page.locator("#choose-dialog .backdrop-option img").count(), 20);
+    assert.deepEqual(await page.$$eval("#choose-dialog .backdrop-picker h4", (els) => els.map((el) => el.textContent)), ["原创纸品开铺手帐原创 · 全部免费", "纯色", "渐变色彩", "照片氛围", "可爱图案"]); // Round 11: 原创纸品 first; five tabs (EXP-PAPER-TABS)
+    assert.equal(await page.locator("#choose-dialog .backdrop-option img").count(), 26); // Round 11: + 6 纯色
+    assert.deepEqual(await page.$$eval("#choose-dialog .bg-tab", (els) => els.map((el) => el.textContent)), ["原创纸品", "基础纸张", "纯色", "渐变", "图片"]);
     assert.equal(await page.locator('#choose-dialog .backdrop-option[data-backdrop=""]').getAttribute("aria-pressed"), "true");
-    passed.push("「换个页面背景」 opens the 页面背景 sheet (photo mood, gradients, patterns: 20)");
+    passed.push("「换个页面背景」 opens the 页面背景 sheet in five tabs (纯色, gradients, photo mood, patterns: 26)");
 
     // 3. A light background: the page is covered, words on a frosted card.
-    await page.locator('#choose-dialog .backdrop-option[data-backdrop="scene:pattern-clouds"]').tap();
+    await bgPick(page, '#choose-dialog .backdrop-option[data-backdrop="scene:pattern-clouds"]');
     await page.locator('#choose-dialog [data-action="bg-apply"]').tap();
     await page.waitForSelector("#journal-canvas.has-backdrop:not(.dark-backdrop) .backdrop-veil");
     assert.match(await page.locator("#journal-canvas").evaluate((el) => getComputedStyle(el).backgroundImage), /LD-scene-pattern-clouds\.svg/);
@@ -75,7 +85,7 @@ const shots = process.env.SHOTS_DIR || "";
 
     // 4. A dark background: the words turn white.
     await studioTool(page, "paper");
-    await page.locator('.tool-sheet .backdrop-option[data-backdrop="photo:starry-lake"]').tap(); // (the closed 页面背景 sheet keeps its own copy)
+    await bgPick(page, '.tool-sheet .backdrop-option[data-backdrop="photo:starry-lake"]'); // (the closed 页面背景 sheet keeps its own copy)
     await page.waitForSelector("#journal-canvas.dark-backdrop");
     assert.equal(await page.locator("#journal-canvas .canvas-title").evaluate((el) => getComputedStyle(el).color), "rgb(255, 255, 255)");
     assert.notEqual(await page.locator("#journal-canvas .canvas-body").evaluate((el) => getComputedStyle(el).color), "rgb(153, 140, 122)");
@@ -121,7 +131,7 @@ const shots = process.env.SHOTS_DIR || "";
     await page.evaluate(() => document.activeElement?.blur());
     if (await page.locator('[data-action="tool-close"]').count()) await page.locator('[data-action="tool-close"]').tap();
     await studioTool(page, "paper");
-    await page.locator('.backdrop-option[data-backdrop=""]').tap();
+    await bgPick(page, '.backdrop-option[data-backdrop=""]');
     await page.waitForSelector("#journal-canvas:not(.has-backdrop)");
     assert.equal(await page.locator("#journal-canvas .backdrop-veil").count(), 0);
     passed.push("「不用背景」 returns to plain paper");

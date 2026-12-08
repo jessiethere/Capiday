@@ -88,9 +88,12 @@ function wav(seconds = 3) {
       const quiet = first.clip.peaks.slice(0, 9), loud = first.clip.peaks.slice(11);
       assert.ok(Math.max(...quiet) < Math.min(...loud), `quiet start, loud end: ${first.clip.peaks}`);
       assert.equal(first.layer.skin, undefined, "Minimal is the default (no field)");
-      assert.equal(await page.locator("#journal-canvas .audio-layer .audio-wave i").count(), 20);
+      // Round 11 (CAP-299): the loudness is still measured and kept, but the
+      // card draws one plain progress bar, never bars (most clips have none).
+      assert.equal(await page.locator("#journal-canvas .audio-layer .audio-wave").count(), 0, "no drawn bars");
+      assert.equal(await page.locator("#journal-canvas .audio-layer .audio-bar").count(), 1, "one progress bar");
       assert.match(await page.locator("#journal-canvas .audio-layer .audio-time").innerText(), /^0:00 \/ 0:0[23]$/);
-      passed.push(`${run.lang}: a sound gets 20 bars from the sound (quiet ${quiet[0]} … loud ${loud.at(-1)}), Minimal, 0:00 / 0:03`);
+      passed.push(`${run.lang}: a sound's loudness is measured and kept (quiet ${quiet[0]} … loud ${loud.at(-1)}); Minimal shows one plain bar, 0:00 / 0:03`);
 
       // 2 · Its tools; 标题.
       await select();
@@ -136,7 +139,11 @@ function wav(seconds = 3) {
       assert.ok(await onPaper(), "the recorder stays on the paper");
       assert.equal(await page.locator("#journal-canvas .audio-layer .rec-keys > i[aria-hidden='true']").count(), 2, "⏮ ⏭ are only drawings");
       const key = await page.locator("#journal-canvas .audio-layer .layer-play").boundingBox();
-      assert.ok(key.width >= 36 && key.height >= 36, `play key ${key.width}×${key.height} (+5 px tap edge)`);
+      // Round 11 (CAP-300): the key is the same share of the page everywhere
+      // (no 36 px floor, which drew it larger in the Studio); its tap ring
+      // (::after) reaches 44 px.
+      const ring = await page.evaluate(() => { const a = getComputedStyle(document.querySelector("#journal-canvas .audio-layer .layer-play"), "::after"); return -parseFloat(a.left); });
+      assert.ok(key.width >= 20 && key.width + 2 * ring >= 43.5, `play key ${key.width}×${key.height}, tap ${key.width + 2 * ring}`);
       if (shots) await page.screenshot({ path: `${shots}/v159-recorder-${run.lang}.png` });
       passed.push(`${run.lang}: 外观 → three cards; 黑胶 / 录音机 change only layer.skin and stay on the paper; undo brings Minimal back; ⏮ ⏭ hidden`);
 
@@ -151,9 +158,9 @@ function wav(seconds = 3) {
       assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#journal-canvas .vinyl-disc")).animationName), "none", "stops when it stops");
       await pick("minimal");
       await page.locator("#journal-canvas .audio-layer .layer-play").click();
-      await page.waitForFunction(() => document.querySelectorAll("#journal-canvas .audio-wave i.on").length >= 4, null, { timeout: 8000 });
+      await page.waitForFunction(() => parseFloat(document.querySelector("#journal-canvas .audio-bar")?.style.getPropertyValue("--p")) >= 20, null, { timeout: 8000 });
       await page.locator("#journal-canvas .audio-layer .layer-play").click();
-      passed.push(`${run.lang}: playing — the time counts, the record ${run.reduced ? "stays still (reduced motion)" : "turns"} and stops at the end; Minimal's bars fill as it plays`);
+      passed.push(`${run.lang}: playing — the time counts, the record ${run.reduced ? "stays still (reduced motion)" : "turns"} and stops at the end; Minimal's bar fills as it plays`);
 
       // 5 · The reader shows the chosen look.
       await pick("vinyl");

@@ -179,6 +179,8 @@ export function cardCanvas(pageCanvas, ratio, { signature = false, hd = true } =
     ctx.restore();
     ctx.drawImage(pageCanvas, r.x, r.y, r.w, r.h);
   }
+  // Round 11: where the page sits on the card (an Original paper's art is kept clear of the mark).
+  canvas.pageRect = fills ? { x: 0, y: 0, w, h } : fitRect(pw, ph, w, h - (signature ? w * 0.05 : 0), w * 0.06);
   if (signature) signCard(ctx, w, h, fills);
   return canvas;
 }

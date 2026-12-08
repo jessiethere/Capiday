@@ -2600,29 +2600,7 @@ dialog .dialog-description {
   color: var(--t-756d63, #756d63);
   font-variant-numeric: tabular-nums;
 }
-.ld-wave {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 20px;
-}
-.ld-wave i {
-  width: 3px;
-  height: 6px;
-  border-radius: 2px;
-  background: var(--c-c8b9a3, #c8b9a3);
-}
-.ld-wave i:nth-child(2) { height: 13px; }
-.ld-wave i:nth-child(3) { height: 18px; }
-.ld-wave i:nth-child(4) { height: 10px; }
-.ld-player.playing .ld-wave i {
-  background: var(--accent);
-  animation: ld-wave 0.9s ease-in-out infinite alternate;
-}
-.ld-player.playing .ld-wave i:nth-child(2) { animation-delay: 0.15s; }
-.ld-player.playing .ld-wave i:nth-child(3) { animation-delay: 0.3s; }
-.ld-player.playing .ld-wave i:nth-child(4) { animation-delay: 0.45s; }
-.ld-player.playing .ld-wave i:nth-child(5) { animation-delay: 0.6s; }
+/* (Round 11, CAP-299: the media sheet's player no longer shows five decorative bars.) */
 @keyframes ld-wave {
   to { transform: scaleY(0.4); }
 }
@@ -24602,14 +24580,18 @@ body.typing:not(.typing-dialog) .ctx-caption {
   position: relative;
   left: auto;
   top: auto;
-  min-width: 36px;
-  min-height: 36px;
+  /* Round 11 (CAP-300): the key is the same share of the page in the Studio,
+     the reader and the export (it was at least 36 px, so on the Studio's
+     smaller page the whole player was drawn larger and ran into the words
+     and the date). The tap stays at least 44 pt: the ring below. */
+  min-width: 0;
+  min-height: 0;
 }
 .audio-ticket .layer-play::after {
   /* the key looks small on the paper, but takes a 44 pt tap */
   content: "";
   position: absolute;
-  inset: -5px;
+  inset: min(-5px, calc((100% - 44px) / 2));
   border-radius: 50%;
 }
 .audio-title {
@@ -24641,6 +24623,26 @@ body.typing:not(.typing-dialog) .ctx-caption {
   animation: none;
 }
 .audio-ticket.skin-minimal .audio-wave i.on {
+  background: var(--accent);
+}
+/* Round 11 (CAP-299): the card's plain progress bar — no drawn waveform
+   (most recordings have no measured loudness). It fills as the sound plays. */
+.audio-bar {
+  --p: 0%;
+  position: relative;
+  display: block;
+  height: 0.9cqw;
+  min-height: 3px;
+  margin: 1.4cqw 0;
+  border-radius: 999px;
+  background: var(--c-d6cab6, #d6cab6);
+  overflow: hidden;
+}
+.audio-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--p);
+  border-radius: inherit;
   background: var(--accent);
 }
 /* B · 录音机 — flat layers, no metal shine */
@@ -33359,6 +33361,10 @@ button[data-action="greeting-name"]::after {
   white-space: normal;
   text-align: center;
   text-wrap: balance;
+  /* Round 11 (functional QA P2-2): placed at left 50 %, its shrink-to-fit
+     width was half the page, so on a small page the note took three lines
+     and covered the words. Its own width, up to the page's. */
+  width: max-content;
 }
 
 
@@ -33467,7 +33473,25 @@ button[data-action="greeting-name"]::after {
   margin: 0 0 8px;
 }
 .mem-append .mem-page-preview {
-  cursor: default;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+/* Round 11 (QA-R10-4): a page of the 导入已有手帐 preview opens its sheet
+   (补一句 / 这一页不导入); pages left out are faint. */
+.mem-append .mem-page-preview.is-out {
+  opacity: 0.45;
+}
+.mem-append-sheet-page {
+  width: 132px;
+  margin: 0 auto 12px;
+}
+.mem-append-sheet-page .mem-page {
+  display: block;
+}
+.mem-append-sheet .danger-text.full-width {
+  min-height: 44px;
+  width: 100%;
 }
 
 /* Round 10 · 多日导入 (Multi-day Import): 导入到哪里？, the summary of what
@@ -33781,7 +33805,9 @@ button[data-action="greeting-name"]::after {
   display: block;
   width: 100%;
   height: 44px;
-  margin: -17px 0;
+  /* Round 11 (CAP-300): 44 px to touch, but it takes only 2.4 % of the page's
+     width in the player (was a fixed 10 px: larger on a smaller page). */
+  margin: calc(1.2cqw - 22px) 0;
   padding: 0;
   background: transparent;
   cursor: pointer;
@@ -34079,4 +34105,306 @@ button[data-action="greeting-name"]::after {
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--t-8a5a2b, #8a5a2b);
+}
+
+/* Round 11 (CAP-215 · QA-R10A-5 / QA-R10D-5): the last high-frequency
+   controls under 44 pt reach 44 to touch. They look the same: a transparent
+   ring (::after, or ::before where ::after is already used) takes the extra,
+   only as far as 44 (min(0px, …) never shrinks a bigger one) and always
+   inside the gaps of its own box, so no two areas overlap.
+   Measured by elementFromPoint at 375 / 402 / 440 wide, Chinese and English. */
+/* 写一句's recording area: 取消 (preparing), 停止, 重录, 删掉, 用这段… */
+.jot-sheet .take :is([data-action="take-cancel"], [data-action="take-again"], [data-action="jot-voice-remove"], .take-stop, .take-keep) {
+  position: relative;
+}
+.jot-sheet .take :is([data-action="take-cancel"], [data-action="take-again"], [data-action="jot-voice-remove"], .take-stop, .take-keep)::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((100% - 44px) / 2));
+}
+/* …and 试听 / 播放 (40 wide): ::before, as its ::after is the "starting" ring. */
+.jot-sheet .take .ld-play {
+  position: relative;
+}
+.jot-sheet .take .ld-play::before {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((100% - 44px) / 2));
+}
+/* The full-screen reader's Auto Play seconds (36 tall in a 44 pill): to the
+   pill's edges. */
+.reader-auto button {
+  position: relative;
+}
+.reader-auto button::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+/* The Studio sheet's 「向上拉开更多」 grabber (18 tall): between the head's
+   ‹ back and ✕ (and their own areas) its area runs 44 down over the head's
+   title line (the head is sticky, z-index 1: the area sits above it); nothing
+   reaches above the sheet, so the page stays untouched. */
+.phone.sv .tool-sheet .sheet-grabber {
+  position: relative;
+}
+.phone.sv .tool-sheet .sheet-grabber::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 58px; /* ‹ back: 18 + 36, and 4 apart */
+  right: 56px; /* ✕: 12 + 36 + its 4 px ring, and 4 apart */
+  height: 44px;
+}
+/* A note's words being typed (A− A+ B I U S align colour in one row): on
+   phones 397 wide and up there is room for B I U S at 44 each; A− A+ and
+   align give 2 – 3 px of their drawn width and still reach 44 with half of
+   each gap. (At 375 the row is 339 wide: 8 × 44 does not fit — left.) */
+@media (min-width: 397px) {
+  .type-bar[data-mode="field"] .type-row > .type-marks {
+    flex-shrink: 0;
+  }
+}
+
+/* Round 11 (EXP-PAPER-TABS): the background picker in five tabs — 原创纸品 /
+   Originals first, 基础纸张, 纯色, 渐变, 图片. One row that scrolls sideways on
+   a small phone; each tab at least 44 pt tall. */
+.backdrop-picker .bg-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0 12px;
+  padding: 2px 0 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.backdrop-picker .bg-tabs::-webkit-scrollbar {
+  display: none;
+}
+.backdrop-picker .bg-tab {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line, #e6dfd3);
+  border-radius: 999px;
+  background: var(--paper, var(--c-fffdf8, #fffdf8));
+  color: var(--ink-soft, var(--t-6f675d, #6f675d));
+  font: 600 14px/1.2 var(--ui-font, -apple-system, "PingFang SC", sans-serif);
+  white-space: nowrap;
+}
+.backdrop-picker .bg-tab[aria-selected="true"] {
+  border-color: var(--accent, var(--c-55694b, #55694b));
+  background: var(--accent, var(--c-55694b, #55694b));
+  color: var(--t-ffffff, #fff);
+}
+.backdrop-picker .bg-panel[hidden] {
+  display: none;
+}
+.backdrop-picker .bg-tab-note {
+  margin: 4px 2px 10px;
+  font-size: 12px;
+  color: var(--t-6f675d, #6f675d);
+}
+/* ---- Round 11 (EXP-HOME-STORY): today's one card on Home ----
+   Drawn for what the page holds (data-kind): words / photo / photo-words /
+   voice / video / prompt / mixed. Home's own look: plain paper, no ruled
+   lines, no red margin, one soft shadow; the same sans for Chinese and
+   English. The person's own paper and fonts stay on the page itself. */
+.hs-head .ts-all {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 0 0 8px;
+  font: 500 13px/1 var(--ui-sans);
+  letter-spacing: 0.02em;
+  color: var(--sageDeep);
+  white-space: nowrap;
+}
+.ts-card.ts-v11,
+.ts-card.ts-paper {
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 1px var(--c-785f3c0d, #785f3c0d),
+    0 14px 30px -24px var(--c-46321e59, #46321e59);
+}
+.ts-card.ts-v11::after,
+.ts-card.ts-paper::after {
+  content: none;
+}
+.ts-card.ts-paper .ts-open {
+  padding: 20px 18px 6px;
+}
+.ts-card.ts-paper .ts-foot {
+  margin-left: 18px;
+}
+.home-mag .ts-card.ts-v11 .ts-open.today-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  grid-template-columns: none;
+  gap: 10px;
+  padding: 16px 16px 6px;
+  font-family: var(--ui-sans);
+}
+.ts-v11 .ts-meta {
+  order: -2;
+  font: 500 12px/1.2 var(--ui-sans);
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+.ts-v11 .ts-title {
+  font: 600 19px/1.4 var(--ui-sans);
+  -webkit-line-clamp: 2;
+}
+.ts-v11 .ts-words {
+  margin: 0;
+  font: 400 15px/1.65 var(--ui-sans);
+  white-space: pre-line;
+  -webkit-line-clamp: 3;
+}
+.ts-v11[data-kind="words"] .ts-words {
+  font-size: 16px;
+  -webkit-line-clamp: 5;
+}
+/* Pictures: one large, up to two small beside it — the page's own photos. */
+.ts-pics {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  height: 200px;
+}
+.ts-pics[data-n="1"] {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+}
+.ts-pics[data-n="2"] {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr;
+}
+.ts-v11[data-kind="photo"] .ts-pics,
+.ts-v11[data-kind="video"] .ts-pics {
+  height: 236px;
+}
+.ts-img {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--c-efe7da, #efe7da);
+}
+.ts-img.main {
+  grid-row: 1 / -1;
+}
+.ts-img img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ts-pics .ts-more {
+  right: 8px;
+  bottom: 8px;
+  box-shadow: none;
+  background: var(--c-fffffff0, #fffffff0);
+}
+.ts-pics .ts-play {
+  left: 50%;
+  top: 50%;
+  bottom: auto;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  font-size: 15px;
+  box-shadow: 0 4px 14px -6px var(--c-46321e73, #46321e73);
+}
+/* 今日灵感: the question above the answer. */
+.ts-q {
+  display: block;
+  padding-left: 10px;
+  border-left: 3px solid var(--c-cdbfa8, #cdbfa8);
+  font: 500 13px/1.5 var(--ui-sans);
+  color: var(--t-675d54, #675d54);
+}
+/* Voice: its saved length and a plain bar (no drawn wave). */
+.ts-voice {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: var(--c-f1eadf, #f1eadf);
+}
+.ts-voice .ts-voice-icon {
+  font-style: normal;
+  color: var(--sageDeep);
+}
+.ts-voice .audio-bar {
+  height: 4px;
+  margin: 0;
+}
+.ts-voice .ts-voice-time {
+  font: 600 13px/1 var(--ui-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.ts-voice small {
+  grid-column: 1 / -1;
+  font: 400 12px var(--ui-sans);
+  color: var(--t-675d54, #675d54);
+}
+.ts-v11[data-kind="voice"] .ts-voice {
+  min-height: 56px;
+}
+.ts-v11 .ts-foot {
+  margin: 8px 16px 0;
+  gap: 10px;
+}
+.ts-captain {
+  flex: none;
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  margin-right: -2px;
+}
+.ts-captain svg,
+.ts-captain img {
+  width: 40px;
+  height: 40px;
+}
+.ts-v11 .ts-foot .ts-book {
+  flex: 1;
+}
+/* The four quick ways under today's page: 写一句 / 录一段 / 拍一张 / 更多. */
+.home-mag .v9-home .story-start-row.today-tiles.home-small.home-quick4 .today-tile {
+  min-height: 64px;
+  min-width: 44px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  box-shadow: inset 1px 0 0 var(--line);
+}
+.home-mag .v9-home .story-start-row.today-tiles.home-small.home-quick4 .today-tile:first-child {
+  box-shadow: none;
+}
+.quick-sheet .quick-backfill {
+  display: block;
+  min-height: 44px;
+  margin: 2px 0 0 auto;
+  padding: 0 4px;
+  font: 500 13px/1 var(--ui-sans);
+  color: var(--sageDeep);
 }

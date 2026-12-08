@@ -4,6 +4,34 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.127",
+    date: "2026-12-08",
+    zh: {
+      title: "首页更清楚，背景分好了类",
+      items: [
+        "首页「今天的故事」只放今天的一张卡，按这一页的内容显示（文字、照片、声音、视频、今日灵感），旁边「查看全部」看当天所有页面。",
+        "卡片下面四个快捷方式：写一句、录一段、拍一张、更多；手绘、视频、补记昨天都在「更多」里。",
+        "「背景与纸张」分成原创纸品、基础纸张、纯色、渐变、图片五类，打开时停在这一页现在用的那一类；新增 6 个纯色。",
+        "所有页面上的录音都是一条跟着播放走的进度条；纯语音页的播放器更大；播放器不再压到日期。",
+        "导出的图片不会把英文单词拆开，「，」也不会出现在一行开头。",
+        "选「不显示」品牌标识时，文件名用手帐名或日期；整本书 PDF 的页数包含封面；阅读器里「整本书做成 PDF」会直接选好 PDF。",
+        "导入到已有手帐前，可以逐页补一句，或者让某一页这次不导入。",
+      ],
+    },
+    en: {
+      title: "A clearer Home, and backgrounds in groups",
+      items: [
+        "Today's Story on Home is one card for today, drawn for what the page holds (words, photos, voice, video, a prompt), with View all beside it for every page of the day.",
+        "Four quick ways under it: Write, Record, Photo and More; drawing, video and yesterday are in More.",
+        "Background & paper is grouped into Originals, Paper, Solid Colors, Gradients and Images, opening on the group of the page's current background; six new solid colors.",
+        "Every voice note shows one bar that follows playback; the player on voice-only pages is larger and no longer sits on the date.",
+        "Exported pictures never split an English word, and a comma never starts a line.",
+        "With the share mark off, files are named after the journal or the date; a whole-book PDF counts its cover; “The whole book as a PDF” in the reader opens with PDF chosen.",
+        "Before importing into an existing journal, you can add a line to each page or leave a page out.",
+      ],
+    },
+  },
+  {
     version: "10.126",
     date: "2026-12-08",
     zh: {

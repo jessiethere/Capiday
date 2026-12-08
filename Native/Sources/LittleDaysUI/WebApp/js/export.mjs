@@ -5,7 +5,8 @@ import { cropView } from "./crop.mjs";
 import { runsOf } from "./rich-text.mjs";
 import { FILM, fitRect, sameShape, signCard } from "./creative.mjs";
 import { BRAND_WORDS, BRAND_FONTS, MARK, brandModeOf, occupancy, findSpot } from "./brand-mark.mjs";
-import { originalOf, drawPaper as drawOriginalPaper, keepClear } from "./originals.mjs";
+import { originalOf, drawPaper as drawOriginalPaper, keepClear, folioClear } from "./originals.mjs";
+import { clock } from "./voice-skin.mjs";
 const safePhoto = (photo) =>
   typeof photo !== "string"
     ? ""
@@ -92,6 +93,19 @@ export function plainLike(canvas, color) {
 // Draws the chosen mark on `canvas` (in place, same size) where `paper` — the
 // same picture without the person's content — shows nothing covered.
 // → { placed, mode, rect?, scale?, dark?, reason? }. Never throws.
+// Round 11 (SB-R10-1): how dark the band is — the median brightness (0 – 255)
+// of the page's paper there, sampled every 4th pixel.
+const MARK_DARK = 120; // darker than middle grey (午夜 ≈ 99; the red frame ≈ 94)
+function bandMedian(data, W, H) {
+  const lums = [];
+  for (let y = 0; y < H; y += 4)
+    for (let x = 0; x < W; x += 4) {
+      const i = (y * W + x) * 4;
+      lums.push(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]);
+    }
+  lums.sort((p, q) => p - q);
+  return lums.length ? lums[Math.floor(lums.length / 2)] : 255;
+}
 export async function stampBrandMark(canvas, paper, mode, options = {}) {
   mode = brandModeOf(mode);
   if (!mode || mode === "none") return { placed: false, mode: "none", reason: "none" };
@@ -102,8 +116,19 @@ export async function stampBrandMark(canvas, paper, mode, options = {}) {
     const W = canvas.width,
       H = canvas.height,
       u = W / 1080;
-    const words = BRAND_WORDS[mode];
-    const fontAt = (k) => `400 ${Math.round((mode === "logo-zh" ? MARK.textZh : MARK.text) * u * k)}px "${BRAND_FONTS[mode]}", ${mode === "logo-zh" ? '"PingFang SC", sans-serif' : "Georgia, serif"}`;
+    const bandTop = Math.floor(H * (1 - MARK.band));
+    const bandH = H - bandTop;
+    const b = paper.getContext("2d").getImageData(0, bandTop, W, bandH).data;
+    // Round 11 (SB-R10-1): on a dark page (the band behind the mark mostly
+    // dark, e.g. 纯色 午夜) the logo's red frame and green leaves hardly show.
+    // Until a reviewed light-on-dark logo exists, the mark there is its words
+    // alone, in cream: "Capiday" (开铺手帐 for 「Logo + 开铺手帐」). The same
+    // function draws the preview and the file, so they match.
+    const bandLum = Math.round(bandMedian(b, W, bandH));
+    const textOnly = (options.darkFallback ?? true) && bandLum < MARK_DARK;
+    const wordsMode = textOnly ? (mode === "logo-zh" ? "logo-zh" : "logo-en") : mode;
+    const words = BRAND_WORDS[wordsMode];
+    const fontAt = (k) => `400 ${Math.round((wordsMode === "logo-zh" ? MARK.textZh : MARK.text) * u * k * (textOnly ? 1.15 : 1))}px "${BRAND_FONTS[wordsMode]}", ${wordsMode === "logo-zh" ? '"PingFang SC", sans-serif' : "Georgia, serif"}`;
     if (words && typeof document !== "undefined" && document.fonts) {
       await document.fonts.load(fontAt(1), words).catch(() => null);
       await document.fonts.load(fontAt(MARK.smaller), words).catch(() => null);
@@ -113,26 +138,28 @@ export async function stampBrandMark(canvas, paper, mode, options = {}) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // Preferred first: the full mark, the full mark smaller, then (for Logo +
     // words) the logo alone — rather than a mark crowded under the words.
-    const sizes = words ? [[1, true], [MARK.smaller, true], [1, false]] : [[1, false], [MARK.smaller, false]];
+    const sizes = textOnly ? [[1, true], [MARK.smaller, true]] : words ? [[1, true], [MARK.smaller, true], [1, false]] : [[1, false], [MARK.smaller, false]];
     const halo = Math.round(MARK.halo * u);
     const boxes = sizes.map(([k, withWords]) => {
       const lh = Math.round(MARK.logo * u * k),
-        lw = Math.round((lh * logo.width) / logo.height);
+        lw = textOnly ? 0 : Math.round((lh * logo.width) / logo.height);
       let tw = 0;
       if (withWords) {
         ctx.font = fontAt(k);
         tw = Math.ceil(ctx.measureText(words).width);
       }
-      return { k, lh, lw, tw, withWords, w: lw + (withWords ? Math.round(MARK.gap * u * k) + tw + halo : 0), h: lh };
+      return { k, lh, lw, tw, withWords, w: lw + (withWords ? (textOnly ? 0 : Math.round(MARK.gap * u * k)) + tw + halo : 0), h: lh };
     });
-    const bandTop = Math.floor(H * (1 - MARK.band));
-    const bandH = H - bandTop;
     const a = ctx.getImageData(0, bandTop, W, bandH).data;
-    const b = paper.getContext("2d").getImageData(0, bandTop, W, bandH).data;
     const cell = Math.max(1, Math.round(MARK.cell * u));
     // Round 11: a Capiday Original's decorations (Captain, the seal, the corners)
     // are paper, not content, but the mark keeps clear of them too.
-    const keep = (options.keep || []).map((r) => ({ x0: r.x * u, y0: r.y * u - bandTop, x1: (r.x + r.w) * u, y1: (r.y + r.h) * u - bandTop }));
+    // (options.keep: boxes on the 1080-wide page; options.keepPx: boxes already
+    // in this canvas's pixels — a card with the page set on a mat.)
+    const keep = [
+      ...(options.keep || []).map((r) => ({ x0: r.x * u, y0: r.y * u - bandTop, x1: (r.x + r.w) * u, y1: (r.y + r.h) * u - bandTop })),
+      ...(options.keepPx || []).map((r) => ({ x0: r.x, y0: r.y - bandTop, x1: r.x + r.w, y1: r.y + r.h - bandTop })),
+    ];
     const grid = occupancy(W, bandH, cell, (x, y) => {
       if (keep.some((r) => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1)) return true;
       const i = (y * W + x) * 4;
@@ -150,7 +177,7 @@ export async function stampBrandMark(canvas, paper, mode, options = {}) {
     // the better contrast against the darkest and lightest tenth of what is
     // behind. On a busy background (a pattern) a soft halo of the other
     // colour, inside the mark's own box, keeps the words readable — no box.
-    const tx = spot.x + box.lw + Math.round(MARK.gap * u * box.k);
+    const tx = textOnly ? spot.x : spot.x + box.lw + Math.round(MARK.gap * u * box.k);
     const lums = [];
     const x0 = box.withWords ? tx : spot.x;
     for (let y = spot.y - bandTop; y < spot.y - bandTop + box.h; y += 2)
@@ -171,12 +198,12 @@ export async function stampBrandMark(canvas, paper, mode, options = {}) {
       CREAM_LUM = 246;
     const dark = Math.min(contrast(CREAM_LUM, lo), contrast(CREAM_LUM, hi)) > Math.min(contrast(SAGE_LUM, lo), contrast(SAGE_LUM, hi));
     const busy = hi - lo > 70;
-    ctx.drawImage(logo, spot.x, spot.y, box.lw, box.lh);
+    if (!textOnly) ctx.drawImage(logo, spot.x, spot.y, box.lw, box.lh);
     if (box.withWords) {
       ctx.font = fontAt(box.k);
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
-      const ty = spot.y + box.lh / 2 + (mode === "logo-zh" ? 0 : Math.round(1 * u));
+      const ty = spot.y + box.lh / 2 + (wordsMode === "logo-zh" ? 0 : Math.round(1 * u));
       if (busy) {
         ctx.save();
         ctx.shadowColor = dark ? "rgba(40,36,30,.75)" : "rgba(251,246,236,.9)";
@@ -191,12 +218,22 @@ export async function stampBrandMark(canvas, paper, mode, options = {}) {
       }
     }
     ctx.restore();
-    return { placed: true, mode, rect: { x: spot.x, y: spot.y, w: box.w, h: box.h }, scale: box.k, dark, busy, wordsDropped: Boolean(words) && !box.withWords };
+    return { placed: true, mode, rect: { x: spot.x, y: spot.y, w: box.w, h: box.h }, scale: box.k, dark, busy, textOnly, bandLum, wordsDropped: Boolean(words) && !box.withWords && !textOnly };
   } catch {
     return { placed: false, mode, reason: "draw" };
   }
 }
 // A page picture with the chosen mark (options.brand; none when absent).
+// Round 11 (QA: the mark sat on Captain in a 回忆卡片 / PDF): an Original
+// paper's decorations as boxes in a canvas's pixels, for a page drawn at
+// `rect` (x, y, w, h) of that canvas (the whole canvas when absent).
+export function paperKeepPx(editor, pageW, pageH, rect = null) {
+  const original = originalOf(editor?.backdrop);
+  if (!original) return [];
+  const r = rect || { x: 0, y: 0, w: pageW, h: pageH };
+  const k = r.w / 1080;
+  return keepClear(original, Math.round(pageH / (pageW / 1080))).map((z) => ({ x: r.x + z.x * k, y: r.y + z.y * k, w: z.w * k, h: z.h * k }));
+}
 export async function renderJournalBranded(editor, options = {}) {
   const canvas = await renderJournalCanvas(editor, options);
   const original = originalOf(editor.backdrop);
@@ -212,21 +249,76 @@ function alignIn(ctx, style, left, width, fallbackX) {
   ctx.textAlign = align;
   return align === "left" ? left : align === "right" ? left + width : left + width / 2;
 }
+// Round 11 (SB-R10-6, VQA-R10-6): the export breaks lines as the page does
+// in the editor and the reader (white-space: pre-wrap, overflow-wrap:
+// anywhere): an English word is never cut in two unless it is longer than
+// the line, closing marks (，。、！？」 …) stay at the end of the line before
+// and opening marks (「（“ …) with what follows, and the spaces where a line
+// breaks hang at its end. `widthOf(a, b)` measures characters a … b-1; the
+// result is the lines as [start, end) (the end without the hanging spaces).
+const OPENING = /[（「『【《〈〔［｛“‘(\[{]/u;
+const CLOSING = /[，。、；：！？）」』】》〉〕］｝”’,.;:!?)\]}%…‥・·ー～〜]/u;
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const WORDY = /[\p{L}\p{N}\p{M}'’_\-]/u;
+const wordy = (c) => WORDY.test(c) && !CJK.test(c);
+export function breakLines(chars, width, widthOf) {
+  const lines = [];
+  const n = chars.length;
+  let start = 0; // where the line starts
+  let end = 0; // where its words end (spaces after them not counted)
+  let soft = false; // the line began where a longer one broke
+  let i = 0;
+  while (i < n) {
+    const c = chars[i];
+    if (c === "\n") {
+      lines.push([start, end]);
+      start = end = ++i;
+      soft = false;
+      continue;
+    }
+    if (/\s/u.test(c)) {
+      // spaces where a line broke hang on the line before (as pre-wrap)
+      if (soft && end === start) start = end = i + 1;
+      i++;
+      continue;
+    }
+    // One piece that is not cut: opening marks, a word (or one CJK
+    // character, or one other sign), then its closing marks.
+    let j = i;
+    while (j < n && OPENING.test(chars[j])) j++;
+    if (j < n && !/\s/u.test(chars[j])) {
+      if (wordy(chars[j])) while (j < n && wordy(chars[j])) j++;
+      else j++;
+    }
+    while (j < n && CLOSING.test(chars[j])) j++;
+    if (widthOf(start, j) > width && (end > start || (start < i && widthOf(i, j) <= width))) {
+      // (a line of only spaces before a word that fits a line: the spaces
+      // stay on a line of their own, as the page shows them)
+      lines.push([start, end > start ? end : i]);
+      start = end = i;
+      soft = true;
+    }
+    // longer than a whole line on its own: cut where the line is full
+    for (let k = i + 1; k < j; k++) {
+      if (widthOf(start, k + 1) > width && k > start) {
+        lines.push([start, k]);
+        start = k;
+        soft = true;
+      }
+    }
+    end = j;
+    i = j;
+  }
+  lines.push([start, end]);
+  return lines;
+}
 // Returns how many lines the words need (all of them, drawn or not), so a
 // caller can check nothing was left out. `measureOnly` draws nothing.
 function wrapText(ctx, text, x, y, width, lineHeight, maxLines, measureOnly = false) {
-  let line = "",
-    row = 0;
-  for (const char of String(text ?? "")) {
-    if (char === "\n" || ctx.measureText(line + char).width > width) {
-      if (!measureOnly && row < maxLines) ctx.fillText(line, x, y + row * lineHeight);
-      line = "";
-      row++;
-    }
-    if (char !== "\n") line += char;
-  }
-  if (!measureOnly && row < maxLines) ctx.fillText(line, x, y + row * lineHeight);
-  return row + 1;
+  const chars = [...String(text ?? "")];
+  const lines = breakLines(chars, width, (a, b) => ctx.measureText(chars.slice(a, b).join("")).width);
+  if (!measureOnly) lines.slice(0, maxLines).forEach(([a, b], row) => ctx.fillText(chars.slice(a, b).join(""), x, y + row * lineHeight));
+  return lines.length;
 }
 // V2 · Titles on the cover / closing card: English breaks between words
 // (Chinese anywhere); returns the number of lines drawn, so what comes under
@@ -261,24 +353,20 @@ function wrapRich(ctx, text, marks, x, y, width, lineHeight, maxLines, measureOn
   if (!match) return wrapText(ctx, text, x, y, width, lineHeight, maxLines, measureOnly);
   const size = Number(match[3]);
   const fontOf = (run) => `${run.italic || match[1] ? "italic " : ""}${run.bold ? 700 : match[2] || 400} ${size}px ${match[4]}`;
-  // Characters with their look, cut into lines.
-  const lines = [[]];
-  let lineWidth = 0;
+  // Characters with their look, cut into lines (as wrapText cuts them).
+  const items = [];
   for (const run of runsOf(text, marks)) {
     ctx.font = fontOf(run);
-    for (const char of run.text) {
-      const w = char === "\n" ? 0 : ctx.measureText(char).width;
-      if (char === "\n" || (lineWidth + w > width && lines[lines.length - 1].length)) {
-        lines.push([]);
-        lineWidth = 0;
-      }
-      if (char !== "\n") {
-        lines[lines.length - 1].push({ char, run, w });
-        lineWidth += w;
-      }
-    }
+    for (const char of run.text) items.push({ char, run, w: char === "\n" ? 0 : ctx.measureText(char).width });
   }
   ctx.font = base;
+  const sums = [0];
+  items.forEach((item, k) => sums.push(sums[k] + item.w));
+  const lines = breakLines(
+    items.map((item) => item.char),
+    width,
+    (a, b) => sums[b] - sums[a],
+  ).map(([a, b]) => items.slice(a, b));
   if (measureOnly) return lines.length;
   const align = ctx.textAlign;
   const baseline = ctx.textBaseline;
@@ -692,13 +780,14 @@ export async function renderJournalCanvas(editor, options = {}) {
   for (const layer of editor.layers) {
     if (layer.kind === "photo" && !layer.mediaRef) continue; // empty template frame
     if (isFolio(layer) && (typeof options.folioFor === "function" ? !options.folioFor(editor) : options.hideFolio)) continue; // V10.99/V10.101: the CAPIDAY footer is optional (per book)
+    if (isFolio(layer) && !folioClear(originalOf(editor.backdrop), 1080 / PH, layer)) continue; // Round 11: not on an Original's art
     ctx.save();
     ctx.translate((layer.x / 100) * 1080, (layer.y / 100) * PH);
     ctx.rotate((layer.rotation * Math.PI) / 180);
     ctx.scale(layer.scale, layer.scale);
     if (layer.kind === "video" || layer.kind === "audio") {
       const clip = (editor.media || []).find((item) => item.id === layer.clipId);
-      if (clip && layer.kind === "audio") drawAudioTicket(ctx, layer, clip.name, font);
+      if (clip && layer.kind === "audio") drawAudioTicket(ctx, layer, clip, font, editor);
       // Video frames are drawn live by the video export. QA r3 (CAP-125): a
       // PDF or a still of a page (videoPoster) shows the video's cover frame.
       if (clip && layer.kind === "video" && (!options.skipVideo || options.videoPoster))
@@ -1002,8 +1091,9 @@ function withDayList(page, items, title = "") {
   });
   return canvas;
 }
+// Round 11 (SB-R10-12): with the share mark set to None, the day alone.
 const fileName = (editor, options, ext) =>
-  `Capiday-${editor.date || options.date || "page"}${options.suffix ? "-" + options.suffix : ""}.${ext}`;
+  `${options.brand === "none" ? "" : "Capiday-"}${editor.date || options.date || "page"}${options.suffix ? "-" + options.suffix : ""}.${ext}`;
 function download(href, name) {
   const link = document.createElement("a");
   link.download = name;
@@ -1225,9 +1315,18 @@ function drawVideoLayer(ctx, source, layer) {
     ctx.restore();
   }
 }
-function drawAudioTicket(ctx, layer, name, font) {
+// Round 11 (CAP-299, Founder): a picture of a page cannot play, and the App
+// draws no waveform it has not measured: the card shows its name (as the page
+// shows it), one plain bar and the recording's length.
+function drawAudioTicket(ctx, layer, clip, font, page = null) {
   const w = ((Number(layer.w) || 64) / 100) * 1080,
     h = 150;
+  // The name as the page shows it (canvas.mjs audioSkinHTML): on a page in the
+  // shared layout an automatic "语音日记 · 12月8日" is 语音日记 (the page prints
+  // its date), and nothing when the page has words of its own.
+  const shared = Boolean(page?.promptSpot);
+  const auto = /^(语音日记|Voice note)( · .+)?$/.test(String(clip?.name || ""));
+  const name = shared ? (auto && String(page?.title || "").trim() ? "" : String(clip?.name || "").replace(/^(语音日记|Voice note) · .+$/, "$1")) : String(clip?.name || "");
   ctx.fillStyle = "#F6F1E6";
   ctx.strokeStyle = "#E6DAC5";
   ctx.lineWidth = 3;
@@ -1246,15 +1345,29 @@ function drawAudioTicket(ctx, layer, name, font) {
   ctx.lineTo(-w / 2 + 96, 0);
   ctx.lineTo(-w / 2 + 62, 20);
   ctx.fill();
-  ctx.fillStyle = "#4D463E";
-  ctx.font = `500 34px ${font}`;
+  const left = -w / 2 + 140,
+    right = w / 2 - 40;
   ctx.textBaseline = "middle";
-  ctx.fillText(String(name).slice(0, 18), -w / 2 + 140, -22);
-  ctx.fillStyle = "#C8B9A3";
-  for (let i = 0; i < 14; i++) {
-    const bar = 10 + ((i * 37) % 30);
-    ctx.fillRect(-w / 2 + 140 + i * 18, 30 - bar / 2, 9, bar);
+  if (name) {
+    ctx.fillStyle = "#4D463E";
+    ctx.font = `500 34px ${font}`;
+    ctx.fillText(name.slice(0, 18), left, -26);
   }
+  // the length, at the bar's right end; the bar itself, empty (not played)
+  const length = clock(clip?.duration);
+  ctx.font = `400 28px ${font}`;
+  ctx.fillStyle = "#7A7064";
+  const tw = ctx.measureText(length).width;
+  const by = name ? 26 : 0;
+  ctx.textAlign = "right";
+  ctx.fillText(length, right, by);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#D6CAB6";
+  ctx.beginPath();
+  const bw = Math.max(40, right - tw - 24 - left);
+  ctx.roundRect?.(left, by - 4, bw, 8, 4);
+  if (!ctx.roundRect) ctx.rect(left, by - 4, bw, 8);
+  ctx.fill();
 }
 
 // Records the page as a video: the paper as background, video clips playing

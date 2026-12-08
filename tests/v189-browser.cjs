@@ -162,13 +162,14 @@ function seedDays(list) {
       check("S14 English: stamp card “This month”", (await page.locator(".stamp-strip .v9-kicker").textContent()).startsWith("This month"));
       const wk = await page.locator(".week-card").innerText();
       check("S14 English: “You kept 1 little day this week.”", wk.includes("You kept 1 little day this week."), wk);
-      check("S14 English: “Add another page”", (await page.locator(".home-more").innerText()).includes("Add another page"));
-      check("S14 English: no Chinese left on Home's new parts", !/[一-鿿]/.test((await page.locator(".stamp-strip").innerText()) + wk + (await page.locator(".home-done-acts").innerText())));
+      // Round 11: the four quick ways in place of “Add another page”.
+      check("S14 English: Write / Record / Photo / More", (await page.locator(".home-small").innerText()).replace(/\s+/g, " ").trim() === "Write Record Photo More", await page.locator(".home-small").innerText());
+      check("S14 English: no Chinese left on Home's new parts", !/[一-鿿]/.test((await page.locator(".stamp-strip").innerText()) + wk + (await page.locator(".home-small").innerText())));
       // Switch to Chinese: the same Home in Chinese.
       await page.evaluate(() => localStorage.setItem("little-days.language", "zh-CN"));
       await page.reload();
       await page.waitForSelector(".home-review .stamp-strip");
-      check("S14 切换中文：今天留下了 N 个小瞬间 / 集章卡 / 这一周…。 / 再加一页", /^今天留下了 \d+ 个小瞬间$/.test(await page.locator(".today-prompt").innerText()) && (await page.locator(".stamp-strip .v9-kicker").textContent()) === "集章卡" && (await page.locator(".week-card").innerText()).includes("这一周，你留下了 1 个小日子。") && (await page.locator(".home-more").innerText()).includes("再加一页"));
+      check("S14 切换中文：今天留下了 N 个小瞬间 / 集章卡 / 这一周…。 / 再加一页", /^今天留下了 \d+ 个小瞬间$/.test(await page.locator(".today-prompt").innerText()) && (await page.locator(".stamp-strip .v9-kicker").textContent()) === "集章卡" && (await page.locator(".week-card").innerText()).includes("这一周，你留下了 1 个小日子。") && (await page.locator(".home-small").innerText()).includes("拍一张"));
       check("S2/S14 · no page errors", errors.length === 0, errors.join(" | "));
       await context.close();
     }

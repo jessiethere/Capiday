@@ -101,7 +101,8 @@ async function writeJot(page, text) {
       check("N 未记录：标题是今天有什么值得记录", (await h1(page)) === "今天有什么值得记录？");
       check("N 未记录：只有一个大的主按钮（选今天的照片）", (await page.locator(".v9-hero .v9-cta").count()) === 1 && (await page.locator(".home-done-acts").count()) === 0);
       const small = await page.locator(".home-small .today-tile").evaluateAll((els) => els.map((e) => e.dataset.action));
-      check("N 未记录：其他记法收成一行小按钮（自己写 / 手绘 / 更多方式 / 补记昨天）", JSON.stringify(small) === JSON.stringify(["today-write", "today-draw", "quick-open", "backfill"]), JSON.stringify(small));
+      // Round 11 (EXP-HOME-STORY): 写一句 / 录一段 / 拍一张 / 更多 (手绘 and 补记昨天 are in 更多).
+      check("N 未记录：其他记法收成一行小按钮（写一句 / 录一段 / 拍一张 / 更多）", JSON.stringify(small) === JSON.stringify(["today-write", "today-voice", "today-camera", "quick-open"]), JSON.stringify(small));
       const s = await strip(page);
       check("N 未记录：集章条显示这个月还没有留下的日子，今天是空的虚线圈", s.count === "这个月还没有留下的日子" && s.stamps[TODAY].cls.includes("none") && s.stamps[TODAY].cls.includes("today"), JSON.stringify(s.stamps[TODAY]));
       check("N 未记录：一周没记就不出现这一周卡片", (await page.locator(".week-card").count()) === 0);
@@ -113,9 +114,12 @@ async function writeJot(page, text) {
       });
       check("N 层级：主按钮在上，小按钮其次，集章条在下", order.cta < order.small && order.small < order.stamps, JSON.stringify(order));
       // R · 手绘 is still one tap away.
-      await page.locator('.home-small [data-action="today-draw"]').tap();
+      // Round 11: 手绘 is in 更多 (the record sheet), two taps from Home.
+      await page.locator('.home-small [data-action="quick-open"]').tap();
+      await page.locator('#choose-dialog[open] [data-action="quick-way"][data-way="draw"]').tap();
+      await page.locator('#choose-dialog[open] [data-action="quick-start"]').tap();
       await page.waitForSelector("#draw-dialog[open] .draw-canvas");
-      check("R 手绘：首页小按钮能直接打开手绘板", true);
+      check("R 手绘：首页「更多」里能打开手绘板", true);
       await page.evaluate(() => document.querySelector("#draw-dialog").close());
       check("N · 没有页面错误或系统弹窗", errors.length === 0, errors.join(" | "));
       await context.close();
@@ -134,7 +138,8 @@ async function writeJot(page, text) {
       check("A 第一次记录：这个月已集 1 枚，集章记录里有今天", s.count === "已集 1 枚" && Object.keys(st.recordedDays || {}).join() === TODAY, JSON.stringify(st.recordedDays));
       // Round 8 (CAP-232): the heading counts the little moments and invites more.
       check("O 已记录：标题变成今天留下了 N 个小瞬间", /^今天留下了 \d+ 个小瞬间$/.test(await h1(page)), await h1(page));
-      check("O 已记录：先看到今天这一页，再加一页是主按钮", (await page.locator(".hero .ts-card").count()) === 1 && (await page.locator('.home-done-acts .home-more[data-action="today-photos"]').count()) === 1 && (await page.locator(".v9-hero").count()) === 0);
+      // Round 11 (EXP-HOME-STORY): no 再加一页 repeating 拍一张; the four quick ways stay.
+      check("O 已记录：先看到今天这一页，下面是四个快捷方式（没有重复的再加一页）", (await page.locator(".hero .ts-card").count()) === 1 && (await page.locator(".home-done-acts").count()) === 0 && (await page.locator('.home-small [data-action="today-camera"]').count()) === 1 && (await page.locator(".v9-hero").count()) === 0);
       const ids1 = st.entries.map((e) => [e.id, ...(e.moments || []).map((m) => m.id)].join("/")).join();
       // B · a second page the same day: still one stamp.
       await page.locator('.home-small [data-action="today-write"]').tap();
@@ -150,9 +155,11 @@ async function writeJot(page, text) {
       const wk = await page.locator(".week-card").innerText();
       check("Q 这一周卡片：这一周，你留下了 1 个小日子（不是 1/7）", wk.includes("这一周，你留下了 1 个小日子") && !/\d\s*\/\s*7/.test(wk), wk);
       // R · 手绘 also from the recorded state.
-      await page.locator('.home-small [data-action="today-draw"]').tap();
+      await page.locator('.home-small [data-action="quick-open"]').tap();
+      await page.locator('#choose-dialog[open] [data-action="quick-way"][data-way="draw"]').tap();
+      await page.locator('#choose-dialog[open] [data-action="quick-start"]').tap();
       await page.waitForSelector("#draw-dialog[open] .draw-canvas");
-      check("R 手绘：已记录状态下也能打开", true);
+      check("R 手绘：已记录状态下也能从「更多」打开", true);
       await page.evaluate(() => document.querySelector("#draw-dialog").close());
       check("A/B/O · 没有页面错误或系统弹窗", errors.length === 0, errors.join(" | "));
       void before;
@@ -162,7 +169,10 @@ async function writeJot(page, text) {
     // ---------------------------------------------------------------- C · 补记昨天 (through the app)
     {
       const { page, context, errors } = await boot(browser);
-      await page.locator(".home-small .backfill-link").tap();
+      // Round 11: 补记昨天 is in Home's 更多 (the record sheet).
+      await page.locator('.home-small [data-action="quick-open"]').tap();
+      await page.waitForSelector("#choose-dialog[open] .quick-sheet");
+      await page.locator('#choose-dialog[open] [data-action="backfill"]').tap();
       await page.waitForSelector("#choose-dialog[open] .quick-sheet");
       await page.locator('.quick-sheet [data-action="quick-way"][data-way="write"]').tap();
       await page.locator('.quick-sheet [data-action="quick-start"], .quick-sheet [data-action="quick-more"]').first().tap();

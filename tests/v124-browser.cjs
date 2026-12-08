@@ -9,6 +9,15 @@ const SS = require("./signed-in.cjs");
 SS(chromium);
 const assert = require("node:assert/strict");
 const path = require("node:path");
+// Round 11 (EXP-PAPER-TABS): a background sits in its tab of the picker —
+// the tab is opened first, as a person would.
+const bgPick = async (page, sel) => {
+  await page.evaluate((sel) => {
+    const panel = document.querySelector(sel)?.closest("[data-bg-panel]");
+    if (panel?.hidden) panel.closest(".backdrop-picker").querySelector(`[data-action="bg-tab"][data-tab="${panel.dataset.bgPanel}"]`).click();
+  }, sel);
+  await page.locator(sel).first().tap();
+};
 const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
 const lib = path.join(__dirname, "../Packages/LittleDaysCore/Sources/LittleDaysCore/Resources/Photos");
 
@@ -103,12 +112,12 @@ const lib = path.join(__dirname, "../Packages/LittleDaysCore/Sources/LittleDaysC
     await page.locator('[data-action="moment-template"][data-template="kraft"]').tap();
     await page.waitForFunction(() => document.querySelector('[data-template="kraft"]')?.getAttribute("aria-pressed") === "true");
     const scene = await page.locator('.backdrop-option[data-backdrop^="scene:"]').first().getAttribute("data-backdrop");
-    await page.locator(`.backdrop-option[data-backdrop="${scene}"]`).tap();
+    await bgPick(page, `.backdrop-option[data-backdrop="${scene}"]`);
     await page.waitForFunction((s) => document.querySelector(`.backdrop-option[data-backdrop="${s}"]`)?.getAttribute("aria-pressed") === "true", scene);
     await stored("backdrop", scene);
     await stored("template", "minimal"); // the background replaced the paper (none kept underneath)
     assert.equal(await page.locator('.paper-option[aria-pressed="true"]').count(), 0, "no paper shown as chosen under a background");
-    await page.locator('[data-action="moment-template"][data-template="lined"]').tap();
+    await bgPick(page, '[data-action="moment-template"][data-template="lined"]'); // (EXP-PAPER-TABS: paper styles are in 基础纸张)
     await page.waitForFunction(() => document.querySelector('[data-template="lined"]')?.getAttribute("aria-pressed") === "true");
     await stored("template", "lined");
     await stored("backdrop", ""); // the paper replaced the background — no undo needed

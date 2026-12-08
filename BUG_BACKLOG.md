@@ -3033,8 +3033,10 @@ QA-H 新发现：
 | 10 | 其余 P3 | P3 | CAP-273、278 – 281、287 – 291、294、298，QA-R10-3 / 5 年份 / 6 – 12，QA-R10D-3 / 4 / 6 / 7 / 8，QA-R10A-6 / 10，VQA-R10-9 / 10 / 13 | 部分（见各行） |
 | 11 | EXP-HOME-STORY | 体验 | 首页「今天的故事」视觉优化和快速入口整理（Founder 2026-12-08，完整要求见下面第 11 条） | 「查看全部」上限 N、「更多」里放什么 |
 | 12 | EXP-PAPER-TABS | 体验 | 背景与纸张改成分类 Tab（见下面第 12 条） | 否（原创 Tab 等第 13 条） |
-| 13 | ORIGINALS-V1 | 设计 | Capiday Originals 纸品包：方案已交付，等审查（见下面第 13 条） | 是：方向、缺的素材 |
+| 13 | ORIGINALS-V1 | 设计 | Capiday Originals 纸品包：**Founder 已批准，第 11 轮已接入（V10.126，见本文件「第 11 轮 · Capiday Originals 接入」）** | 否（已决定） |
 | 14 | SB-R10-1 / 2 | P3 | 深色背景上的 Logo 变体；单页视频加落款 | 深色背景用的 Logo 变体 |
+| 15 | ORIGINALS-NEXT | 设计 | 原创纸品的后续（Founder 第 11 轮要求第 6 节：**只记录，不开发**）：更多系列；旅行 / 节日 / 季节限定纸；贴纸；印章；封面 | 是：做哪些、什么时候 |
+| 16 | CAP-300 | P3 | 工作室里录音播放器画得比页面上大，普通纸上会盖到字和日期（V10.125 就这样；阅读和导出没有） | 否 |
 
 #### C 阶段补充 · 分享品牌落款（Share Branding，V10.125，2026-12-08，构建 19 之后）
 
@@ -3154,6 +3156,43 @@ Founder 真机反馈：
 - 文件：`docs/ORIGINALS_DESIGN_PACK_V1.md`。对照图在开发会话草稿区，不进仓库。
 - 四季系列是开发画的概念草图，不是成品。Captain 系列只用了现有的正式插画，缺的姿势列进了清单，没有生成新的猫。
 - 审查通过后再接入。
+
+### 第 11 轮 · Capiday Originals 接入（V10.126，2026-12-08，构建 19 之后）
+
+- Founder 2026-12-08 批准 Design Pack V1 全部 12 张（品牌经典 / Captain 陪伴 / 四季小记），要求补做「开铺」印章和四季插画、接进「背景与纸张」、全部免费、自动排版避开装饰、用户调整过的不动、旧纸和旧手帐不受影响。做法和证据见 `docs/ORIGINALS_DESIGN_PACK_V1.md` 第 10 节。
+- **不在 TestFlight 构建 19 里**，没有新构建；单独的提交。只有浏览器结果（Chromium 模拟 iPhone），没有模拟器或真机结果。
+- 开发中自己发现并修了（都只影响原创纸）：1:1 混合媒体页播放器压到日期（照片最小值改为 10%）；放不下的字没有「接到下一页」（日期位置和安全区）；自己摆的页上字压到 Captain 时会被当成「超出纸面」（只对 App 排的页用安全区）；冬日雪景整条雪景都算装饰（飘雪改为图案，只避开雪丘）；1:1 今日灵感短回答一下子从 26 变 14（改为一号一号变小）。
+- 新记：CAP-300（见上表第 16 条，第 11 轮前就有）。第 6 节要求的后续只记录：上表第 15 条 ORIGINALS-NEXT。
+
+### 第 11 轮 · 体验完成与发布稳定（A – C 阶段，V10.127，2026-12-08）
+
+状态写法：**Implemented / Developer Tested**（开发自测，浏览器 Chromium 模拟 iPhone）≠ **Independently QA Verified** ≠ 真机。下面没有一条是真机结果；修复者不宣布自己修好。
+
+| ID | 级别 | 内容 | 状态 |
+|---|---|---|---|
+| CAP-299 | P3 | 所有播放器改成一条跟随真实播放的进度条，不再画假的波形；导出画名字、空进度条和时长；保存的峰值不动 | Implemented · Developer Tested（Browser） |
+| CAP-300 | P3 | 工作室里的播放器按页面比例画，与阅读器相差 < 0.6% | Implemented · Developer Tested（Browser） |
+| VQA-R10-D1 | P2 | 为播放器留的高度 = 实际画出的高度；整组放不下才算放不下 → 不再压到日期或纸边。**取舍**：4:5 英文（照片 + 语音 + 148 字）变成 2 页，第 2 页只有一句；见 `docs/R11_FOUNDER_DECISIONS.md` 第三节第 6 条 | Implemented · Developer Tested；取舍待 Founder |
+| VQA-R10-5 | P2 | 纯语音页播放器放大（9:16 1.55 → 1.85，4:5 1.35 → 1.45，1:1 1.2 → 1.25） | Implemented · Developer Tested |
+| VQA-R10-1 剩余 | P2 | 1:1 照片 + 语音 + 三行回答 + 日期仍是 2 页；要一页只能让照片小于约 1/5 或字小于 14 | 待 Founder（最小照片尺寸） |
+| VQA-R10-7 | P2 | 长文分页与段落间距 | **本轮没改**（Open） |
+| CAP-215 | P2 / P3 | 透明点击圈（只改 CSS）：列出的控件都 ≥ 44 pt，**除了** 375 宽时笔记的打字栏（要改布局）。**行为变化**：点工作室面板的标题行会切换面板高度（抓手的点击圈覆盖到了标题行） | Partially Fixed · Developer Tested |
+| 功能 QA P2-2 | P2 | 「接到下一页」提示占 3 行盖住字 → 改为页宽 2 行；字还溢出时日期先隐藏，点了以后正常 | Implemented · Developer Tested |
+| 原创纸 P1-1 / P1-2 / P2-1 | P1 / P2 | 原创纸上「CAPIDAY · NO.」页脚只画在不压装饰的地方（`folioClear`）等 | Implemented · 回归测试通过 |
+| SB-R10-6 | P2 | 导出按阅读器的规则断行：英文单词不拆、「，」等不在行首、开引号不落在行尾（`breakLines`，`Tests/linebreak.test.mjs`） | Implemented · Developer Tested |
+| SB-R10-12 | P3 | 选「不显示」：文件名用手帐名或日期，不加 `Capiday-`；PDF 不写 `/Producer` | Implemented · Developer Tested |
+| SB-R10-13 | Info | PDF 按钮和「已做好」提示的页数包含封面：「共 N+1 页（含封面）」 | Implemented · Developer Tested |
+| SB-R10-10 | P2 | 阅读器 ⋯「整本书做成 PDF」打开时选中 PDF | Implemented · Developer Tested |
+| SB-R10-1 | P3 | 落款下方背景比中灰更深时（`color-midnight` 测得 99 < 120）只画奶油色文字；预览和文件用同一个函数。浅 / 深对比稿在开发会话草稿区（不进仓库），**没有做新的正式素材** | Implemented；Logo 深色变体待 Founder |
+| SB-R10-2 | P3 | 单页视频加落款 | Deferred |
+| B2 文案 | — | 英文：Multi-day Import / Turn your memories into pages / Import Memories / Where would you like to add your memories? / Create a New Journal / Add to an Existing Journal；中文仍是「多日导入」 | Implemented |
+| QA-R10-4 | P2 | 「导入已有手帐」的预览可以调整：点一页打开同样的「补一句」面板，加「这一页不导入 / 放回」；全部在内存里，不改存储；确认导入只加调整后的页 | Implemented · Developer Tested（`Tests/r11-phaseB-browser.cjs`） |
+| A2 / QA-R10-2 | P2 | 导入草稿的存储：方案在 `docs/IMPORT_DRAFTS.md`，**没有实现**（涉及持久化，等 Founder 批准） | 待 Founder |
+| QA-R10D-1 / QA-R10D-4 | P2 / P3 | 写成 Founder 决定稿（`docs/R11_FOUNDER_DECISIONS.md`），没改代码 | 待 Founder |
+| EXP-HOME-STORY | 体验 | 首页一张卡 + 「查看全部 ›」；按内容类型显示；无横线 / 红页边；按字符截断保留换行；四个快捷方式「写一句 / 录一段 / 拍一张 / 更多」（更多里有手绘、视频、声音、补记昨天）；去掉重复的「再加一页」；页数只说一次（英文单复数）。规则写进 `docs/DESIGN_SYSTEM.md`、`docs/PRODUCT_SPEC.md` | Implemented · Developer Tested（`Tests/r11-home-browser.cjs` 270 / 0，375×667 / 390×844 / 430×932，中 / 英，绘制前后数据逐字节相同）；独立视觉 QA 待做 |
+| EXP-PAPER-TABS | 体验 | 背景与纸张分类：原创纸品 → 基础纸张 → 纯色 → 渐变 → 图片；停在当前背景所在分类；旧背景和 id 全部保留；新增 6 个纯色 | Implemented · Developer Tested |
+| 新记 | P3 | 9:16 导出按钮偶发超时（4 次重跑没再出现，测试里加了诊断，不排除） | Open |
+| 新记 | Info | 无界面 Chromium 里录音 `currentTime` 一直是 0（V10.125 基线同样），r10-phaseC 两项因此失败；是测试环境限制，要真机确认 | Open（环境） |
 
 ## 6. 新条目模板
 

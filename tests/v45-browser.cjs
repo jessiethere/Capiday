@@ -22,7 +22,7 @@ const shots = process.env.SHOTS_DIR || "";
 
     // 1. Today's page as a large story card (V10.2: photos arranged on paper, the words under them); no emoji on Home.
     const hero = page.locator(".home-mag .ts-card .today-preview");
-    await page.waitForFunction(() => { const img = document.querySelector(".ts-card .ts-pol.main img"); return img && img.complete && img.naturalWidth > 0; });
+    await page.waitForFunction(() => { const img = document.querySelector(".ts-card .ts-img.main img"); return img && img.complete && img.naturalWidth > 0; });
     const box = await hero.boundingBox();
     assert.ok(box.width > 330 && box.height > 330, `large story ${box.width}×${box.height}`);
     assert.match(await hero.innerText(), /把日子过成喜欢的样子/);

@@ -243,6 +243,8 @@ function clashes(g, zones) {
 async function applyPaper(page, ref, { shot = "" } = {}) {
   await openSheet(page);
   const t0 = Date.now();
+  // (EXP-PAPER-TABS: on a page with another background the sheet opens on that tab)
+  if (await page.locator('#choose-dialog [data-bg-panel="orig"][hidden]').count()) await page.locator('#choose-dialog .bg-tab[data-tab="orig"]').click();
   await page.locator(`#choose-dialog .orig-option[data-backdrop="${ref}"]`).click();
   await page.waitForFunction((id) => document.querySelector(`#choose-dialog .bg-paper .orig-paper[data-paper="${id}"]`), ref.replace("scene:orig-", ""), { timeout: 5000 });
   const ms = Date.now() - t0;
@@ -322,11 +324,14 @@ async function picker(browser, lang) {
       sizes: tiles.map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }),
       names: tiles.map((b) => b.querySelector(".orig-name").innerText.trim()),
       text: root.innerText,
-      first: !!document.querySelector("#choose-dialog .backdrop-row-none + .orig-picker"),
+      // Round 11 (EXP-PAPER-TABS): 原创纸品 is the first of five tabs, open on a page with no background
+      first: !!document.querySelector('#choose-dialog .bg-tab:first-child[data-tab="orig"][aria-selected="true"]') && !!document.querySelector('#choose-dialog [data-bg-panel="orig"]:not([hidden]) .orig-picker'),
+      tabs: [...document.querySelectorAll("#choose-dialog .bg-tab")].map((b) => b.innerText.trim()),
     };
   });
   const zh = !/^en/.test(lang);
-  check(`${L}: 原创纸品 is the first group after 不用背景, headed ${info.head.split("\n")[0]}`, info.first && (zh ? /原创纸品/.test(info.head) : /Capiday Originals/.test(info.head)), info.head);
+  check(`${L}: 原创纸品 is the first of the five tabs (and open), headed ${info.head.split("\n")[0]}`, info.first && (zh ? /原创纸品/.test(info.head) : /Capiday Originals/.test(info.head)), info.head);
+  check(`${L}: five tabs in order (EXP-PAPER-TABS)`, JSON.stringify(info.tabs) === JSON.stringify(zh ? ["原创纸品", "基础纸张", "纯色", "渐变", "图片"] : ["Originals", "Paper", "Solid Colors", "Gradients", "Images"]), info.tabs.join(" / "));
   check(`${L}: three series in order`, JSON.stringify(info.series) === JSON.stringify(zh ? ["品牌经典", "Captain 陪伴", "四季小记"] : ["Signature", "Captain's Company", "Little Seasons"]), info.series.join(" / "));
   check(`${L}: all 12 papers, 4 per series`, info.count === 12 && JSON.stringify(info.refs) === JSON.stringify(ALL_PAPERS.map((p) => "scene:orig-" + p)), info.refs.join(","));
   check(`${L}: same-shape thumbnails (4:5, all the same width)`, info.shapes.every((s) => Math.abs(s - 0.8) < 0.02) && new Set(info.widths).size === 1, `${info.shapes.join(",")} · ${[...new Set(info.widths)].join(",")}`);
@@ -384,7 +389,7 @@ async function renders(browser, ratio, lang = "zh-CN") {
       const mediaBefore = JSON.stringify((before.layers || []).filter((l) => l.mediaRef || l.kind === "audio").map((l) => [l.kind, l.mediaRef || l.clipId || ""]));
       await studio(page, id);
       await page.addScriptTag({ content: GEOM });
-      const { ms } = await applyPaper(page, ref, { shot: EVIDENCE && kind === "short" ? path.join(EVIDENCE, `sheet-${tag(ratio)}-${paper}.png`) : "" });
+      const { ms, selected: picked } = await applyPaper(page, ref, { shot: EVIDENCE && kind === "short" ? path.join(EVIDENCE, `sheet-${tag(ratio)}-${paper}.png`) : "" });
       await artLoaded(page, "#journal-canvas");
       await wait(page, 700);
       // Words that no longer fit the paper's room: the App says so on the page
@@ -461,6 +466,10 @@ async function renders(browser, ratio, lang = "zh-CN") {
       const ce = ge ? clashes(ge, zones) : ["no editor page"];
       const cr = gr ? clashes(gr, zones) : ["no reader page"];
       check(`${where}: words, photos and players clear of the paper's art (editor ${ge?.content.length} items, reader ${gr?.content.length})`, !ce.length && !cr.length, [...ce, ...cr].join(" ; "));
+      // Functional QA P2-1 (Round 11): the sheet said 「内容压在装饰上」 on the
+      // App's own long pages where nothing touched the art. A page that needed
+      // no carrying on and is clear of the art gets no such note.
+      if (!carried && !ce.length) check(`${where}: no false "over the paper's art" note in the sheet`, !picked.note, picked.note);
       const mediaAfter = JSON.stringify((after.layers || []).filter((l) => l.mediaRef || l.kind === "audio").map((l) => [l.kind, l.mediaRef || l.clipId || ""]));
       const all = moments(await store(page));
       const chain = [after];
@@ -706,6 +715,68 @@ async function oldApp(browser) {
   await context.close();
 }
 
+// ---------------------------------------------------------------- X
+// Round 11 functional QA (P1-1, P1-2): in a 回忆卡片 (original / 1:1) and in
+// the book's PDF the share mark sat on Captain, the seal or the frame (only the
+// page picture kept clear of them); the optional CAPIDAY · NO. footer sat on
+// Captain / the leaves / the frame. Now: the mark avoids the paper's art in
+// every export, and the footer is drawn only where it is clear of it.
+async function chooseMode(page, mode) {
+  await page.evaluate(() => (window.__brandTest.preview = null));
+  await page.locator(`#choose-dialog [data-action="brand-set"][data-mode="${mode}"]`).click();
+  await page.waitForFunction((mode) => { const p = window.__brandTest.preview; return p && (p.brandMark?.mode === mode || p.brandMark?.reason === "no-room"); }, mode, { timeout: 30000 });
+}
+async function shareMarks(browser) {
+  const folio = (id) => ({ id: id + "-f", kind: "text", gen: true, text: "CAPIDAY · NO. 08", x: 66, y: 97.6, w: 50, scale: 0.8, rotation: 0, fontSize: 6.5, color: "#6F675D", align: "right" });
+  const pageOn = (id, ref) => ({ id, time: "09:00", title: "合成：纸上的一句", body: "", tags: [], mood: "", bookId: "daily", media: [], font: "serif", template: "minimal", backdrop: ref, layoutTemplate: "scrapbook", pageRatio: "9:16", promptSpot: null,
+    layers: [{ id: id + "-t", kind: "text", bind: "title", text: "合成：纸上的一句", x: 50, y: 40, w: 70, scale: 1, rotation: 0, fontSize: 22, color: "#2F2A26", align: "center" }, folio(id)] });
+  for (const [paper, footerShown] of [["cap-peek", false], ["sig-stamp", false], ["sig-cream", true]]) {
+    const L = `X ${paper}`;
+    const j = journal("9:16");
+    j.books[0].bookStyle = { folio: "on" };
+    j.entries.push({ id: "x-d", date: today(), title: "", body: "", photo: "", mood: "", tags: [], bookId: "daily", moments: [pageOn("x1", `scene:orig-${paper}`)], layers: [], media: [] });
+    const { context, page, errors } = await open(browser, { ratio: "9:16", data: JSON.stringify(j) });
+    await readerAt(page, "x1");
+    const f = await page.evaluate(() => document.querySelectorAll(".reader-page .journal-canvas .folio-layer").length);
+    check(`${L}: the CAPIDAY · NO. footer is ${footerShown ? "shown (clear of the art)" : "not drawn on the paper's art"}`, footerShown ? f > 0 : f === 0, String(f));
+    const over = (zones, r) => zones.some((z) => r.x < z.x + z.w && r.x + r.w > z.x && r.y < z.y + z.h && r.y + r.h > z.y);
+    const zonesOf = (canvas, rect) => page.evaluate(async ([paper, rect, w, h]) => {
+      const O = await import("./js/originals.mjs");
+      const p = O.originalOf("scene:orig-" + paper);
+      const r = rect || { x: 0, y: 0, w, h };
+      const k = r.w / 1080;
+      return O.keepClear(p, O.pageHeight(9 / 16)).map((z) => ({ x: r.x + z.x * k, y: r.y + z.y * k, w: z.w * k, h: z.h * k }));
+    }, [paper, canvas.pageRect || null, canvas.w, canvas.h]);
+    for (const ratio of ["original", "1:1"]) {
+      if (await page.locator("#choose-dialog[open]").count()) await page.keyboard.press("Escape");
+      await fire(page, "book-share", { book: "daily" });
+      await page.waitForSelector("#choose-dialog[open] .cs-sheet");
+      await page.locator('.cs-sheet [data-action="share-out"][data-out="cards"]').click();
+      await page.locator(`.cs-sheet [data-action="share-opt"][data-key="ratio"][data-value="${ratio}"]`).click();
+      await chooseMode(page, "logo-zh");
+      await page.evaluate(() => (window.__brandTest.export = null));
+      await page.locator('.cs-sheet [data-action="share-go"]').click();
+      await page.waitForFunction(() => window.__brandTest.export, null, { timeout: 60000 });
+      const c = await page.evaluate(() => { const e = window.__brandTest.export; return { w: e.width, h: e.height, pageRect: e.pageRect || null, mark: e.brandMark }; });
+      const zones = await zonesOf(c, c.pageRect);
+      check(`${L} 回忆卡片 ${ratio}: the mark is placed clear of the paper's art (or left out when there is no room)`, !c.mark.placed ? c.mark.reason === "no-room" : !over(zones, c.mark.rect), JSON.stringify({ mark: c.mark, zones: zones.map((z) => [z.x, z.y, z.w, z.h].map(Math.round)) }));
+      await wait(page, 1200);
+      if (await page.locator("#export-dialog[open]").count()) await page.keyboard.press("Escape");
+    }
+    if (await page.locator("#choose-dialog[open]").count()) await page.keyboard.press("Escape");
+    await fire(page, "book-share", { book: "daily" });
+    await page.waitForSelector("#choose-dialog[open] .cs-sheet");
+    await page.locator('.cs-sheet [data-action="share-out"][data-out="pdf"]').click();
+    await chooseMode(page, "logo");
+    await Promise.all([page.waitForEvent("download", { timeout: 120000 }), page.locator('.cs-sheet [data-action="share-pdf"]').first().click()]);
+    const pdf = await page.evaluate(() => { const c = window.__brandTest.pdfLast; const m = window.__brandTest.pdfMarks.at(-1); return { w: c.width, h: c.height, mark: m }; });
+    const pz = await zonesOf(pdf, null);
+    check(`${L} PDF: the last page's mark is clear of the paper's art (or left out when there is no room)`, !pdf.mark.placed ? pdf.mark.reason === "no-room" : !over(pz, pdf.mark.rect), JSON.stringify(pdf.mark));
+    check(`${L}: no page errors`, !errors.length, errors.join(" | "));
+    await context.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   if (EVIDENCE) fs.mkdirSync(EVIDENCE, { recursive: true });
@@ -718,6 +789,7 @@ async function oldApp(browser) {
     await run("K", () => oldPages(browser));
     await run("B", () => backup(browser));
     await run("O", () => oldApp(browser));
+    await run("X", () => shareMarks(browser));
   } catch (error) {
     failures.push("crash: " + error.message);
     console.log("✗ crash:", error.stack);

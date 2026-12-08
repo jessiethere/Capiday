@@ -1310,6 +1310,61 @@
       "tone": "dark"
     },
     {
+      "id": "solid-cream",
+      "collection": "solid",
+      "category": "solid",
+      "nameZh": "奶油白",
+      "nameEn": "Cream",
+      "file": "LD-scene-solid-cream.svg",
+      "license": "LittleDays-Original-Scenes.txt"
+    },
+    {
+      "id": "solid-linen",
+      "collection": "solid",
+      "category": "solid",
+      "nameZh": "亚麻灰",
+      "nameEn": "Linen grey",
+      "file": "LD-scene-solid-linen.svg",
+      "license": "LittleDays-Original-Scenes.txt"
+    },
+    {
+      "id": "solid-sage",
+      "collection": "solid",
+      "category": "solid",
+      "nameZh": "鼠尾草绿",
+      "nameEn": "Sage",
+      "file": "LD-scene-solid-sage.svg",
+      "license": "LittleDays-Original-Scenes.txt"
+    },
+    {
+      "id": "solid-blush",
+      "collection": "solid",
+      "category": "solid",
+      "nameZh": "浅樱粉",
+      "nameEn": "Blush",
+      "file": "LD-scene-solid-blush.svg",
+      "license": "LittleDays-Original-Scenes.txt"
+    },
+    {
+      "id": "solid-sky",
+      "collection": "solid",
+      "category": "solid",
+      "nameZh": "雾天蓝",
+      "nameEn": "Mist blue",
+      "file": "LD-scene-solid-sky.svg",
+      "license": "LittleDays-Original-Scenes.txt"
+    },
+    {
+      "id": "solid-ink",
+      "collection": "solid",
+      "category": "solid",
+      "nameZh": "墨夜蓝",
+      "nameEn": "Ink blue",
+      "file": "LD-scene-solid-ink.svg",
+      "license": "LittleDays-Original-Scenes.txt",
+      "tone": "dark"
+    },
+    {
       "id": "ribbons-aurora",
       "collection": "ribbons",
       "category": "ribbons",
@@ -1574,6 +1629,13 @@
     }
   ],
   "sceneCollections": [
+    {
+      "id": "solid",
+      "nameZh": "纯色",
+      "nameEn": "Solid Colors",
+      "descZh": "一种安静的颜色铺满整页。",
+      "descEn": "One quiet colour across the page."
+    },
     {
       "id": "color",
       "nameZh": "渐变色彩",

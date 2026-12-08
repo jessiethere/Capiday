@@ -16,8 +16,8 @@ final class CoreTests: XCTestCase {
         // Original scene illustrations (photo-like material) and their notice.
         let scenes = try XCTUnwrap(catalog.scenes)
         // Round 11: + the 12 Capiday Originals (three series).
-        XCTAssertEqual(scenes.count, 45)
-        XCTAssertEqual(catalog.sceneCollections?.count, 5)
+        XCTAssertEqual(scenes.count, 51) // Round 11: + 6 solid colours (纯色)
+        XCTAssertEqual(catalog.sceneCollections?.count, 6)
         XCTAssertEqual(scenes.filter { $0.retired == true }.count, 23)
         // Real photos for a page's picture (Unsplash License) and their source list.
         let photos = try XCTUnwrap(catalog.photos)
