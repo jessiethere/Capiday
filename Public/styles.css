@@ -33739,3 +33739,12 @@ button[data-action="greeting-name"]::after {
   margin-right: 6px;
   vertical-align: -3px;
 }
+
+/* Round 10 (CAP-293) · 今日灵感 page looks: the question, the pictures, the words */
+.rl-icon { grid-template-rows: 1fr 3fr 2fr; }
+.rl-icon i:first-child { opacity: 0.3; margin: 0 4px; }
+.rl-icon i:nth-child(3) { opacity: 0.35; margin: 0 3px; }
+.rl-photo { grid-template-rows: 1fr 5fr 1fr; }
+.rl-words i:nth-child(3) { order: 2; }
+.rl-words i:nth-child(2) { order: 3; margin: 0 4px; }
+.reflect-note { opacity: 0.8; }

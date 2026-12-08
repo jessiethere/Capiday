@@ -241,6 +241,11 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(reflect.promptSpot?.rule, 31.2)
         XCTAssertEqual(try JSONDecoder().decode(JournalMoment.self, from: JSONEncoder().encode(reflect)).promptSpot, reflect.promptSpot)
         XCTAssertNil(tagged.promptSpot)
+        // Round 10 (CAP-293): the look of a 今日灵感 page — optional, kept on a round trip.
+        XCTAssertNil(reflect.reflectLayout)
+        let led = try JSONDecoder().decode(JournalMoment.self, from: Data(#"{"id":"m5","title":"","body":"","prompt":{"id":"q1","text":"q"},"promptSpot":{"y":20,"rule":26},"reflectLayout":"photo"}"#.utf8))
+        XCTAssertEqual(led.reflectLayout, "photo")
+        XCTAssertEqual(try JSONDecoder().decode(JournalMoment.self, from: JSONEncoder().encode(led)).reflectLayout, "photo")
         // V10.112 (CAP-E006 / CAP-063): a book's page shape, square pages and
         // looks chosen by hand — all optional; older books and pages have none.
         XCTAssertNil(plain.pageRatio)

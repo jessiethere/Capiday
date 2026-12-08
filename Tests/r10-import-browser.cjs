@@ -6,7 +6,7 @@
 //  H  Home: 多日导入 · 一次记录好多天的生活 · the Founder's line · 开始导入
 //     (zh) and the English card; the browse link to memory books stays.
 //  M  开始导入 → 导入到哪里？ with the two choices before any picker; no
-//     three-step intro; unfinished imports offered (继续上次未完成的导入).
+//     three-step intro; unfinished imports offered (继续没做完的新手帐).
 //  A  创建新手帐: pick → pages on their capture dates (not today) → 完成.
 //  B  导入已有手帐: choose the journal → pick → preview (journal, dates, new
 //     pages) → 确认导入: exactly the previewed pages, on their dates, nothing
@@ -216,7 +216,7 @@ const confirmBtn = (page) => page.locator('[data-action="memory-append-confirm"]
     await page.locator('.mem-review [data-action="memory-close"]').tap();
     await wait(page, 600);
     await toMode(page);
-    check("M an unfinished import is offered: 继续上次未完成的导入", /继续上次未完成的导入/.test(await page.locator(".mem-start").innerText()) && (await page.locator('.mem-resume [data-action="memory-resume"]').count()) === 1);
+    check("M an unfinished import is offered: 继续没做完的新手帐", /继续没做完的新手帐/.test(await page.locator(".mem-start").innerText()) && (await page.locator('.mem-resume [data-action="memory-resume"]').count()) === 1);
     check("A no page errors", !errors.length, errors.join(" | "));
     await context.close();
   } catch (e) {

@@ -579,6 +579,11 @@ public struct JournalMoment: Codable, Identifiable, Equatable {
     /// it; the question is then shown centred. nil = the small line at the top
     /// (every page made before). Optional; older builds ignore it.
     public var promptSpot: ReflectionPromptSpot?
+    /// Round 10 (CAP-293): the look chosen for a 今日灵感 page — "balanced"
+    /// (nil, the default), "photo" (photos first, larger) or "words" (the
+    /// answer first, larger). The question stays at the top and the date at
+    /// the bottom in every look. Optional; older builds ignore it.
+    public var reflectLayout: String?
     /// V2 · a story page of the book: its story's id, the part (0…), and
     /// "moment" / "day" / "book".
     public var storyId: String?

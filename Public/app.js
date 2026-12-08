@@ -5575,6 +5575,10 @@ function fontName(id) {
 }
 // Template picker: first how many photos (or words only), then a layout.
 function templatePickerHTML(page) {
+  // Round 10 (CAP-293): a 今日灵感 page (laid out with its question at the
+  // top) has its own looks; the usual templates would put photos over the
+  // question and the answer twice, so they are not offered there.
+  if (isReflectPage(page) && !isDayPage()) return reflectLookHTML(page);
   // V10.101: a phone page (9:16) has its own arrangements, each keeping every
   // photo whole; the words, sounds, stickers and date tag stay.
   if (page.pageRatio === PHONE_RATIO && !isDayPage()) {
@@ -6541,8 +6545,9 @@ function studioTools() {
       id: "layout",
       icon: "⊞",
       label: "tool.layout",
-      value:
-        page.layoutTemplate
+      value: isReflectPage(page) && !dayPage
+        ? `${t("rl." + reflectLookOf(page))} · ${t(page.layoutEdited ? "layout.free" : "layout.auto")}`
+        : page.layoutTemplate
           ? `${t("layout." + page.layoutTemplate)} · ${t(page.layoutEdited ? "layout.free" : "layout.auto")}`
           : t(page.layoutEdited ? "layout.free" : "tool.none"),
       body: () => templatePickerHTML(page),
@@ -7496,6 +7501,30 @@ function storyMomentsOf(current) {
   return current.cover ? story.made.ids.map((momentId) => findMoment(editor, momentId)).filter(Boolean) : [current.page];
 }
 const visualLayers = (page) => page.layers.filter((l) => !l.gen && !l.deco && !l.drawing && ((l.kind === "photo" && l.mediaRef) || l.kind === "video"));
+// Round 10 (CAP-297): a page that carries on the words of the page before it
+// (wordsFrom) follows one rule whenever it is laid out — when it is made and
+// when it is laid out again (a new page shape, 换个排版): no time line of its
+// own (the first page of the words says when; the date tag is the first
+// page's), and no decorations when the first page of those words has none
+// (a 今日灵感 page never has any). `head`: the first page, when known.
+function settleContinuation(m, head = null) {
+  if (!m?.wordsFrom) return;
+  if (!visualLayers(m).length) m.layers = m.layers.filter((l) => l.bind !== "time");
+  const first = head || wordsHeadOf(m);
+  if (first && !(first.layers || []).some((l) => l.deco)) m.layers = m.layers.filter((l) => !l.deco);
+}
+function wordsHeadOf(m) {
+  const s = state();
+  const all = new Map();
+  for (const e of [...(s.entries || []), ...Object.values(s.drafts || {}), ...(editor ? [editor] : [])]) for (const x of e.moments || []) all.set(x.id, x);
+  let at = m;
+  for (let k = 0; k < 80 && at?.wordsFrom; k++) {
+    const prev = all.get(at.wordsFrom);
+    if (!prev) return k ? at : null;
+    at = prev;
+  }
+  return at === m ? null : at;
+}
 // V10.99: a 9:16 page is narrower for its height than a 4:5 one.
 // ---------- V10.101 · Date Tag ----------
 // What a page's date tag reads: the book's settings, the page's own, the
@@ -7715,6 +7744,7 @@ function layoutStoryPage(target, isCover, date = null) {
   // Round 9 (CAP-233): a 今日灵感 page laid out this way keeps its look when it
   // is laid out again (the date shown or hidden, a new shape, 换个排版).
   if (!isCover && target.prompt && target.promptSpot) layoutReflectionPage(target);
+  if (!isCover && target.wordsFrom) settleContinuation(target);
   target.layoutEdited = false;
   // V10.34: how this page did against the quality rules (kept on the story while it is made, not in the data).
   if (!isCover && story && result.quality && editor && findMoment(editor, target.id) === target) (story.quality ||= {})[target.id] = result.quality;
@@ -9608,6 +9638,13 @@ function layoutReflectionPage(m) {
   // room holds go on to the next page (sentence by sentence).
   const gapM = visuals.length ? (tall ? 3 : 3.5) : 0;
   const avail = bottom - top - qH - 2 * gapQ;
+  // Round 10 (CAP-293): the page's look — 均衡 (the default), 照片为主
+  // (the pictures get more of the page) or 文字为主 (the answer comes first
+  // and the pictures are smaller). The question stays at the top and the date
+  // at the bottom in each; the answer is never shrunk below its sizes for it.
+  const look = reflectLookOf(m);
+  const firstShare = look === "photo" ? Math.min(0.7, 0.5 + 0.07 * visuals.length) : look === "words" ? 0.3 : Math.min(0.56, 0.36 + 0.07 * visuals.length);
+  const shareSteps = look === "photo" ? [0.6, 0.5, 0.4, 0.33, 0.26] : look === "words" ? [0.26] : [0.4, 0.33, 0.26];
   if (words) {
     const { sizes, short, maxLines } = reflectSizes(text, tall, visuals.length > 0);
     const width = short ? 80 : 84;
@@ -9624,7 +9661,7 @@ function layoutReflectionPage(m) {
     });
     // The pictures' part of the page grows with how many there are (one
     // ≈ 43%, two 50%, three or more 56%), so three in a row are not thumbnails.
-    let room = roomWith(Math.min(0.56, 0.36 + 0.07 * visuals.length));
+    let room = roomWith(firstShare);
     let size = pick(room);
     // Beside pictures the answer may go a little smaller (to 17) before the
     // pictures give up room (QA: 1:1 with three pictures and a voice note).
@@ -9633,12 +9670,15 @@ function layoutReflectionPage(m) {
     // Words that would have to go on to another page: the pictures give up
     // some of their room first, a step at a time (down to about a quarter of
     // the page), so a short answer stays with its photos (QA: 1:1, 375 wide).
-    for (const share of [0.4, 0.33, 0.26]) {
+    for (const share of shareSteps) {
       if (size || !visuals.length) break;
       room = roomWith(share);
       size = pick(room) || (smaller.length ? pick(room, smaller) : undefined);
     }
     size ??= sizes.at(-1);
+    // 照片为主: the answer at the smallest of its usual sizes (still its
+    // readable size for its length), so the pictures can be larger.
+    if (look === "photo" && visuals.length) size = Math.min(size, sizes.at(-1));
     aH = pct(reflectWordsWidths(text, size, mw, font, weight, REFLECT.aLine));
     fits = aH <= room + 0.5;
     Object.assign(words, { fontSize: size, fontId: font, weight, w: width, align: short && !text.includes("\n") ? "center" : "left", color: words.color && bs.color ? words.color : REFLECT.ink, rotation: 0, scale: 1, x: 50 });
@@ -9649,7 +9689,11 @@ function layoutReflectionPage(m) {
   let boxes = [];
   if (visuals.length) {
     const room = bottom - top - qH - 2 * gapQ - aH - (words ? gapM : 0) - gapV - voiceH - (voice && !words ? gapM : 0);
-    ({ boxes, height: mediaH } = reflectMediaRows(visuals.map((l) => reflectVisualShape(l, m, aspect).aspect), Math.max(18, room), tall ? 88 : 84, aspect));
+    // 照片为主: the pictures may be wider; 文字为主: they keep to about a
+    // third of the room and a narrower measure, under the answer.
+    const wide = look === "photo" ? (tall ? 94 : 92) : look === "words" ? 72 : tall ? 88 : 84;
+    const high = look === "words" ? Math.min(Math.max(18, room), Math.max(18, avail * 0.34)) : Math.max(18, room);
+    ({ boxes, height: mediaH } = reflectMediaRows(visuals.map((l) => reflectVisualShape(l, m, aspect).aspect), high, wide, aspect));
   }
   const group = qH + 2 * gapQ + mediaH + (visuals.length && (words || voice) ? gapM : 0) + aH + gapV + voiceH;
   // Above the middle when there is room to spare (a page's optical centre);
@@ -9657,6 +9701,12 @@ function layoutReflectionPage(m) {
   let y = top + Math.max(0, (bottom - top - group) * (tall ? 0.4 : 0.42));
   m.promptSpot = { y: round(y), rule: round(y + qH + gapQ) };
   y += qH + 2 * gapQ;
+  // 文字为主: the answer first, the pictures under it.
+  const wordsFirst = look === "words" && words && visuals.length;
+  if (wordsFirst) {
+    words.y = round(y + aH / 2);
+    y += aH + gapM;
+  }
   if (visuals.length) {
     visuals.forEach((l, i) => {
       const b = boxes[i];
@@ -9667,9 +9717,9 @@ function layoutReflectionPage(m) {
       Object.assign(l, { x: round(b.x), y: round(y + b.y), w: round(fit.w), h: round(fit.h), rotation: 0, scale: 1 }, fit.shape ? { shape: fit.shape, aspect: fit.aspect } : {});
       if (l.kind === "photo" && !l.shape) l.crop = { x: 50, y: 50, zoom: 1 };
     });
-    y += mediaH + (words || voice ? gapM : 0);
+    y += mediaH + (wordsFirst ? (voice ? gapV : 0) : words || voice ? gapM : 0);
   }
-  if (words) {
+  if (words && !wordsFirst) {
     words.y = round(y + aH / 2);
     y += aH + gapV;
   }
@@ -9678,6 +9728,21 @@ function layoutReflectionPage(m) {
   // The time line has no place here (the date says the day).
   m.layers = m.layers.filter((l) => !(l.kind === "text" && l.bind === "time"));
   reflectFit.set(m, fits);
+}
+function isReflectPage(page) {
+  return Boolean(page?.prompt && page?.promptSpot);
+}
+function reflectLookHTML(page) {
+  if (!visualLayers(page).some((l) => l.kind === "photo" || l.kind === "video")) return `<span class="small-label">${t("rl.title")}</span><p class="save-help reflect-only">${t("rl.only")}</p>`;
+  const now = page.layoutEdited ? "" : reflectLookOf(page);
+  const options = REFLECT_LOOKS.map((look) => `<button data-action="reflect-look" data-look="${look}" class="layout-option reflect-look ${now === look ? "selected" : ""}" aria-pressed="${now === look}"><span class="pv-icon rl-icon rl-${look}" aria-hidden="true"><i></i><i></i><i></i></span>${t("rl." + look)}</button>`).join("");
+  return `<span class="small-label">${t("rl.title")}</span><div class="layout-options">${options}</div><p class="save-help">${t("rl.help")}</p><p class="save-help reflect-note">${t("rl.note")}</p>`;
+}
+// Round 10 (CAP-293): the looks a 今日灵感 page can have (see
+// layoutReflectionPage); anything else reads as the default.
+const REFLECT_LOOKS = ["balanced", "photo", "words"];
+function reflectLookOf(m) {
+  return REFLECT_LOOKS.includes(m?.reflectLayout) ? m.reflectLayout : "balanced";
 }
 // V10.113 (CAP-065): words longer than one page continue on the pages after
 // it (the same day and journal, in order), cut between sentences — never cut
@@ -9778,7 +9843,7 @@ function jotMoments(j = jot, opts = {}) {
     if (!i) return;
     m.wordsFrom = pages[i - 1].id;
     m.wordsJoin = /\n\s*$/.test(texts[i - 1]) || /^\s*\n/.test(texts[i]) ? "\n" : "";
-    if (!visualLayers(m).length) m.layers = m.layers.filter((l) => l.bind !== "time");
+    settleContinuation(m, pages[0]);
   });
   return pages;
 }
@@ -15178,6 +15243,7 @@ async function action(target) {
   }
   if (actionName === "apply-smart") {
     const pageNow = activePage();
+    if (isReflectPage(pageNow)) return toast(t("rl.note"));
     if (pageNow.layoutEdited && !(await askConfirm(t("layout.confirm")))) return;
     changeTarget((p) => {
       if (p === editor) freeMainPhoto(p);
@@ -15243,6 +15309,29 @@ async function action(target) {
     } catch {}
     target.setAttribute("aria-checked", String(on));
     target.querySelector(".switch")?.classList.toggle("on", on);
+    return;
+  }
+  if (actionName === "reflect-look" && editor && !isDayPage()) {
+    const look = REFLECT_LOOKS.includes(target.dataset.look) ? target.dataset.look : "balanced";
+    (async () => {
+      if (!isReflectPage(activePage())) return;
+      if (activePage().layoutEdited && !(await askConfirm(t("rl.confirm"), { ok: t("pv.apply") }))) return;
+      // Laid out first on a copy: a look that would not fit the answer is
+      // not applied (the page stays as it is, and the person is told).
+      const trial = structuredClone(activePage());
+      if (look === "balanced") delete trial.reflectLayout;
+      else trial.reflectLayout = look;
+      layoutStoryPage(trial, false, editor.date);
+      if (!isReflectPage(trial) || reflectFit.get(trial) === false) return toast(t("rl.unsafe"));
+      changeTarget((p) => {
+        if (look === "balanced") delete p.reflectLayout;
+        else p.reflectLayout = look;
+        p.layoutTemplate = "scrapbook";
+        layoutStoryPage(p, false, editor.date);
+      });
+      logEvent("reflect_look", { look });
+      undoToast("rl.done", { name: t("rl." + look) });
+    })();
     return;
   }
   if (actionName === "phone-variant" && editor && !isDayPage()) {
@@ -19486,6 +19575,10 @@ async function v31Action(target) {
       return true;
     case "apply-layout": {
       const page = activePage();
+      if (isReflectPage(page)) {
+        toast(t("rl.note"));
+        return true;
+      }
       if (page.layoutEdited && !(await askConfirm(t("layout.confirm"))))
         return true;
       const count = Number(target.dataset.count ?? -1);
@@ -22345,7 +22438,7 @@ function memoryAppendHTML(m, back) {
   const dupHTML = nD ? `<section class="mem-append-group mem-append-dup" aria-labelledby="mad-h"><header><b id="mad-h">${esc(countT("ms.dupHead", nD, { title }))}</b><small>${t("ms.dupWhy")}</small></header>${strip(pv.dup)}<div class="mem-append-choices" role="group" aria-labelledby="mad-h"><button class="secondary" data-action="memory-append-dup" data-how="skip" aria-pressed="${pv.choices.dup !== "import"}">${t("ms.dupSkip")}</button><button class="secondary" data-action="memory-append-dup" data-how="import" aria-pressed="${pv.choices.dup === "import"}">${t("ms.dupImport")}</button></div></section>` : "";
   const label = appendSaving ? t("ms.appendSaving") : nU && !und ? countT("ms.undatedFirst", nU) : !pv.pages.length ? t("ms.nothingLeft") : t("ms.appendConfirm");
   const blocked = appendSaving || !target || !pv.ready;
-  return `<section class="memory-studio mem-review mem-append"><header class="mem-bar">${back}<h1>${esc(t("ms.appendTitle", { title }))}</h1><span></span></header><div class="mem-append-head"><p>${esc(t("ms.appendLead", { title }))}</p>${sum}<p class="s2-hint">${t("ms.appendOrder" + order)}</p></div>${goneHTML}${undHTML}${dupHTML}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}${dayHTML}<div class="mem-foot"><button class="text-button danger-text" data-action="memory-append-cancel">${t("ms.appendCancel")}</button><button class="primary" data-action="memory-append-confirm"${blocked ? " disabled" : ""}${appendSaving ? ' aria-busy="true"' : ""}>${esc(label)}</button></div></section>`;
+  return `<section class="memory-studio mem-review mem-append"><header class="mem-bar">${back}<h1>${esc(t("ms.appendTitle", { title }))}</h1><span></span></header><div class="mem-append-head"><p>${esc(t("ms.appendLead", { title }))}</p>${sum}<p class="s2-hint">${t("ms.appendOrder" + order)}</p><p class="s2-hint">${t("ms.appendVolatile")}</p></div>${goneHTML}${undHTML}${dupHTML}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}${dayHTML}<div class="mem-foot"><button class="text-button danger-text" data-action="memory-append-cancel">${t("ms.appendCancel")}</button><button class="primary" data-action="memory-append-confirm"${blocked ? " disabled" : ""}${appendSaving ? ' aria-busy="true"' : ""}>${esc(label)}</button></div></section>`;
 }
 // The day open in the editor (not on screen now) is read again, so its next
 // save keeps the new pages.
@@ -23721,7 +23814,7 @@ function memoryPage() {
   // Round 10 · 多日导入: 导入到哪里？ — two choices before any photo is
   // picked (a new journal, or one you have); unfinished imports to go back to.
   const drafts = memoryBooks().filter((b) => b.memory.state !== "saved");
-  const resume = drafts.length ? `<div class="mem-resume"><span class="small-label">${t("ms.resume")}</span>${drafts.map((b) => `<button class="secondary" data-action="memory-resume" data-book="${esc(b.id)}">${esc(b.title)}<small>${esc(b.description || "")}</small></button>`).join("")}</div>` : "";
+  const resume = drafts.length ? `<div class="mem-resume"><span class="small-label">${t("ms.resume")}</span>${drafts.map((b) => `<button class="secondary" data-action="memory-resume" data-book="${esc(b.id)}">${esc(b.title)}<small>${esc(b.description || "")}</small></button>`).join("")}<p class="s2-hint">${t("ms.resumeNote")}</p></div>` : "";
   const into = m.into && state().books.find((b) => b.id === m.into);
   if (into)
     return `<section class="memory-studio mem-start mem-into"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><div class="mem-mode"><span class="mem-into-cover" aria-hidden="true">${coverHTML(into, ctx())}</span><h2>${esc(t("ms.intoTitle", { title: into.title }))}</h2><p class="mem-mode-line">${t("ms.intoHint")}</p><button class="primary full-width" data-action="memory-into-pick">${t("ms.pick")}</button><button class="text-button" data-action="memory-into-clear">${t("ms.intoOther")}</button><p class="s2-hint">${t("ms.privacy")}</p></div>${resume}</section>`;

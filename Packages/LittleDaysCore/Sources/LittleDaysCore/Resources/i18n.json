@@ -11115,7 +11115,7 @@
     "zh": "所有照片和视频只保存在这台设备上，不会上传。",
     "en": "Your photos and videos stay on this device. Nothing is uploaded."
   },
-  "ms.resume": { "zh": "继续上次未完成的导入", "en": "Continue your unfinished import" },
+  "ms.resume": { "zh": "继续没做完的新手帐", "en": "Continue an unfinished new journal" },
   "ms.waiting": {
     "zh": "正在打开相册…",
     "en": "Opening your photos…"
@@ -12193,5 +12193,17 @@
   "ms.dupSkip": { "zh": "跳过（推荐）", "en": "Skip (recommended)" },
   "ms.dupImport": { "zh": "仍然导入", "en": "Import anyway" },
   "ms.nothingLeft": { "zh": "没有要导入的页", "en": "Nothing to import" },
-  "ms.undatedRedo": { "zh": "重新选", "en": "Change" }
+  "ms.undatedRedo": { "zh": "重新选", "en": "Change" },
+  "ms.resumeNote": { "zh": "这里只有「创建新手帐」时留下的草稿。导入已有手帐的预览不会保存，关掉 App 后需要重新选择。", "en": "Only drafts from Create a New Journal are kept here. A preview for an existing journal isn't saved — after closing the app, choose the photos again." },
+  "ms.appendVolatile": { "zh": "这次预览不会保存：关掉 App 后需要重新选择照片和视频。", "en": "This preview isn't saved: after closing the app, you'll need to choose the photos and videos again." },
+  "rl.title": { "zh": "今日灵感页的排版", "en": "Daily Reflection page layout" },
+  "rl.balanced": { "zh": "均衡", "en": "Balanced" },
+  "rl.photo": { "zh": "照片为主", "en": "Photos first" },
+  "rl.words": { "zh": "文字为主", "en": "Words first" },
+  "rl.help": { "zh": "问题一直在最上面，日期在最下面；照片和视频保持原来的形状，不盖住文字，回答不会重复。", "en": "The question stays at the top and the date at the bottom; photos and videos keep their shape and never cover the words, and the answer appears once." },
+  "rl.note": { "zh": "网格、拼贴这类普通版式会盖住问题，今日灵感页不提供。想自己摆放，可以直接拖动照片和文字。", "en": "Grid and collage layouts would cover the question, so they are not offered on a Daily Reflection page. To place things yourself, drag the photos and words." },
+  "rl.only": { "zh": "这一页没有照片或视频，只有一种排版。", "en": "This page has no photos or videos, so there is one layout." },
+  "rl.unsafe": { "zh": "这个排版放不下这一页的回答，没有更换。", "en": "This layout would not fit the answer, so nothing was changed." },
+  "rl.confirm": { "zh": "这一页你手动调整过。换排版会重新摆放问题、回答、照片和视频（可撤销），继续吗？", "en": "You adjusted this page yourself. A new layout places the question, answer, photos and videos again (you can undo). Continue?" },
+  "rl.done": { "zh": "已换成「{name}」", "en": "Changed to {name}" }
 }

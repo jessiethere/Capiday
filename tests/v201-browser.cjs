@@ -201,7 +201,8 @@ const check = (name, ok, detail = "") => {
       const { context, page, errors } = await fresh("en");
       await H.openStudio(page);
       const start = await page.locator(".mem-start").innerText();
-      check("J English start: Turn your photos into memories · Choose photos and videos", start.includes("Turn your photos into memories") && start.includes("Choose photos and videos") && !/[一-鿿]/.test(start), start.slice(0, 80));
+      // Round 10 (Multi-day Import): the start page asks where the photos go first.
+      check("J English start: Multi-day Import · Where should they go? · Create a New Journal", start.includes("Multi-day Import") && start.includes("Where should they go?") && start.includes("Create a New Journal") && !/[一-鿿]/.test(start), start.slice(0, 80));
       await H.pickFiles(page, one);
       const review = await page.locator(".mem-review").innerText();
       check("J English review: November Memories · 1 day · 20 photos · Done — keep this book, no Chinese", (await page.locator("[data-memory-title]").inputValue()) === "November Memories" && review.includes("1 day · 20 photos") && review.includes("Done — keep this book") && !/[一-鿿]/.test(review), review.slice(0, 160));

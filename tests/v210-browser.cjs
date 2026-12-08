@@ -73,6 +73,21 @@ function makeLives(dir) {
   return [make("IMG_0101", 600, 800, "2026-11-24T09:15:00", "+08:00", 0.08), make("IMG_0102", 800, 600, "2026-11-24T09:52:00", "+08:00", 0.35), make("IMG_0103", 600, 800, "2026-11-25T16:40:00", "-07:00", 0.6)];
 }
 
+// Round 10 (v210 stability): opening a page renders it again once its videos and
+// Live Photo motions are loaded (loadScope → render); under load that lands a
+// little later, and a box read across it comes back null (the element it
+// measured was just replaced). Wait until the same box reads twice.
+async function settledBox(locator, timeout = 5000) {
+  const until = Date.now() + timeout;
+  let last = null;
+  while (Date.now() < until) {
+    const box = await locator.boundingBox().catch(() => null);
+    if (box && last && Math.abs(box.x - last.x) < 0.5 && Math.abs(box.y - last.y) < 0.5 && Math.abs(box.width - last.width) < 0.5) return box;
+    last = box;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error("no settled box for " + locator);
+}
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "capiday-v210-"));
   const lives = makeLives(dir);
@@ -242,7 +257,7 @@ function makeLives(dir) {
     await wait(page, 600);
     const posBefore = await page.locator(".reader-count").innerText();
     const target = page.locator(".reader-page .photo-layer[data-live]").first();
-    const box = await target.boundingBox();
+    const box = await settledBox(target);
     const cx = box.x + box.width / 2,
       cy = box.y + box.height / 2;
     await page.mouse.move(cx, cy);
@@ -360,7 +375,7 @@ function makeLives(dir) {
     const studioLive = page.locator(`#canvas-wrap .photo-layer[data-layer="${first.layer.id}"]`);
     check(`J1 ${L}: Journal Studio shows the Live Photo with its LIVE mark`, (await studioLive.count()) === 1 && (await studioLive.locator("button.live-badge").count()) === 1);
     // long press in Studio plays too
-    const sb = await studioLive.boundingBox();
+    const sb = await settledBox(studioLive);
     await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
     await page.mouse.down();
     const studioPlays = await page.waitForSelector("#canvas-wrap .live-stage video.live-motion", { timeout: 5000 }).then(() => true, () => false);
