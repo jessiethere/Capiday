@@ -14734,7 +14734,7 @@ async function action(target) {
       page = "memory";
       return render();
     }
-    if (memoryStudio?.step === "append") return openMemoryStudio(); // the preview still open
+    if (memoryStudio?.step === "append" || memoryStudio?.step === "dates") return openMemoryStudio(); // the preview still open
     openMemoryStudio();
     memoryAppendTo = bookId;
     memoryStudio = startStep();
@@ -14760,6 +14760,19 @@ async function action(target) {
     const pv = memoryStudio.preview;
     const how = target.dataset.how;
     return rechooseAppend({ undated: how === "skip" ? "skip" : how === "near" && pv.near ? { how: "near", date: pv.near } : null });
+  }
+  if (actionName === "memory-dates" && memoryStudio?.step === "dates") {
+    const how = target.dataset.how;
+    memoryStudio.choice = how === "skip" ? "skip" : how === "near" && memoryStudio.near ? { how: "near", date: memoryStudio.near } : null;
+    return render();
+  }
+  if (actionName === "memory-dates-go") return goDates();
+  if (actionName === "memory-dates-cancel") {
+    if (await cancelDates()) {
+      render();
+      toast(t("ms.cancelled"));
+    }
+    return;
   }
   if (actionName === "memory-append-dup" && memoryStudio?.step === "append") return rechooseAppend({ dup: target.dataset.how === "import" ? "import" : "skip" });
   if (actionName === "memory-append-confirm") return commitAppend();
@@ -14793,6 +14806,10 @@ async function action(target) {
     if (memoryStudio?.step === "append") {
       if (!(await cancelAppend())) return;
       toast(t("ms.appendCancelled"));
+    }
+    if (memoryStudio?.step === "dates") {
+      await cancelDates();
+      toast(t("ms.cancelled"));
     }
     const draft = memoryStudio?.step === "review" && state().books.find((b) => b.id === memoryStudio.bookId)?.memory?.state !== "saved";
     const bookId = memoryStudio?.bookId;
@@ -16490,9 +16507,21 @@ $("#memory-input").addEventListener("change", (event) => {
 });
 // Round 10 · 多日导入: the day chosen for the items with no capture date.
 document.addEventListener("change", (event) => {
-  if (!event.target.matches?.("[data-append-undated-date]") || memoryStudio?.step !== "append") return;
+  const append = event.target.matches?.("[data-append-undated-date]") && memoryStudio?.step === "append";
+  const dates = event.target.matches?.("[data-dates-date]") && memoryStudio?.step === "dates";
+  if (!append && !dates) return;
   const date = event.target.value;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) rechooseAppend({ undated: { how: "pick", date } });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  // QA-R10-5: a typed day after today is not taken (the field's max alone does not stop it).
+  if (date > dateKey()) {
+    event.target.value = "";
+    return toast(t("ms.undatedFuture"));
+  }
+  if (append) rechooseAppend({ undated: { how: "pick", date } });
+  else {
+    memoryStudio.choice = { how: "pick", date };
+    render();
+  }
 });
 // V2 · 副标题 (the date line under the title): the person's own words, or empty.
 document.addEventListener("change", (event) => {
@@ -17234,6 +17263,7 @@ async function settleBeforeRestore() {
   } catch {}
   // Round 9 (CAP-E029): pages waiting to be added belong to the journal being replaced.
   if (memoryStudio?.step === "append") await cancelAppend({ ask: false });
+  if (memoryStudio?.step === "dates") await cancelDates();
   if (editor && draftDirty) return false; // the edit could not be put into the journal
   return Boolean(await store.stored());
 }
@@ -21617,7 +21647,7 @@ function openMemoryStudio(bookId = "") {
   const book = bookId && state().books.find((b) => b.id === bookId && b.memory);
   // QA r2 (CAP-097): ‹ goes back where it was opened from (Home, the shelf…).
   if (page !== "memory") memoryFrom = page;
-  if (memoryStudio?.step === "append" && !book) {
+  if ((memoryStudio?.step === "append" || memoryStudio?.step === "dates") && !book) {
     page = "memory";
     return render();
   }
@@ -22069,20 +22099,17 @@ async function importMemory(sources, { missing = 0 } = {}) {
       return;
     }
     memoryAppendTo = "";
-    const bookId = buildMemoryBook(items);
-    // The files are part of pages now: nothing to clean up after a restart.
-    writeImportSession(null);
-    memoryStudio = { step: "review", bookId, skipped: job.skipped, undated: memoryStudio?.undated || 0, invite: true };
-    logEvent("memory_made", { photos: items.filter((i) => i.kind === "photo").length, live: items.filter((i) => i.live).length, videos: items.filter((i) => i.kind === "video").length, ...job.skipped });
-    render();
-    $("#app-scroll").scrollTop = 0;
-    // V2: once, lightly — "would you like to keep a little more of the story?"
-    setTimeout(() => {
-      if (memoryStudio?.step === "review" && memoryStudio.bookId === bookId && memoryStudio.invite && page === "memory") {
-        memoryStudio.invite = false;
-        openStoryInvite(bookId);
-      }
-    }, 450);
+    // Round 10 (QA-R10-1): photos or videos with no capture date are never
+    // put on today (or a guessed day) without asking: the person chooses
+    // first, before the book is made (nothing is written until then).
+    if (items.some((i) => !isDatedItem(i))) {
+      memoryStudio = { step: "dates", items, written: [...written], skipped: job.skipped, near: nearDayOf(items), choice: null };
+      logEvent("memory_dates_ask", { undated: items.filter((i) => !isDatedItem(i)).length });
+      render();
+      $("#app-scroll").scrollTop = 0;
+      return;
+    }
+    finishNewMemoryBook(items, job.skipped);
   } catch (error) {
     // Something failed before the book was made: nothing of it stays.
     await removeUnusedMedia(written).catch(() => {});
@@ -22094,6 +22121,91 @@ async function importMemory(sources, { missing = 0 } = {}) {
   } finally {
     busyMedia = false;
   }
+}
+// The new book from the items (their days known or chosen), in one write.
+function finishNewMemoryBook(items, skipped) {
+  const bookId = buildMemoryBook(items);
+  // The files are part of pages now: nothing to clean up after a restart.
+  writeImportSession(null);
+  const job = { skipped };
+  memoryStudio = { step: "review", bookId, skipped: job.skipped, undated: memoryStudio?.undated || 0, invite: true };
+  logEvent("memory_made", { photos: items.filter((i) => i.kind === "photo").length, live: items.filter((i) => i.live).length, videos: items.filter((i) => i.kind === "video").length, ...job.skipped });
+  render();
+  $("#app-scroll").scrollTop = 0;
+  // V2: once, lightly — "would you like to keep a little more of the story?"
+  setTimeout(() => {
+    if (memoryStudio?.step === "review" && memoryStudio.bookId === bookId && memoryStudio.invite && page === "memory") {
+      memoryStudio.invite = false;
+      openStoryInvite(bookId);
+    }
+  }, 450);
+}
+// Round 10 (QA-R10-1): the 创建新手帐 path's question about items with no
+// capture date — the same three answers as 导入已有手帐 (the day of the
+// photos around them, a day the person picks, or leave them out).
+function nearDayOf(items) {
+  const undated = items.filter((i) => !isDatedItem(i));
+  const byOrder = items.filter(isDatedItem).sort((x, y) => x.order - y.order);
+  const days = new Set(
+    undated.map((u) => {
+      const n = byOrder.filter((d) => d.order < u.order).at(-1) || byOrder.find((d) => d.order > u.order);
+      return n ? itemDay(n) : "";
+    }),
+  );
+  return days.size === 1 && !days.has("") ? [...days][0] : "";
+}
+function datesPlan(d) {
+  const undated = d.items.filter((i) => !isDatedItem(i));
+  const dated = d.items.filter(isDatedItem);
+  const c = d.choice;
+  if (!c) return { ready: false, items: [], undated, dated };
+  if (c === "skip") return { ready: dated.length > 0, items: dated, undated, dated };
+  return { ready: true, items: [...dated, ...undated.map((i) => ({ ...i, userDay: c.date }))], undated, dated };
+}
+async function cancelDates() {
+  const d = memoryStudio?.step === "dates" ? memoryStudio : null;
+  if (!d) return false;
+  memoryStudio = startStep();
+  await removeUnusedMedia(d.written).catch(() => {});
+  writeImportSession(null);
+  return true;
+}
+async function goDates() {
+  const d = memoryStudio?.step === "dates" ? memoryStudio : null;
+  if (!d || busyMedia) return;
+  const plan = datesPlan(d);
+  if (!plan.ready) return;
+  busyMedia = true;
+  try {
+    finishNewMemoryBook(plan.items, d.skipped);
+    // Left out: their files are not part of any page.
+    if (d.choice === "skip") await removeUnusedMedia(d.written).catch(() => {});
+  } catch (error) {
+    await removeUnusedMedia(d.written).catch(() => {});
+    writeImportSession(null);
+    memoryStudio = startStep();
+    render();
+    toast(t("ms.failed"));
+    console.warn("Memory import failed", error?.name);
+  } finally {
+    busyMedia = false;
+  }
+}
+function memoryDatesHTML(d, back) {
+  const plan = datesPlan(d);
+  const n = plan.undated.length;
+  const c = d.choice;
+  const thumb = (i) => {
+    const src = safePhoto(i.kind === "video" ? i.poster || "" : i.ref);
+    return `<span class="mem-append-item">${src ? `<img src="${esc(src)}" alt="" loading="lazy" draggable="false">` : `<span class="mem-thumb-none" aria-hidden="true"></span>`}${i.kind === "video" ? `<i class="mem-badge" aria-hidden="true">▶</i>` : ""}</span>`;
+  };
+  const strip = `<div class="mem-append-items">${plan.undated.slice(0, 8).map(thumb).join("")}${n > 8 ? `<span class="mem-append-more">+${n - 8}</span>` : ""}</div>`;
+  const choose = c
+    ? `<p class="mem-append-chosen" role="status">${esc(c === "skip" ? t("ms.undatedOff") : t("ms.undatedOn", { date: memoryDayLabel(c.date) }))}<button class="text-button" data-action="memory-dates" data-how="reset">${t("ms.undatedRedo")}</button></p>`
+    : `<div class="mem-append-choices">${d.near ? `<button class="secondary" data-action="memory-dates" data-how="near">${esc(t("ms.undatedNear", { date: memoryDayLabel(d.near) }))}</button>` : ""}<label class="mem-append-date"><span>${t("ms.undatedPick")}</span><input type="date" data-dates-date max="${dateKey()}" aria-label="${esc(t("ms.undatedPick"))}"></label>${plan.dated.length ? `<button class="text-button" data-action="memory-dates" data-how="skip">${t("ms.undatedSkip")}</button>` : ""}</div>`;
+  const label = !c ? countT("ms.undatedFirst", n) : !plan.ready ? t("ms.nothingLeft") : t("ms.datesGo");
+  const rest = plan.dated.length ? `<p class="s2-hint">${esc(countT("ms.datesRest", plan.dated.length))}</p>` : "";
+  return `<section class="memory-studio mem-review mem-append mem-dates"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><section class="mem-append-group mem-append-undated${c ? " is-set" : ""}" aria-labelledby="mdu-h"><header><b id="mdu-h">${esc(countT("ms.undatedHead", n))}</b><small>${t("ms.undatedWhy")}</small></header>${strip}${choose}</section>${rest}<div class="mem-foot"><button class="text-button danger-text" data-action="memory-dates-cancel">${t("cancel")}</button><button class="primary" data-action="memory-dates-go"${plan.ready ? "" : " disabled"}>${esc(label)}</button></div></section>`;
 }
 const memoryDayLabel = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(locale(), { month: "long", day: "numeric", weekday: "short" });
 function blankEntry(date, bookId) {
@@ -22107,8 +22219,10 @@ function memoryMoment(entry, items, { bookId, date, first, variant, style, ratio
   m.bookId = bookId;
   m.captureDate = lead ? (/^\d{4}-\d{2}-\d{2}$/.test(lead.day || "") ? lead.day : Mem.dayKeyOf(lead.time)) : date;
   // V2 · where the date came from; 待确认 when no item on the page has a sure capture date.
-  m.dateSource = lead?.timeSource || "neighbour";
-  if (!items.some((i) => i.reliable && !i.uncertain)) m.dateUncertain = true;
+  // Round 10 (QA-R10-1): items with no capture date on a day the person chose.
+  const chosen = !lead && items.length > 0 && items.every((i) => /^\d{4}-\d{2}-\d{2}$/.test(i.userDay || ""));
+  m.dateSource = chosen ? "user" : lead?.timeSource || "neighbour";
+  if (!chosen && !items.some((i) => i.reliable && !i.uncertain)) m.dateUncertain = true;
   m.importedAt = new Date().toISOString();
   // Round 9 (CAP-E029): any of the three shapes (a new memory book: 9:16 or 4:5).
   Ratio.setPageRatio(m, ratio);
@@ -23779,6 +23893,7 @@ function memoryPage() {
     return `<section class="memory-studio mem-busy"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><div class="mem-wait">${Bot.captainVignette({ pose: "sit", size: 120 })}${keeperNow().enabled ? `<p class="mem-cap-line">${esc(tk("cap.making", keeperNow()))}</p>` : ""}${memoryProgressHTML()}<p class="s2-hint">${t(m.step === "picking" ? "ms.copyNote" : "ms.importNote")}</p>${m.step === "import" ? `<button class="secondary" data-action="memory-cancel">${t("ms.cancel")}</button>` : ""}</div></section>`;
   }
   if (m.step === "append" && m.preview) return memoryAppendHTML(m, back);
+  if (m.step === "dates") return memoryDatesHTML(m, back);
   if (m.step === "review") {
     const book = state().books.find((b) => b.id === m.bookId);
     if (!book) {

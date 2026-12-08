@@ -12205,5 +12205,9 @@
   "rl.only": { "zh": "这一页没有照片或视频，只有一种排版。", "en": "This page has no photos or videos, so there is one layout." },
   "rl.unsafe": { "zh": "这个排版放不下这一页的回答，没有更换。", "en": "This layout would not fit the answer, so nothing was changed." },
   "rl.confirm": { "zh": "这一页你手动调整过。换排版会重新摆放问题、回答、照片和视频（可撤销），继续吗？", "en": "You adjusted this page yourself. A new layout places the question, answer, photos and videos again (you can undo). Continue?" },
-  "rl.done": { "zh": "已换成「{name}」", "en": "Changed to {name}" }
+  "rl.done": { "zh": "已换成「{name}」", "en": "Changed to {name}" },
+  "ms.datesGo": { "zh": "继续，做成手帐", "en": "Continue" },
+  "ms.datesRest": { "zh": "另外 {count} 项会放在拍摄的那一天。", "en": "The other {count} items go on the days they were taken." },
+  "ms.datesRestOne": { "zh": "另外 {count} 项会放在拍摄的那一天。", "en": "The other item goes on the day it was taken." },
+  "ms.undatedFuture": { "zh": "不能选今天以后的日期。", "en": "Choose today or an earlier day." }
 }

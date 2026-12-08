@@ -227,6 +227,12 @@ export function planDays(items, today) {
   let undated = 0;
   for (let i = 0; i < keyed.length; i++) {
     if (keyed[i].date) continue;
+    // Round 10 (QA-R10-1): a day the person chose for an item with no
+    // capture date (多日导入 asks before the book is made); not a guess.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(keyed[i].item.userDay || "")) {
+      keyed[i].date = keyed[i].item.userDay;
+      continue;
+    }
     undated++;
     const before = keyed.slice(0, i).reverse().find((k) => k.date && k.at != null);
     const after = keyed.slice(i + 1).find((k) => k.date && k.at != null);
