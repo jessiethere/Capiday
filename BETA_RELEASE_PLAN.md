@@ -425,6 +425,24 @@
 
 **上传（成功）**：Founder 在 Xcode → Settings → Accounts 重新登录（不退出 Xcode）后，2026-12-03 **13:55 EST** 用同一个归档「Capiday 0.2.0 (7)」和 `ExportOptions-internal.plist` 运行 `xcodebuild -exportArchive … -allowProvisioningUpdates`：`Upload succeeded`、`Uploaded package is processing`、**EXPORT SUCCEEDED**。分发日志（`LittleDays_2026-12-03_13-54-35.876.xcdistributionlogs`）：BundleVersion 7、0.2.0、`testFlightInternalTestingOnly: true`（只限内部测试）、发布描述文件里有 `iCloud.com.capiday.app`。下午这次会话里先失败了 3 次（13:49、13:51、13:52，其中一次在命令沙盒外运行，排除沙盒原因），原因与上午相同（Xcode 账号列表为空）；Founder 重新登录后第 4 次成功。**Apple 处理完成 TBD；发给测试者 TBD。**
 
+### Gate 检查：0.3.0 (18)（2026-12-07，V10.122，第 9 轮 A – E 阶段，提交 c7380be；**待验收测试版本 · Internal QA Build，Not Release Ready**）
+
+| # | 结果 |
+|---|---|
+| 1 | ✅ 没有 P0（视觉 QA、黑盒 QA、复验 QA 都没有发现） |
+| 2 | ⚠️ 第 9 轮新 P1 两条：CAP-282（长回答改比例字超出纸面）、CAP-283（浏览器多窗口时加进手帐的照片被清理），都已修；两次独立复验：第一位复验代理确认 CAP-272 / 283 / 284 / 286 通过、CAP-282 只部分通过（9:16 → 4:5 长回答压住日期），已再修（c7380be）；第二位新代理复验 CAP-282 通过（中英文 14 – 600 字、1084 / 2272 字符，9:16 → 4:5 / 1:1，显示 / 隐藏日期，390 / 375 宽，撤销完全复原，都是 Chromium 浏览器结果）。CAP-204 / 251（第 8 轮 P1）仍**没有真机**，按 Release Gate 未关闭 |
+| 3 | ✅ 浏览器 171 个脚本：cb524eb 上第一次全部通过；最后的 c7380be 上 170 个第一次通过，v210（Live Photo，和改动无关）在负载下一次取不到元素位置，单独重跑 2 / 2 通过（83 / 83）；r9-qa-ratio 21 / 21 |
+| 4 | ✅ `run-upgrade.sh d3aec1d c7380be`，即 0.3.0 (17) → (18)，专用模拟器、合成数据：新版第一次、第二次启动读到的和旧版完全相同（书架和自定义顺序、每页所在的书、版面、回收站、设置、正文、草稿、写一句草稿和文件 2 / 2、页面媒体 5 / 5）；cb524eb 上也跑过一次，同样一致。另：构建 16、17 做的备份（合成，2 本书、自定义顺序、9:16 本、草稿、4 个媒体）在 cb524eb 模拟器里从（模拟）iCloud 恢复，书、顺序、每页所在的书、媒体 4 / 4、草稿都对；1000 MB 的合成备份（40 页 40 个媒体）恢复 8.7 秒，网页进程最高 389 MB |
+| 5 | ✅ 视觉 QA（新代理，142 张截图）0 P0 / 0 P1 / 1 P2（CAP-272 已修）/ 9 P3；黑盒 QA（新代理，不读源码）2 P1 / 3 P2 / 5 P3，P1 和 3 条 P2 已修、修前用旧代码跑都不通过；复验见第 2 行；第二次复验另记 3 条 P2（CAP-295 – 297）、P3（CAP-298），都不丢字。真机 Pending |
+| 6 | ✅ `npm test` 505 / 505；Python 外壳 25 / 25；`sync_native_web.py --check` 一致；`swift test` 23 / 23 |
+| 7 | ✅ 从干净副本（`git archive` c7380be）Release 归档：ARCHIVE SUCCEEDED，`~/Library/Developer/Xcode/Archives/2026-12-07/Capiday 0.3.0 (18).xcarchive`。`com.capiday.app`、Capiday、0.3.0 (18)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`、Team 7VFYCTCXRS；包内网页和 `Public/` 一致（只少两个 `manifest.json`，和以前一样），V10.122 |
+| 8 | ⚠️ 已知问题见发布记录和 BUG_BACKLOG 第 9 轮；真机先做「Critical Smoke Test」19 项（构建 18 加的第 15 – 19 项） |
+| 9 | ✅ 构建号 18 > 17。Bundle ID、签名、存储键、备份格式不变；数据模型只加一个可选字段 `promptSpot`（今日灵感问题的位置，旧版忽略），Swift `Models.swift` 已同步；已有数据不迁移、旧页不重排 |
+
+**RELEASE_GATE.md**：G1、G2、G4 未达标 → **Not Release Ready**。
+
+**上传**：2026-12-07 21:39（美东，EST）用 `ExportOptions-internal.plist`（`testFlightInternalTestingOnly`，只限 Internal Testing）从已核对的归档 `Capiday 0.3.0 (18).xcarchive`（提交 c7380be，包内网页与 `Public/` 一致）上传：`Upload succeeded`、`Uploaded package is processing`、`** EXPORT SUCCEEDED **`，不需要 Apple 登录。Apple 处理和 Internal Testing 里可以安装的状态**没有确认**（这里看不到 App Store Connect），要 Founder 在 TestFlight 里看。**没有提交 App Store 审核或发布。**
+
 ### Gate 检查：0.3.0 (17)（2026-12-07，V10.120，第 8 轮，提交 d3aec1d；**待验收测试版本 · Internal QA Build，不是 Release Ready**）
 
 | # | 结果 |
@@ -781,6 +799,20 @@ CAP-227 的「连着停了好几次」恢复页真机上很难故意触发，不
 
 做完：把 7 行（构建 16 是 10 行，构建 17 是 14 行）的结果（通过 / 不通过 + 截图）发给开发即可。都通过再做下面的完整清单。
 
+**构建 18 加的 5 项（第 9 轮，2026-12-07；做完上面再做。都在「冒烟测试」手帐里做）**
+
+| # | 步骤 | 期望 | 不通过时 |
+|---|---|---|---|
+| 15 · 今日灵感新样子（3 分钟；CAP-233 / 242） | 首页今日灵感 → 写一句短回答（十个字以内）→ 放进「冒烟测试」→ 完成，翻开看。再答一题：写两三句 + 选 2 张照片（一竖一横）+ 录 5 秒音 → 完成，翻开看；点录音播放 | 问题在上面、颜色浅、比回答小，下面一条细线；短回答大而居中；照片按原来的比例（不裁、不压扁）排在细线下面，回答和录音在下面，日期在页底；录音能听到；中文、英文界面各看一次 | 照片被裁切或压扁、东西重叠、跑出纸面：P2，截图。录音放不出：P1 |
+| 16 · 视频在今日灵感页（2 分钟；CAP-242 / 272） | 打开上一项那页的工作室 → 加 1 段 iPhone 拍的竖视频 → 「排版」→「自动」→ 完成 → 阅读 | 视频按原片的方向和比例；三样一行时视频很窄的话只有一个圆按钮，点它全屏播放；「完成」回到这一页 | 视频比例不对（被拉宽或压扁）：P2。按钮叠在一起或点了没反应：P2。截图 |
+| 17 · 把回忆加进已有手帐（3 分钟；CAP-E029） | 回忆书（回忆工坊）→「把回忆加进已有的手帐」→ 选「冒烟测试」→ 选 3 – 5 张照片 → 看预览 → 先点「不要了」（再问时也点「不要了」）→ 再来一次，点「加进《冒烟测试》」 | 预览里有页数和日期范围；取消后「冒烟测试」没变、书架上没多出别的书；加进去后打开的就是这本，新页按日期放好，原来的页一个不少；再翻一次不出现重复的页 | 原来的页少了或变了：**P0，立刻停**。取消后多了页、或加了两遍：P1。截图 |
+| 18 · 强退在加进手帐的时候（1 分钟；CAP-E029） | 再做一次第 17 项，到预览时从多任务划掉 App → 再打开 | 「冒烟测试」和取消时一样没变；回忆工坊从头开始（预览不会保留，这是已知限制） | 手帐里多了半截的页：P1 |
+
+| 19 · 长回答改比例（2 分钟；CAP-282） | 「冒烟测试」设成 9:16 → 首页今日灵感写一段很长的回答（可以把一段文章粘贴进去，接成 2 页以上）→ 收进「冒烟测试」→ 整本书风格 → 1:1 → 看提示 → 应用 → 翻开每一页 | 没有一页的字跑出纸面或压住日期；字会太小的页，应用前出现红字提醒，默认保持原来的样子；改完点「撤销」能回到原样 | 字被截掉、压住日期且没有提醒：**P1**，截图。字少了：P0，停 |
+
+做完：把 19 行的结果（通过 / 不通过 + 截图）发给开发即可。
+
+
 ### 0.3.0 (14) 真机人工验收清单（Founder，iPhone；约 40 分钟，从 TestFlight **更新**，不要删除旧 App）
 
 (14) 是**待验收测试版本**（Internal QA Build），不是稳定版。包含 V10.113 – V10.117 的全部修改（四位模拟用户第 1 – 4 轮 + 独立 QA）。每项写：手机型号、iOS 版本、通过 / 不通过、截图。真机没过之前全部是 **Pending Device Verification**。**先备份**（设置 → 备份我的手帐 → 存到「文件」）。
@@ -854,6 +886,23 @@ V10.113 是四位模拟用户试用后的修改（CAP-065 – CAP-073），还�
 ## 5. 发布记录
 
 每个 Build 一条，追加在最上面。
+
+### 0.3.0 (18) · 待验收测试版本（Internal QA Build，Not Release Ready）
+
+- **Version / Build Number**：0.3.0 (18)
+- **性质**：**待验收测试版本**，给 Founder 真机验收用，**不是稳定版、Not Release Ready**（RELEASE_GATE G1 / G2 / G4 未达标；没有真机结果）。
+- **包含**：第 9 轮 **A、B、C、D、E 全部阶段**（网页 V10.122，提交 c7380be）。比 (17) 多了：
+  - A：CAP-257 空 / 失败 / 取消的备份不清掉旧备份；CAP-228 改比例按 16 / 12 / 10 pt 分层提示、三个选择；CAP-267 – 269；
+  - B：今日灵感页新样子（问题在上、细线、回答为主、日期在页底，CAP-233）；
+  - C：今日灵感页的照片 / 视频 / 语音组合，媒体按原比例（CAP-233 / 242）；
+  - D：把回忆加进已有手帐（CAP-E029，预览只在内存里，点「加进」前手帐不变）；
+  - E：窄视频按钮（CAP-272）、长回答改比例（CAP-282，含复验发现的 9:16 → 4:5 压住日期）、多窗口清理（CAP-283）、回答算进字号判断（CAP-284）、拖动回答算自己排过（CAP-286）。
+- **Known Issues**：
+  - 真机全部 Pending Physical iPhone Verification；冒烟测试 19 项，构建 18 重点第 15 – 19 项；
+  - CAP-204 / 251 仍按 P1 记，直到真机通过；CAP-285、293、295、296、297（P2）延后；CAP-273 – 281、287 – 291、294、298（P3）；
+  - 加进手帐的预览强退后不保留（已知限制，手帐不受影响）；网页版（在线链接）备份仍是旧办法，只适合小手帐。
+- **Regression Test Results**：见第 3 节 Gate 0.3.0 (18)。
+- **TestFlight Status**：2026-12-07 21:39（美东，EST）用 `ExportOptions-internal.plist`（`testFlightInternalTestingOnly`，只限 Internal Testing）从已核对的归档 `Capiday 0.3.0 (18).xcarchive`（提交 c7380be，包内网页与 `Public/` 一致）上传：`Upload succeeded`、`Uploaded package is processing`、`** EXPORT SUCCEEDED **`，不需要 Apple 登录。Apple 处理和 Internal Testing 里可以安装的状态**没有确认**（这里看不到 App Store Connect），要 Founder 在 TestFlight 里看。**没有提交 App Store 审核或发布。**
 
 ### 0.3.0 (17) · 待验收测试版本（Internal QA Build，稳定性验证版）
 

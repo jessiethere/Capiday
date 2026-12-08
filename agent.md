@@ -11,7 +11,7 @@
 
 ## 当前状态
 
-- **Release Stabilization 第 9 轮（2026-12-07 起，V10.122，以构建 17 为基线）**：分 A – E 阶段、各自提交。A 阶段（稳定性）：CAP-257 空 / 失败 / 取消的备份不触发清理（空手帐手动备份也不交文件；保留规则搬到 Core 并有单元测试）、CAP-228 按 Founder 分层（16 / 12 / 10 pt + 裁切强警告，三个选择，按手机上实际显示的字号）、CAP-267 – 269。B 今日灵感视觉、C 媒体组合、D CAP-E029、E 发布准备见后续条目。没有真机结果。
+- **Release Stabilization 第 9 轮（2026-12-07 起，V10.122，以构建 17 为基线）**：分 A – E 阶段、各自提交。A 阶段（稳定性）：CAP-257 空 / 失败 / 取消的备份不触发清理（空手帐手动备份也不交文件；保留规则搬到 Core 并有单元测试）、CAP-228 按 Founder 分层（16 / 12 / 10 pt + 裁切强警告，三个选择，按手机上实际显示的字号）、CAP-267 – 269。B 今日灵感视觉、C 媒体组合、D CAP-E029、E 发布准备见后续条目。E 阶段完成：TestFlight 0.3.0 (18)（c7380be，含 A – E）2026-12-07 21:39 EST 已上传，只限 Internal，Not Release Ready。没有真机结果。
 - **Beta Stabilization 第 8 轮第一阶段（2026-12-07，V10.120，构建号 0.3.0 (17)）**：CAP-204 原生分段备份正式实现（模拟器 + 独立 QA-K 通过，真机 Pending，仍按 P1）、CAP-251 iCloud 分段恢复、CAP-228 分层提示、CAP-247 / 215 触控区、第 7 轮修复 QA-J 独立复验、CAP-255 – 258。本轮有新 P1（CAP-251），连续两轮计数重新开始。详见更新日志第 8 轮。
 - **Beta Stabilization 第 7 轮（2026-12-07，V10.119，构建号 0.3.0 (16)）**：修了 CAP-224、227（模拟器验证）、207、208（第二次）、215（部分）、4000 字「先拦再放」、CAP-231（Founder 真机反馈：每日一问回答不再自动放进最近编辑的手帐）、236、239；CAP-204 原型 + 压力测试，定为 P1，方案等 Founder；独立复验 QA-G / H / I（浏览器），QA-H 后再修的 208、215 一批是开发复测；CAP-228 一半、CAP-232 / 233（每日一问首页入口和排版）等 Founder / 第 7 轮后。**没有真机结果**，不是 Release Ready。TestFlight 0.3.0 (16) 2026-12-07 11:25 EST 已上传（Internal QA），模拟器升级 (15) → (16) 逐字节一致。
 - **Beta Stabilization 第 6 轮（2026-12-06，V10.118，构建号 0.3.0 (15)）**：独立复验（QA-C / D / E / F，新代理，流程独立）发现新 P1 CAP-194 – 198（CAP-194 + 195 是离线崩溃 CAP-172 的原因），都已修；CAP-196 第一次只修好中文，QA-E 发现后第二次修。CAP-165 回原比例时没动过的东西完全恢复（方案 B 等 Founder）。设备兼容性审查记为 CAP-215 – 223（F-02 触控区本版不修）。CAP-204 备份内存 P1 候选等真机。CAP-196 / 198 第二次修经 QA-F 独立确认。G1 / G2 / G4 未达标，**不是 Release Ready**；(15) 是待验收测试版本，2026-12-06 21:48 EST 已上传（提交 5d5e7c1，模拟器升级 (14) → (15) 逐字节一致），固定链接 V10.118。真机全部 Pending Physical iPhone Verification。
@@ -102,6 +102,19 @@
 - Phase 2 明确标记社交演示，Phase 3 真实 Vapor 后端，Phase 4 协作，Phase 5 高级创作/授权音乐；具体见 ROADMAP。
 
 ## 更新日志
+
+### 2026-12-07 — V10.122 第 9 轮 E 阶段（四）：第二次独立复验、升级、归档、TestFlight 0.3.0 (18)、发布记录
+
+- **需求**：Founder 第 9 轮 E：全量回归通过、没有未解决的 P0 / P1 才上传 TestFlight（只限 Internal），不提交 App Store，没有真机仍标 Not Release Ready；写清构建包含哪些阶段。
+- **第二次独立复验**（又一位新代理，不读源码）：CAP-282 通过（Browser；中英文多种长度、4:5 / 1:1、显示 / 隐藏日期、390 / 375、撤销）。新记 CAP-295 – 297（P2）、CAP-298（P3），都不丢字，延后理由见 BUG_BACKLOG。
+- **升级**：`run-upgrade.sh d3aec1d c7380be` → 旧 0.3.0 (17)、新 0.3.0 (18)，第一次、第二次启动读到的和旧版完全相同（书架 / 自定义顺序 / 每页所在的书 / 版面 / 回收站 / 设置 / 正文 / 草稿 / 写一句文件 2 / 2 / 页面媒体 5 / 5）。
+- **归档**：干净副本（`git archive` c7380be）Release 归档 ARCHIVE SUCCEEDED：`~/Library/Developer/Xcode/Archives/2026-12-07/Capiday 0.3.0 (18).xcarchive`；`com.capiday.app`、0.3.0 (18)、iOS 17.0、`ITSAppUsesNonExemptEncryption = false`；包内网页和 `Public/` 一致（只少两个 `manifest.json`），含 `shownWordsHeight`。cb524eb 的旧归档移到仓库外 scratchpad（没上传过）。
+- **上传**：2026-12-07 21:39 EST `xcodebuild -exportArchive`（`ExportOptions-internal.plist`，`testFlightInternalTestingOnly`）→ Upload succeeded、Uploaded package is processing、EXPORT SUCCEEDED；不需要 Apple 登录。**Apple 处理完成 / 可安装 TBD**；没有提交 App Store。
+- **构建 18 包含**：第 9 轮 A、B、C、D、E 全部阶段（V10.122，c7380be）。
+- **文档**：BETA_RELEASE_PLAN（Gate 0.3.0 (18)、发布记录、Critical Smoke Test 第 15 – 19 项）、RELEASE_GATE（第 9 轮记录、真机项、当前结论：G1 / G2 / G4 未达标 → Not Release Ready，「连续两轮」从第 10 轮重新计）、BUG_BACKLOG（两次复验）。
+- **在线链接**：同一个链接，版本 1796697320-5e64（V10.122，含 c7380be 的修复）。
+- **已知问题**：CAP-204 / 251 仍等真机；CAP-285、293、295 – 297（P2）延后；P3 若干；**没有任何真机结果**。
+- **下一步**：Founder 在 TestFlight 确认 Apple 处理完成后，按 Critical Smoke Test 19 项真机验收（重点 11、12、15 – 19）；下一轮修 CAP-295 – 297 和 CAP-285 / 293（排版设计要 Founder 定样子）。
 
 ### 2026-12-07 — V10.122 第 9 轮 E 阶段（三）：独立复验发现 CAP-282 剩余部分（9:16 → 4:5 长回答压住日期）并修复
 
