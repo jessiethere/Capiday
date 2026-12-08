@@ -4400,6 +4400,9 @@ let readerGesture = null,
 const READER_CONTROLS = 'button, a, input, select, textarea, audio, video, .layer-play, .audio-ticket, .media-layer, [data-action]:not([data-action="zoom-photo"])';
 document.addEventListener("pointerdown", (event) => {
   if (page !== "reader" || !event.target.closest?.("[data-reader-stage]") || $("#choose-dialog")?.open || $("#lightbox")?.open) return;
+  // Round 10 (phase D, QA-R10A-1): a finger on a player's bar moves the bar
+  // (seeks) — it is not the start of a page turn or a pull down.
+  if (event.target.closest('input[type="range"]')) return;
   readerPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   const stage = event.target.closest("[data-reader-stage]").getBoundingClientRect();
   if (readerPointers.size === 2) {
@@ -9475,8 +9478,9 @@ function buildJotMoment(j = jot, { book = j.book } = {}) {
   // in 日期, in the app's language). Its day is the day it answers.
   // Round 10 (phase C, Founder): 随手写 and 录一段音 use the same layout as
   // 今日灵感 (layoutReflectionPage, with no question and no rule), and show
-  // their day at the bottom the same way. A 今日灵感 answer's pages after the
-  // first keep round 9's layout (quick: false).
+  // their day at the bottom the same way. Round 10 (phase D, VQA-R10-1): a
+  // 今日灵感 answer's pages after the first are in it too (no question), so
+  // the whole answer reads at one size, left-aligned.
   const quick = !j.prompt && j.quick !== false;
   if ((j.prompt || quick) && DateTag.validDate(j.date)) moment.captureDate = j.date;
   j.photos.forEach((p, order) => moment.layers.push(photoLayer(p.reference, p.name, { ...photoTimeFields(p, order), ...(p.aspect ? { aspect: Math.round(p.aspect * 1000) / 1000 } : {}) })));
@@ -9680,9 +9684,16 @@ function layoutReflectionPage(m) {
   // at the bottom in each; the answer is never shrunk below its sizes for it.
   const look = reflectLookOf(m);
   const firstShare = look === "photo" ? Math.min(0.7, 0.5 + 0.07 * visuals.length) : look === "words" ? 0.3 : Math.min(0.56, 0.36 + 0.07 * visuals.length);
-  const shareSteps = look === "photo" ? [0.6, 0.5, 0.4, 0.33, 0.26] : look === "words" ? [0.26] : [0.4, 0.33, 0.26];
+  // Round 10 (phase D, VQA-R10-1): one more step (a fifth of the room) before
+  // a few lines go on to a page of their own.
+  const shareSteps = look === "photo" ? [0.6, 0.5, 0.4, 0.33, 0.26] : look === "words" ? [0.26, 0.2] : [0.4, 0.33, 0.26, 0.2];
   if (words) {
-    const { sizes, short, maxLines } = reflectSizes(text, tall, visuals.length > 0);
+    // Round 10 (phase D, VQA-R10-1): words that go on to another page, or
+    // carry on from one, are one answer: every part at the long answer's
+    // reading sizes, aligned left — never one part large and centred as if
+    // it were a short line on its own.
+    const split = reflectSplitBuild || Boolean(m.wordsFrom) || wordsGoOn(m);
+    const { sizes, short, maxLines } = split ? REFLECT_SPLIT_TIER : reflectSizes(text, tall, visuals.length > 0);
     const width = short ? 80 : 84;
     const font = bs.font ? words.fontId : "hei";
     const weight = short ? 500 : 400;
@@ -9712,10 +9723,11 @@ function layoutReflectionPage(m) {
       size = pick(room) || (smaller.length ? pick(room, smaller) : undefined);
     }
     size ??= sizes.at(-1);
-    // Round 10 (phase C): on a quick page a short line keeps to one line when
-    // one of its sizes allows it ("合成：好开心！" had "心！" alone on a
-    // second line at the largest size). 今日灵感 pages are as in round 9.
-    if (!m.prompt && short && !text.includes("\n") && !visuals.length) {
+    // Round 10 (phase C): a short line keeps to one line when one of its
+    // sizes allows it ("合成：好开心！" had "心！" alone on a second line at
+    // the largest size). Phase D (VQA-R10-6 / 8, CAP-276): 今日灵感 answers
+    // and lines beside a photo or video too (「想念外 / 婆的汤」, 「汤。」 alone).
+    if (short && !text.includes("\n")) {
       const one = sizes.find((s) => {
         const h = pct(reflectWordsWidths(text, s, mw, font, weight, REFLECT.aLine));
         return h <= room && h / pct((s / 320) * REFLECT.aLine) <= 1.2;
@@ -9777,6 +9789,17 @@ function layoutReflectionPage(m) {
   m.layers = m.layers.filter((l) => !(l.kind === "text" && l.bind === "time"));
   reflectFit.set(m, fits);
 }
+// Round 10 (phase D): see layoutReflectionPage — set while pages of one
+// answer that is cut between pages are being built.
+let reflectSplitBuild = false;
+const REFLECT_SPLIT_TIER = { sizes: [17, 16, 15], short: false };
+// Whether another page carries on this page's words (the Studio's page, a
+// saved day or a draft).
+function wordsGoOn(m) {
+  if (!m?.id) return false;
+  const lists = [editor?.moments || [], ...state().entries.map((e) => e.moments || []), ...Object.values(state().drafts || {}).map((d) => d?.moments || [])];
+  return lists.some((list) => list.some((x) => x?.wordsFrom === m.id));
+}
 function isReflectPage(page) {
   return Boolean(page?.prompt && page?.promptSpot);
 }
@@ -9827,7 +9850,7 @@ function jotPhoneTexts(j, opts) {
   const texts = [];
   let k = 0;
   for (let page = 0; page < JOT_SPLIT_PAGES && k < pieces.length; page++) {
-    const shape = (words) => buildJotMoment({ ...j, text: words, photos: page ? [] : j.photos, video: page ? null : j.video, voice: page ? null : j.voice, prompt: page ? null : j.prompt, ...(page && j.prompt ? { quick: false } : {}) }, opts);
+    const shape = (words) => buildJotMoment({ ...j, text: words, photos: page ? [] : j.photos, video: page ? null : j.video, voice: page ? null : j.voice, prompt: page ? null : j.prompt }, opts);
     let cur = "";
     while (k < pieces.length && jotWordsFit(shape(cur + pieces[k]))) cur += pieces[k++];
     if (!cur && k < pieces.length) {
@@ -9873,12 +9896,31 @@ function jotMoments(j = jot, opts = {}) {
     }
     line.fontSize = base;
   }
+  // Round 10 (phase D, VQA-R10-1): a page in the shared layout first tries
+  // the whole answer at the long answer's reading sizes (down to 15 design
+  // pt) on its one page; only words that do not fit even so go on.
+  if (first.promptSpot) {
+    reflectSplitBuild = true;
+    try {
+      const one = buildJotMoment(j, opts);
+      if (jotWordsFit(one)) return [one];
+    } finally {
+      reflectSplitBuild = false;
+    }
+  }
   let texts = null,
     parts = null;
   try {
     // Round 9 (CAP-233): a 今日灵感 answer with no photos is cut against its own
     // layout (the question and the rule above it), sentence by sentence.
-    if (first.pageRatio === PHONE_RATIO || first.promptSpot) texts = jotPhoneTexts(j, opts);
+    if (first.promptSpot) {
+      reflectSplitBuild = true;
+      try {
+        texts = jotPhoneTexts(j, opts);
+      } finally {
+        reflectSplitBuild = false;
+      }
+    } else if (first.pageRatio === PHONE_RATIO) texts = jotPhoneTexts(j, opts);
     else {
       const photos = visualLayers(first);
       const day = new Date(`${j.date}T12:00:00`);
@@ -9895,9 +9937,15 @@ function jotMoments(j = jot, opts = {}) {
   }
   if (!texts || texts.length < 2) return [first];
   const joins = takeJoins(texts);
-  const pages = texts.map((words, i) =>
-    buildJotMoment({ ...j, text: words, photos: (parts ? parts[i] || [] : i ? [] : j.photos.map((_, k) => k)).map((k) => j.photos[k]).filter(Boolean), video: i ? null : j.video, voice: i ? null : j.voice, prompt: i ? null : j.prompt, ...(i && j.prompt ? { quick: false } : {}) }, opts),
-  );
+  reflectSplitBuild = Boolean(first.promptSpot);
+  let pages;
+  try {
+    pages = texts.map((words, i) =>
+    buildJotMoment({ ...j, text: words, photos: (parts ? parts[i] || [] : i ? [] : j.photos.map((_, k) => k)).map((k) => j.photos[k]).filter(Boolean), video: i ? null : j.video, voice: i ? null : j.voice, prompt: i ? null : j.prompt }, opts),
+    );
+  } finally {
+    reflectSplitBuild = false;
+  }
   // QA r2 (CAP-089): the pages after the first carry on the same words — they
   // say so (接到下一页 can hand words back and forth later), and do not repeat
   // the time line.
@@ -21707,7 +21755,16 @@ for (const type of ["playing", "pause", "ended", "error", "emptied"])
     type,
     (event) => {
       const layer = event.target.closest?.(".media-layer");
-      if (layer) layer.classList.toggle("playing", type === "playing");
+      if (!layer) return;
+      layer.classList.toggle("playing", type === "playing");
+      // Round 10 (phase D, QA-R10A-4): the play button says what it does now
+      // (播放 / 暂停) to VoiceOver, and that it is pressed while playing.
+      const button = event.target.tagName === "AUDIO" ? layer.querySelector("button.layer-play") : null;
+      if (button) {
+        const on = type === "playing";
+        button.setAttribute("aria-pressed", String(on));
+        button.setAttribute("aria-label", (on ? t("media.pause") : t("media.play")) + (button.getAttribute("aria-label") || "").replace(/^\S+/, ""));
+      }
     },
     true,
   );
@@ -23601,23 +23658,32 @@ function paginateForShape(m, shape, date, before) {
     return c;
   };
   const tail = (w) => {
-    // A quick page's words go on in the same shared layout; others (a 今日灵感 answer included) as before.
-    const c = buildJotMoment({ text: w, photos: [], voice: null, prompt: null, quick: isQuickPage(m), date, book: m.bookId }, {});
+    // A shared-layout page's words (a quick page's or a 今日灵感 answer's) go
+    // on in the same shared layout (round 10, phase D); others as before.
+    const c = buildJotMoment({ text: w, photos: [], voice: null, prompt: null, quick: Boolean(m.promptSpot), date, book: m.bookId }, {});
     Ratio.setPageRatio(c, shape);
     layoutStoryPage(c, false, date);
     return c;
   };
-  const texts = splitWordsByFit(text, (page, w) => autoWordsFit(page ? tail(w) : head(w)));
-  if (!texts || texts.length < 2) return null;
-  const joins = takeJoins(texts);
-  setPageWords(m, texts[0]);
-  layoutStoryPage(m, false, date);
-  const pages = texts.slice(1).map((w) => {
-    const c = tail(w);
-    c.time = m.time || "";
-    if (m.bookId) c.bookId = m.bookId;
-    return c;
-  });
+  // Round 10 (phase D, VQA-R10-1): a shared-layout answer cut between pages
+  // is laid out at the long answer's reading sizes on every part.
+  reflectSplitBuild = Boolean(m.promptSpot);
+  let texts, pages, joins;
+  try {
+    texts = splitWordsByFit(text, (page, w) => autoWordsFit(page ? tail(w) : head(w)));
+    if (!texts || texts.length < 2) return null;
+    joins = takeJoins(texts);
+    setPageWords(m, texts[0]);
+    layoutStoryPage(m, false, date);
+    pages = texts.slice(1).map((w) => {
+      const c = tail(w);
+      c.time = m.time || "";
+      if (m.bookId) c.bookId = m.bookId;
+      return c;
+    });
+  } finally {
+    reflectSplitBuild = false;
+  }
   pages.forEach((c, i) => {
     const prev = i ? pages[i - 1] : m;
     c.wordsFrom = prev.id;

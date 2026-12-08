@@ -19,6 +19,11 @@
 const { chromium } = require("playwright");
 const path = require("node:path");
 const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
+// Build 18 (the frozen copy, b02589d): its long 今日灵感 answers carry on in
+// round 9's own layout, the pages that can come out under 10 pt in a new
+// shape (round 10 phase D lays a new answer's every page out in the shared
+// layout, which never goes under about 11 pt at 1:1).
+const FROZEN = process.env.FROZEN_URL || "http://127.0.0.1:8089";
 const SHOTS = process.env.SHOTS || "";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 const ONLY = process.env.ONLY || "";
@@ -39,7 +44,7 @@ const today = () => new Date().toLocaleDateString("sv");
 const journal = (ratio) =>
   JSON.stringify({ schemaVersion: 1, habits: [], books: [{ id: "daily", title: "合成：我的手帐", category: "Daily Life", color: "blush", cover: "🌷", coverTemplate: "magazine-jp", coverRestyled: true, visibility: "private", description: "", coverDecoration: "tulip", coverFont: "elegant", fields: [], bookStyle: {}, ...(ratio === "4:5" ? {} : { pageRatio: ratio }) }], checks: [], drafts: {}, entries: [], reflections: [], recordedDays: {} });
 
-async function open(browser, { ratio, lang = "zh-CN", w = 390, h = 844 }) {
+async function open(browser, { ratio, lang = "zh-CN", w = 390, h = 844, origin = base, data = null }) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, userAgent: IPHONE, locale: lang });
   await context.addInitScript(
     ([lang, day, data]) => {
@@ -54,13 +59,13 @@ async function open(browser, { ratio, lang = "zh-CN", w = 390, h = 844 }) {
       localStorage.setItem("little-days.account", JSON.stringify({ version: 1, method: "local", name: "", avatar: "🌷", createdAt: "2026-11-08T00:00:00.000Z", signedIn: true, onboarded: true }));
       localStorage.setItem("little-days.v1", data);
     },
-    [lang, today(), journal(ratio)],
+    [lang, today(), data || journal(ratio)],
   );
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("dialog", (d) => (errors.push("system dialog: " + d.message()), d.dismiss()));
-  await page.goto(base + "/");
+  await page.goto(origin + "/");
   await page.waitForSelector(".hero");
   return { context, page, errors };
 }
@@ -478,6 +483,14 @@ async function readerSafe(page) {
   await wait(page, 500);
   return out.filter(Boolean);
 }
+// The long answer written in Build 18, then this build opened on that journal.
+async function oldLongAnswer(browser) {
+  const old = await open(browser, { ratio: "9:16", origin: FROZEN });
+  await answer(old.page, { words: LONG45 });
+  const data = await old.page.evaluate(() => localStorage.getItem("little-days.v1"));
+  await old.context.close();
+  return open(browser, { ratio: "9:16", data });
+}
 async function ratioChoices(browser) {
   const R = "R 9:16 → 1:1 (long answer)";
   if (process.env.DBG) {
@@ -491,8 +504,7 @@ async function ratioChoices(browser) {
   }
   // R1 · 自动优化: more pages, every word, readable; 撤销 gives every page back exactly.
   if (!process.env.R4) {
-    const { context, page, errors } = await open(browser, { ratio: "9:16" });
-    await answer(page, { words: LONG45 });
+    const { context, page, errors } = await oldLongAnswer(browser);
     const s0 = await store(page);
     const n0 = bookPages(s0).length;
     await sheetTo(page, "1:1");
@@ -536,8 +548,7 @@ async function ratioChoices(browser) {
   }
   // R2 · 保持原排版: the page is not changed at all.
   if (!process.env.R4) {
-    const { context, page, errors } = await open(browser, { ratio: "9:16" });
-    await answer(page, { words: LONG45 });
+    const { context, page, errors } = await oldLongAnswer(browser);
     const s0 = await store(page);
     await sheetTo(page, "1:1");
     await choose(page, "keep");
@@ -551,8 +562,7 @@ async function ratioChoices(browser) {
   }
   // R3 · 手动调整: scaled and opened in the editor, with 撤销 offered there; 撤销 is exact.
   if (!process.env.R4) {
-    const { context, page, errors } = await open(browser, { ratio: "9:16" });
-    await answer(page, { words: LONG45 });
+    const { context, page, errors } = await oldLongAnswer(browser);
     const s0 = await store(page);
     await sheetTo(page, "1:1");
     if (await page.locator('[data-action="bs-ratio-choice"][data-value="fit"]').count()) {
@@ -645,8 +655,7 @@ async function ratioChoices(browser) {
   }
   // R4 · a page changed after the change of style keeps its changes; a double tap applies once.
   {
-    const { context, page, errors } = await open(browser, { ratio: "9:16" });
-    await answer(page, { words: LONG45 });
+    const { context, page, errors } = await oldLongAnswer(browser);
     const s0 = await store(page);
     await sheetTo(page, "1:1");
     await choose(page, "auto");

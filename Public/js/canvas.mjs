@@ -107,7 +107,10 @@ export function audioSkinHTML(skin, clip, play, audio, focus = null) {
     // The page prints its date at the foot: the player does not repeat it
     // (CAP-274). "语音日记 · 12月8日" (the name a recording gets) shows as
     // 语音日记; a name the person typed is shown as it is.
-    const named = String(clip.name || "").replace(/^(语音日记|Voice note) · .+$/, "$1");
+    // On a page with words of its own the recording needs no name of its own
+    // (it repeated 语音日记 under the person's words: VQA-R10-12).
+    const auto = /^(语音日记|Voice note)( · .+)?$/.test(String(clip.name || ""));
+    const named = auto && focus.words ? "" : String(clip.name || "").replace(/^(语音日记|Voice note) · .+$/, "$1");
     const title = named ? `<b class="audio-title">${esc(named)}</b>` : "";
     const seek = `<input type="range" class="audio-seek" data-audio-seek min="0" max="1000" step="1" value="0" style="--p:0%" aria-label="${esc(focus.label)}" data-duration="${Number(clip.duration) || 0}"${audio ? "" : " disabled"}>`;
     return `<span class="audio-ticket skin-minimal audio-focus">${play}<span class="audio-copy">${title}${seek}${time}</span>${audio}</span>`;
@@ -189,7 +192,7 @@ export function layerHTML(layer, ctx, options = {}) {
         ? // V10.99: when reading, a video also has its own full-screen button.
           `<span class="video-frame">${poster ? `<img class="video-poster" src="${esc(poster)}" alt="" draggable="false" loading="lazy">` : ""}${src ? `<video src="${esc(src)}" ${poster ? `poster="${esc(poster)}"` : ""} playsinline preload="metadata"></video>` : ""}${play}${length}${src && readOnly ? `<button type="button" class="layer-full" data-action="video-full" aria-label="${t("reader.fullVideo")}"><span aria-hidden="true"></span></button>` : ""}</span>`
         : // V10.66: a voice note is small — load it whole ahead of the tap, so the first play starts at once.
-          audioSkinHTML(skinOf(layer), clip, play, src ? `<audio src="${esc(src)}" preload="auto"></audio>` : "", voiceFocusPage(options.page) ? { label: t("media.progress") } : null);
+          audioSkinHTML(skinOf(layer), clip, play, src ? `<audio src="${esc(src)}" preload="auto"></audio>` : "", sharedPlayer(options.page) ? { label: t("media.progress"), words: Boolean(String(options.page.title || "").trim()) } : null);
     if (layer.kind === "audio") classes += ` skin-${skinOf(layer)}`;
   } else if (layer.kind === "growth") {
     classes += " growth-layer";
@@ -229,6 +232,14 @@ export function layerHTML(layer, ctx, options = {}) {
 // content besides its words is one voice note.
 // Its words, if any, are a short title (at most two lines, 40 characters):
 // with more words the voice note is the usual small card under them.
+// Round 10 (phase D, VQA-R10-2 / 3 / 4): every page in the shared layout
+// (随手写 / 录一段音 / 今日灵感) plays a recording with the same honest player —
+// a progress bar (no drawn waveform), the time, and no date in its name (the
+// page prints the date at its foot, or hides it). Only a voice-only page
+// (voiceFocusPage) shows it larger. Other pages keep their chosen card.
+export function sharedPlayer(page) {
+  return Boolean(page?.promptSpot);
+}
 export function voiceFocusPage(page) {
   if (!page?.promptSpot || page.prompt) return false;
   const layers = page.layers || [];

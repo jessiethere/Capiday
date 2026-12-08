@@ -291,11 +291,29 @@ async function voicePages(browser, { ratio, lang = "zh-CN" }) {
   await shot(page, `quick-voice-title-${ratio.replace(":", "x")}-${zh ? "zh" : "en"}`);
   check(`${L} voice + short title: the title above the player, the player still the subject`, s.focus && s.ink && s.ink.bottom <= s.player.top && s.player.right - s.player.left >= 75 && s.align === "center", JSON.stringify({ ink: s.ink, p: s.player, a: s.align }));
   check(`${L} voice + short title: nothing overlaps, the date at the bottom`, !meet(s.words, s.player) && s.date && s.date.top >= s.player.bottom, JSON.stringify({ w: s.words, p: s.player, d: s.date }));
-  // with long words: the usual card
+  // with longer words: the same honest player (phase D, VQA-R10-2 / 3 / 12), not enlarged
   made = await jot(page, { words: MEDIUM[zh ? "zh" : "en"], voice: true });
   s = await shown(page);
   await shot(page, `quick-voice-words-${ratio.replace(":", "x")}-${zh ? "zh" : "en"}`);
-  check(`${L} voice + medium words: the usual card under the words (no focus player)`, !s.focus && s.player && s.ink && s.player.top >= s.ink.bottom - 0.4 && s.wave, JSON.stringify({ f: s.focus, p: s.player, ink: s.ink }));
+  const card = await page.evaluate(() => {
+    const p = [...document.querySelectorAll(".reader-page")].find((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.left >= -2 && r.left < innerWidth / 2; });
+    const a = p?.querySelector(".media-layer.audio-layer");
+    return { title: a?.querySelector(".audio-title")?.innerText ?? null, seek: Boolean(a?.querySelector(".audio-seek")), wave: Boolean(a?.querySelector(".audio-wave")), scale: a?.style.getPropertyValue("--layer-scale") || "" };
+  });
+  check(`${L} voice + medium words: under the words the same player (progress bar, no drawn bars), no name repeating 语音日记 or the date`, s.focus && s.player && s.ink && s.player.top >= s.ink.bottom - 0.4 && card.seek && !card.wave && card.title === null, JSON.stringify({ f: s.focus, p: s.player, ink: s.ink, card }));
+  check(`${L} voice + medium words: the player is not enlarged (narrower than on a voice-only page)`, s.player.right - s.player.left <= 72, JSON.stringify(s.player));
+  const touch = await page.evaluate(() => {
+    const reach = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const hit = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === el || el.contains(e)); };
+      const go = (dx, dy) => { let k = 0; while (k < 60 && hit(cx + dx * (k + 0.5), cy + dy * (k + 0.5))) k += 0.5; return k; };
+      return { w: go(-1, 0) + go(1, 0), h: go(0, -1) + go(0, 1) };
+    };
+    const a = [...document.querySelectorAll(".reader-page .media-layer.audio-layer")].find((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; });
+    return { play: reach(a?.querySelector(".layer-play")), seek: reach(a?.querySelector(".audio-seek")) };
+  });
+  check(`${L} voice + medium words: play and the bar each ≥ 44 × 44 to touch (${JSON.stringify(touch)})`, touch.play && touch.play.w >= 44 && touch.play.h >= 44 && touch.seek && touch.seek.w >= 44 && touch.seek.h >= 44, JSON.stringify(touch));
   check(`${L}: no page errors or system dialogs`, !errors.length, errors.join(" | "));
   await context.close();
   return scale;
@@ -355,6 +373,8 @@ async function playback(browser) {
   let st = await state();
   check(`${L}: play starts the recording (time moves)`, st.paused === false && st.t > 0.2, JSON.stringify(st));
   check(`${L}: the bar and the time follow it`, Number(st.seek) > 0 && /0:0[0-9]/.test(st.now), JSON.stringify(st));
+  const said = await page.evaluate(() => { const b = document.querySelector(".reader-page .audio-focus .layer-play"); return { label: b?.getAttribute("aria-label") || "", pressed: b?.getAttribute("aria-pressed") }; });
+  check(`${L}: while it plays the button says 暂停 and is pressed (VoiceOver, QA-R10A-4)`, /^暂停/.test(said.label) && said.pressed === "true", JSON.stringify(said));
   // one at a time: a second sound in the app starts → this one pauses
   const other = await page.evaluate(async () => {
     const src = window.__voice.currentSrc || window.__voice.src;
@@ -384,6 +404,21 @@ async function playback(browser) {
     return Number.isFinite(v.duration) && v.duration > 0 ? v.duration : Number(document.querySelector(".reader-page .audio-focus .audio-seek")?.dataset.duration) || 0;
   });
   check(`${L}: the seek bar moves the sound (60 % → ${Math.round((st.t / dur) * 100)} %)`, dur > 0 && Math.abs(st.t / dur - 0.6) < 0.12, JSON.stringify({ t: st.t, dur }));
+  // a finger dragging the bar (audio QA, QA-R10A-1): the bar moves, the page does not turn
+  const bar = await page.locator(".reader-page .audio-focus .audio-seek").first().boundingBox();
+  const drags = [];
+  for (const [from, to] of [[0.15, 0.85], [0.8, 0.25], [0.3, 0.42]]) {
+    await page.mouse.move(bar.x + bar.width * from, bar.y + bar.height / 2);
+    await page.mouse.down();
+    for (let k = 1; k <= 8; k++) await page.mouse.move(bar.x + bar.width * (from + ((to - from) * k) / 8), bar.y + bar.height / 2 + (k % 2));
+    await page.mouse.up();
+    await wait(page, 500);
+    drags.push({ want: Math.round(to * 1000), ...(await page.evaluate(() => {
+      const c = [...document.querySelectorAll(".reader-page")].find((p) => { const r = p.getBoundingClientRect(); return r.width > 0 && r.left >= -2 && r.left < innerWidth / 2; });
+      return { voice: Boolean(c?.querySelector(".audio-focus")), value: Number(c?.querySelector(".audio-seek")?.value), reader: Boolean(document.querySelector("#phone.in-reader")) };
+    })) });
+  }
+  check(`${L}: dragging the bar (long, back, short) seeks to where the finger stops, and the page stays`, drags.every((d) => d.reader && d.voice && Math.abs(d.value - d.want) <= 90), JSON.stringify(drags));
   // visibilitychange (from the start again: the recording is a few seconds long)
   await page.evaluate(() => {
     window.__voice.currentTime = 0;
@@ -709,6 +744,66 @@ async function videos(browser) {
   await context.close();
 }
 
+// ---------- S · phase D (VQA-R10-1): an answer cut between pages is one answer ----------
+const picture = (page, w, h, colour) =>
+  page.evaluate(([w, h, colour]) => new Promise((r) => {
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d");
+    g.fillStyle = colour; g.fillRect(0, 0, w, h);
+    c.toBlob((b) => b.arrayBuffer().then((a) => r(Array.from(new Uint8Array(a)))), "image/png");
+  }), [w, h, colour]);
+async function answerWith(page, { words, photo = null, voice = false }) {
+  await home(page);
+  const before = moments(await store(page)).map((m) => m.id);
+  await page.locator('.home-prompt [data-action="prompt-write"]').first().click();
+  await page.waitForSelector("#jot-text");
+  if (await page.locator("#choose-dialog[open]").count()) await page.locator('#choose-dialog[open] [data-action="jot-choice-new"]').click();
+  await page.locator("#jot-text").fill(words);
+  if (photo) {
+    const bytes = Buffer.from(await picture(page, ...photo));
+    const chooser = page.waitForEvent("filechooser", { timeout: 6000 }).catch(() => null);
+    await page.locator('[data-action="jot-photo"]').click();
+    await wait(page);
+    const lib = page.locator("#choose-dialog[open] button", { hasText: /相册|Library|照片|Photos/ });
+    if (await lib.count()) await lib.first().click();
+    const fc = await chooser;
+    await fc.setFiles({ name: "synthetic.png", mimeType: "image/png", buffer: bytes });
+    await page.waitForFunction(() => document.querySelectorAll(".jot-photos:not(.jot-video) .jot-thumb").length >= 1, null, { timeout: 10000 });
+    await wait(page, 400);
+    if (await page.locator("#choose-dialog[open]").count()) await page.keyboard.press("Escape");
+  }
+  if (voice) await recordVoice(page);
+  await page.locator('[data-action="jot-save"]').click();
+  await wait(page, 600);
+  if (await page.locator('#choose-dialog[open] [data-action="book-pick"]').count()) await page.locator('#choose-dialog[open] [data-action="book-pick"]').first().click();
+  await page.waitForSelector("#phone.in-reader", { timeout: 15000 });
+  await wait(page, 1200);
+  return moments(await store(page)).filter((m) => !before.includes(m.id));
+}
+async function splitAnswer(browser) {
+  for (const [ratio, lang, hideDate] of [["1:1", "zh-CN", false], ["1:1", "en", false], ["1:1", "zh-CN", true], ["4:5", "en", false]]) {
+    const k = lang === "en" ? "en" : "zh";
+    const L = `S ${ratio} ${k}${hideDate ? " date hidden" : ""}`;
+    const { context, page, errors } = await open(browser, { ratio, lang, hideDate });
+    const made = await answerWith(page, { words: MEDIUM[k], photo: [1200, 900, "#8AA07A"], voice: true });
+    const words = made.map((m) => (m.layers || []).find((l) => l.bind === "title" && l.kind === "text"));
+    // 4:5 English, date shown: the three lines stay on the one page (Build 18 left "Tomorrow, slowly again." alone on a second)
+    if (ratio === "4:5") check(`${L}: the answer stays on one page with its photo and voice note`, made.length === 1, String(made.length));
+    check(`${L}: every character kept, in order`, joined(made) === MEDIUM[k], JSON.stringify(made.map((m) => m.title)));
+    if (made.length > 1) {
+      check(`${L}: cut between ${made.length} pages, every part aligned left at one reading size (15 – 17), none large and centred`, words.every((l) => l && l.align === "left" && l.fontSize >= 15 && l.fontSize <= 17), JSON.stringify(words.map((l) => [l?.align, l?.fontSize])));
+    } else {
+      check(`${L}: on one page with its photo and voice note, at a reading size (≥ 15)`, words[0] && words[0].fontSize >= 15, JSON.stringify(words.map((l) => [l?.align, l?.fontSize])));
+    }
+    // the reader: nothing over the photo, the player or the date
+    const s = await shown(page);
+    check(`${L}: in the reader the words stay clear of the player and the date`, s.ink && (!s.player || s.ink.bottom <= s.player.top + 0.4) && (!s.date || s.ink.bottom <= s.date.top + 0.4), JSON.stringify({ ink: s.ink, p: s.player, d: s.date }));
+    check(`${L}: no page errors or system dialogs`, !errors.length, errors.join(" | "));
+    await context.close();
+  }
+}
+
 // ---------- W · CAP-228: about 9 pt is warned about, and allowed ----------
 async function ninePoint(browser) {
   const L = "W 9:16 → 1:1 zh";
@@ -831,6 +926,7 @@ async function build18(browser) {
     if (!ONLY || ONLY.includes("J")) await videos(browser);
     if (!ONLY || ONLY.includes("W")) await ninePoint(browser);
     if (!ONLY || ONLY.includes("B")) await build18(browser);
+    if (!ONLY || ONLY.includes("S")) await splitAnswer(browser);
   } catch (error) {
     failures.push("crash: " + error.message);
     console.log("✗ crash: " + (error.stack || error.message));
