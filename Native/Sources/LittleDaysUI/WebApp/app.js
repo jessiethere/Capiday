@@ -9475,6 +9475,16 @@ function reflectWordsWidths(text, size, width, fontId, weight, lh) {
   for (const para of String(text).split("\n")) lines += Ratio.lineCount(para, ((width / 100) / em) * 0.95);
   return lines * lh * em;
 }
+// Round 9 (re-verify N1): how tall a text layer's words are on the page, in
+// page widths, measured in their real face where it is there (at the answer's
+// line height, the loosest a page uses; scaled as the layer is). The count in
+// Ratio.wordsHeight can fall short for a long answer: it ran past the paper.
+function shownWordsHeight(l, page, text) {
+  if (!String(text || "").trim()) return 0;
+  const measured = measureWords(String(text), Number(l.fontSize) || 16, Number(l.w) || 65, l.fontId, Number(l.weight) || 400);
+  if (!(Number.isFinite(measured) && measured > 0)) return 0;
+  return (measured / 100) * (1 / PAGE_RATIO) * (REFLECT.aLine / 1.35) * (Number(l.scale) || 1);
+}
 // The answer's sizes to try, largest first (design points), by its length.
 function reflectSizes(text, tall, media = false) {
   const n = [...text.trim()].length;
@@ -22973,7 +22983,10 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
       // made by hand (everything scaled together, nothing cut), and its words'
       // size goes through the same tiers (CAP-228), so a page whose words
       // would be too small is asked about first and kept as it is by default.
-      if (asCame && shapeNote === "ratioRelayout" && !Ratio.wordsFitPaper(m)) {
+      // (Re-verify N1: measured in the real face, with a small margin kept
+      // inside the paper and above the date — an answer laid out to the very
+      // foot of a 4:5 page lay over the date, or touched the edge.)
+      if (asCame && shapeNote === "ratioRelayout" && !Ratio.wordsFitPaper(m, -0.015, shownWordsHeight)) {
         for (const k of Object.keys(m)) delete m[k];
         Object.assign(m, structuredClone(asCame));
         relaidFrom = null;

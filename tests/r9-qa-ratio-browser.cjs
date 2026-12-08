@@ -9,6 +9,11 @@
 //     the page as it is (it was scaled to about 8 pt with no word).
 //  C  (QA-R9-5) the answer dragged by hand in the editor: the page counts as
 //     arranged by hand (layoutEdited), so a new shape asks first.
+//  D  (re-verify N1) a long answer (about 420 characters) in a 9:16 journal
+//     changed to 4:5: the first page's answer, laid out anew, reached the
+//     paper's foot and lay over the date line with no warning. No page's
+//     words may cover the date; every word kept. D2: the same with the date
+//     hidden for the book (the words touched the paper's edge).
 const { chromium } = require("playwright");
 const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
 
@@ -24,10 +29,12 @@ const check = (name, ok, detail = "") => {
   }
 };
 const wait = (page, ms = 400) => page.waitForTimeout(ms);
-const journal = (ratio) =>
-  JSON.stringify({ schemaVersion: 1, habits: [], books: [{ id: "daily", title: "合成：我的手帐", category: "Daily Life", color: "blush", cover: "🌷", coverTemplate: "magazine-jp", coverRestyled: true, visibility: "private", description: "", coverDecoration: "tulip", coverFont: "elegant", fields: [], bookStyle: {}, pageRatio: ratio }], checks: [], drafts: {}, entries: [], reflections: [], recordedDays: {} });
+const journal = (ratio, bookStyle = {}) =>
+  JSON.stringify({ schemaVersion: 1, habits: [], books: [{ id: "daily", title: "合成：我的手帐", category: "Daily Life", color: "blush", cover: "🌷", coverTemplate: "magazine-jp", coverRestyled: true, visibility: "private", description: "", coverDecoration: "tulip", coverFont: "elegant", fields: [], bookStyle, pageRatio: ratio }], checks: [], drafts: {}, entries: [], reflections: [], recordedDays: {} });
 // Synthetic words, about 420 characters in sentences.
 const LONG = Array.from({ length: 24 }, (_, i) => `合成第${i + 1}句：小狗在草地上转圈，晚风很轻。`).join("");
+// Synthetic, about 420 characters: one 70-character sentence six times.
+const LONG45 = "合成：今天下午在公园散步的时候，看到一只小狗一直追着自己的尾巴转圈，转了好几圈之后自己晕倒在草地上，旁边的小朋友笑得前仰后合，我也忍不住笑出了声。".repeat(6);
 
 async function open(browser, data) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, locale: "zh-CN" });
@@ -121,7 +128,14 @@ async function readerPages(page) {
           const r = e.getBoundingClientRect();
           return r.bottom > P.bottom + 1 || r.top < P.top - 1 || e.scrollHeight > e.clientHeight + 2;
         });
-        return { h: Math.round(P.height), w: Math.round(P.width), past: past.map((e) => e.innerText.slice(0, 12)) };
+        // The words' own lines over the date line at the foot (re-verify N1).
+        const dateEl = paper.querySelector('[data-bind="date"]');
+        const D = dateEl && dateEl.innerText.trim() ? dateEl.getBoundingClientRect() : null;
+        const overDate = !D ? [] : words.filter((e) => !e.querySelector('[data-bind="date"]')).filter((e) => {
+          const t = e.querySelector(".layer-text") || e;
+          return [...t.getClientRects()].some((r) => r.width > 0 && r.bottom > D.top + 1 && r.top < D.bottom - 1 && r.right > D.left && r.left < D.right);
+        });
+        return { h: Math.round(P.height), w: Math.round(P.width), past: past.map((e) => e.innerText.slice(0, 12)), overDate: overDate.map((e) => e.innerText.slice(0, 12)) };
       }),
     );
   }
@@ -214,6 +228,30 @@ async function readerPages(page) {
     await context.close();
   } catch (e) {
     check("C stopped: " + e.message.split("\n")[0], false);
+  }
+
+  // ---- D · a long answer, 9:16 → 4:5 (re-verify N1); D2 date hidden ----
+  for (const D of ["D", "D2"]) try {
+    const { context, page, errors } = await open(browser, journal("9:16", D === "D2" ? { dateTag: { show: false } } : {}));
+    await answer(page, LONG45);
+    await home(page);
+    const s0 = await stored(page);
+    const words0 = s0.entries.flatMap((e) => e.moments || []).map((m) => m.title).join("").replace(/\s/g, "");
+    check(`${D} (set-up) all the words are kept`, words0 === LONG45.replace(/\s/g, ""));
+    const shown0 = await readerPages(page);
+    check(`${D} (set-up) at 9:16 nothing covers the date`, shown0.length && shown0.every((p) => p && !p.overDate.length), JSON.stringify(shown0));
+    await home(page);
+    const notes = await toRatio(page, "4:5");
+    await home(page);
+    const s1 = await stored(page);
+    const pages1 = s1.entries.flatMap((e) => e.moments || []);
+    const shown = await readerPages(page);
+    check(`${D} after 4:5 no page's words cover the date or run past the paper (${shown.map((p) => p && `${p.w}×${p.h}`).join(", ")})`, shown.length === pages1.length && shown.every((p) => p && !p.past.length && !p.overDate.length), JSON.stringify({ shown, notes }));
+    check(`${D} every word still there`, pages1.map((m) => m.title).join("").replace(/\s/g, "") === words0);
+    check(`${D} no page errors`, !errors.length, errors.join(" | "));
+    await context.close();
+  } catch (e) {
+    check(`${D} stopped: ` + e.message.split("\n")[0], false);
   }
 
   await browser.close();

@@ -227,14 +227,24 @@ function wordsOnPaper(page, hA, hB, s) {
 // Round 9 (QA-R9-1): do the page's words stay on its own paper, top to
 // bottom? (`slack` in page widths.) Used after the App lays a page out anew
 // for a new shape: a long answer laid out for 9:16 can run past a square page.
-export function wordsFitPaper(page, slack = 0.01) {
+// `heightOf(layer, page, words)` may measure the words in their real face
+// (the App passes one); the count above is used otherwise.
+export function wordsFitPaper(page, slack = 0.01, heightOf = null) {
+  const tall = (l) => Math.max(wordsHeight(l, page), (heightOf && heightOf(l, page, wordsOf(l, page))) || 0);
   const h = 1 / aspectOf(ratioKey(page));
   // The page's own words (the date line and the page number at the foot are
   // the App's and sit at the very edge by design).
+  // Round 9 (QA re-verify N1): …and they stay above the App's date line
+  // at the foot (a long answer laid out anew for 4:5 reached the paper's
+  // edge, so it was not past the paper, but it lay over the date).
+  const date = (page?.layers || []).find((l) => l.kind === "text" && l.bind === "date" && Number.isFinite(Number(l.y)));
+  const dateTop = date ? (Number(date.y) / 100) * h - wordsHeight({ ...date, bind: null }, page) / 2 : Infinity; // its own line (bound words would read the answer)
   for (const l of ownWords(page)) {
     if (!Number.isFinite(Number(l.y))) continue;
-    const c = Math.abs((Number(l.y) / 100) * h - h / 2);
-    if (c + wordsHeight(l, page) / 2 > h / 2 + slack) return false;
+    const y = (Number(l.y) / 100) * h;
+    const half = tall(l) / 2;
+    if (Math.abs(y - h / 2) + half > h / 2 + slack) return false;
+    if (y < dateTop && y + half > dateTop + slack) return false;
   }
   return true;
 }
