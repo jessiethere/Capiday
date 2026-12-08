@@ -266,7 +266,29 @@ async function brandSheet(page) {
 }
 async function exportFromSheet(page, kind = "png") {
   await page.evaluate(() => (window.__brandTest.export = null));
-  const [download] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.locator(`#choose-dialog [data-action="page-export"][data-kind="${kind}"]`).click()]);
+  const button = page.locator(`#choose-dialog [data-action="page-export"][data-kind="${kind}"]`);
+  // (Round 11: once, in a run of four browsers at a time, this button was
+  // "not stable" for 30 s. If it happens again, say where it was moving.)
+  const moving = async () => {
+    const boxes = [];
+    for (let i = 0; i < 8; i++) {
+      boxes.push(await button.boundingBox().catch(() => null));
+      await wait(page, 120);
+    }
+    const info = await page.evaluate(() => {
+      const d = document.querySelector("#choose-dialog");
+      const s = d?.querySelector(".brand-sheet");
+      return { open: d?.open, scrollTop: d?.scrollTop, sheetScroll: s?.scrollTop, h: d?.getBoundingClientRect().height, anims: document.getAnimations().map((a) => `${a.animationName || a.constructor.name}:${a.playState}:${a.effect?.target?.className || ""}`).slice(0, 8) };
+    });
+    if (EVIDENCE) await page.screenshot({ path: path.join(EVIDENCE, `unstable-${Date.now()}.png`) });
+    return JSON.stringify({ boxes: boxes.map((b) => b && [b.x, b.y, b.width, b.height].map(Math.round)), info });
+  };
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 60000 }),
+    button.click({ timeout: 30000 }).catch(async (error) => {
+      throw new Error(`${error.message.split("\n")[0]} · button movement: ${await moving()}`);
+    }),
+  ]);
   if (kind === "png") await page.waitForFunction(() => window.__brandTest.export, null, { timeout: 30000 });
   return { file: fs.readFileSync(await download.path()), name: download.suggestedFilename() };
 }
@@ -389,6 +411,14 @@ async function renders(browser, ratio, lang = "zh-CN") {
       if (EVIDENCE) await page.locator("#journal-canvas").screenshot({ path: path.join(EVIDENCE, `${tag(ratio)}-${paper}-${kind}-editor.png`) });
       await saveStudio(page);
       const after = moments(await store(page)).find((x) => x.id === id);
+      // Visual QA, Round 11 (P1): on 1:1 summer a 混合媒体 photo shrank to an
+      // icon (7.5 % of the width) while its words stayed large. A photo the
+      // App lays out on a paper is never smaller than 9 % of the width and
+      // 12 % of the height (the words go smaller first).
+      if (kind === "mixed" || kind === "photo") {
+        const ph = after.layers.filter((l) => l.kind === "photo" && l.mediaRef);
+        check(`${where}: the App-laid photo is not a thumbnail (≥ 9 % wide, ≥ 12 % tall)`, ph.length > 0 && ph.every((l) => l.w >= 9 && l.h >= 12), ph.map((l) => `${l.w}×${l.h}`).join(", "));
+      }
       if (process.env.DUMP) console.log(JSON.stringify({ kind, all: moments(await store(page)).length, t: after.layoutTemplate, edited: after.layoutEdited, spot: after.promptSpot, ratio: after.pageRatio, from: after.wordsFrom, layers: after.layers.map((l) => [l.kind, l.bind, l.x, l.y, l.w, l.h, l.fontSize, l.scale, String(l.text || "").length]) }));
       await readerAt(page, id);
       await page.addScriptTag({ content: GEOM });

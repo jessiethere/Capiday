@@ -173,12 +173,12 @@ SAGE_L, SAGE_M, SAGE_D = hexrgb("#B9C7A8"), hexrgb("#9DB08E"), hexrgb("#7F9370")
 STEM = hexrgb("#98A985")
 
 
-def blossom(sh, cx, cy, r, colour, rot=0.0, seed=0):
+def blossom(sh, cx, cy, r, colour, rot=0.0, seed=0, opacity=0.5):
     rnd = random.Random(seed)
     polys = [petal_poly(cx, cy, rot + k * 2 * math.pi / 5 + rnd.uniform(-0.12, 0.12), r * rnd.uniform(0.95, 1.12), r * 0.5) for k in range(5)]
     # each petal its own wash, so overlaps read as glazes
     for p in polys:
-        sh.wash(poly_mask(sh, [p]), colour, opacity=0.5, edge=0.6, wobble=0.8, bloom=0.3, colour2=tuple(min(255, c + 12) for c in colour))
+        sh.wash(poly_mask(sh, [p]), colour, opacity=opacity, edge=0.6, wobble=0.8, bloom=0.3, colour2=tuple(min(255, c + 12) for c in colour))
     sh.wash(dot_mask(sh, [(cx, cy, r * 0.26)]), OCHRE, opacity=0.75, edge=0.4, wobble=0.5)
     # a few stamens: tiny dots
     sh.wash(dot_mask(sh, [(cx + math.cos(a) * r * 0.36, cy + math.sin(a) * r * 0.36, r * 0.05) for a in [rnd.uniform(0, 6.28) for _ in range(6)]]), hexrgb("#B98A47"), opacity=0.7, wobble=0.2)
@@ -206,13 +206,14 @@ def spring_bl():
 def spring_tr():
     W, H = 210, 170
     sh = Sheet(W, H, 12)
-    heads = [(120, 96, 22, BLUSH, 0.5), (60, 58, 15, PEACH, 0.1), (172, 128, 11, PEACH, 0.9)]
+    # (Visual QA, Round 11: larger and a little stronger, like the concept's two hanging flowers)
+    heads = [(122, 104, 29, BLUSH, 0.5), (56, 62, 20, PEACH, 0.1), (178, 140, 13, PEACH, 0.9)]
     for i, (x, y, r, c, rot) in enumerate(heads):
         top = (x + (8 if i % 2 else -8), -4)
         sh.line([top, (x, y - r * 0.3)], 2.8, STEM, 0.68)
     sh.wash(poly_mask(sh, [leaf_poly(118, 40, 46, 2.3, 0.32), leaf_poly(64, 22, 34, 0.6, 0.32)]), SAGE_L, 0.55, colour2=SAGE_M)
     for i, (x, y, r, c, rot) in enumerate(heads):
-        blossom(sh, x, y, r, c, rot, seed=10 + i)
+        blossom(sh, x, y, r, c, rot, seed=10 + i, opacity=0.6)
     return sh.save("spring-tr.png")
 
 
@@ -280,7 +281,7 @@ def autumn_bl():
     sh = Sheet(W, H, 31)
     fallen_leaf(sh, 74, H - 120, 100, -1.25, WHEAT, AMBER, 1)
     fallen_leaf(sh, 40, H - 64, 96, -0.55, AMBER, RUST, 2)
-    fallen_leaf(sh, 138, H - 34, 88, 0.28, RUST, AMBER, 3)
+    fallen_leaf(sh, 132, H - 66, 84, 0.18, RUST, AMBER, 3)  # (Visual QA R11: was cut off by the page edge)
     return sh.save("autumn-bl.png")
 
 
@@ -299,15 +300,26 @@ SNOW, SNOW_SH, FLAKE = hexrgb("#E9E8E2"), hexrgb("#C9D3D6"), hexrgb("#C3CFD3")
 def winter_bottom():
     W, H = 1080, 300
     sh = Sheet(W, H, 41)
-    # two soft snow banks, each a pale wash with a cool shadow along its top
-    banks = [(-260, 190, 560, 640), (W - 480, 220, W + 260, 660)]
-    for x0, y0, x1, y1 in banks:
-        m = sh.mask(lambda d, s: d.ellipse([x0 * s, y0 * s, x1 * s, y1 * s], fill=255))
-        sh.wash(m, SNOW, 0.95, edge=0.1, wobble=0.5, bloom=0.12, soft=0.2)
-        # the shadow: a thin band just under the top edge of the bank
-        cy, ry = (y0 + y1) / 2, (y1 - y0) / 2
-        band = sh.mask(lambda d, s: d.ellipse([x0 * s, y0 * s, x1 * s, y1 * s], fill=255)) - sh.mask(lambda d, s: d.ellipse([(x0 + 18) * s, (y0 + 16) * s, (x1 - 18) * s, (y1 + 30) * s], fill=255))
-        sh.wash(np.clip(band, 0, 1), SNOW_SH, 0.62, edge=0.25, wobble=0.6, soft=0.5)
+    # two soft snow banks: an uneven top edge (not a drawn ellipse), filled to the
+    # bottom, and a light cool shading that fades down from the top edge.
+    # (Visual QA, Round 11: hard blue-grey rims read as bowls, not snow.)
+    rnd = random.Random(41)
+    banks = [(-260, 196, 560), (W - 480, 226, W + 260)]
+    for x0, top, x1 in banks:
+        cx, half = (x0 + x1) / 2, (x1 - x0) / 2
+        ph = [rnd.uniform(0, 6.28) for _ in range(3)]
+        def edge(x):
+            u = (x - cx) / half
+            lift = (1 - u * u) if abs(u) < 1 else 0
+            wave = 5 * math.sin(x / 47 + ph[0]) + 3 * math.sin(x / 19 + ph[1]) + 2 * math.sin(x / 9 + ph[2])
+            return H + 10 - (H + 10 - top) * lift ** 0.62 + wave * lift
+        xs = [x0 + (x1 - x0) * k / 160 for k in range(161)]
+        body = [(x, edge(x)) for x in xs] + [(x1, H + 20), (x0, H + 20)]
+        m = sh.mask(lambda d, s: d.polygon([(x * s, y * s) for x, y in body], fill=255))
+        sh.wash(m, SNOW, 0.9, edge=0.05, wobble=0.5, bloom=0.1, soft=0.25)
+        shade = [(x, edge(x) + 2) for x in xs] + [(x, edge(x) + 26) for x in reversed(xs)]
+        sm = sh.mask(lambda d, s: d.polygon([(x * s, y * s) for x, y in shade], fill=255))
+        sh.wash(blur(sm, 6 * SCALE), SNOW_SH, 0.32, edge=0.05, wobble=0.4, soft=0.8)
     rnd = random.Random(7)
     dots = []
     while len(dots) < 11:
@@ -376,7 +388,7 @@ def fibre():
     N = 256
     rng = np.random.default_rng(61)
     acc = np.zeros((N, N), np.float32)
-    for cell, k in ((32, 0.25), (8, 0.4), (2, 0.35)):
+    for cell, k in ((32, 0.08), (8, 0.47), (2, 0.45)):  # (Visual QA R11: the large blotches showed the tile repeating)
         g = rng.random((N // cell, N // cell)).astype(np.float32)
         big = np.kron(g, np.ones((cell, cell), np.float32))
         im = Image.fromarray((big * 255).astype(np.uint8), "L")

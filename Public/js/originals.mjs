@@ -61,7 +61,7 @@ export const SERIES = Object.freeze([
 export const ORIGINALS = Object.freeze([
   { id: "sig-cream", series: "signature", tone: CREAM, decos: [deco("seal", 56, "br", [48, 48], { alpha: 0.9 })] },
   { id: "sig-letter", series: "signature", tone: CREAM, decos: [deco("wordmark", 220, "tc", [0, 64], { alpha: 0.9 })], rule: { y: 154, inset: 140, h: 2, colour: "#B8AE9F" } },
-  { id: "sig-stamp", series: "signature", tone: OAT, decos: [deco("stamp", 200, "br", [70, 60])], dots: { top: 0.2, bottom: 0.86, inset: 80, dx: 14, dy: 60, r: 1.6, colour: "#CFC3AA" } },
+  { id: "sig-stamp", series: "signature", tone: OAT, decos: [deco("stamp", 200, "br", [70, 60])], dots: { top: 0.2, bottom: 0.86, inset: 80, dx: 14, dy: 60, r: 1.4, colour: "#E0D7C4" } },
   {
     id: "sig-frame",
     series: "signature",

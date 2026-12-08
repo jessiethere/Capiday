@@ -9764,20 +9764,27 @@ function layoutReflectionPage(m) {
     // Words that would have to go on to another page: the pictures give up
     // some of their room first, a step at a time (down to about a quarter of
     // the page), so a short answer stays with its photos (QA: 1:1, 375 wide).
-    for (const share of shareSteps) {
-      if (size || !visuals.length) break;
-      room = roomWith(share);
-      size = pick(room) || (smaller.length ? pick(room, smaller) : undefined);
-    }
     // Round 11 · Capiday Originals: a paper's safe area is smaller than the
     // page (clear of Captain, the seal, the corners), so the words may go a
     // little smaller there (to 12, the size a 9:16 page's words may reach)
     // before they would run onto the paper's art. Other papers: as before.
-    if (!size && paperSafe) {
-      const below = [];
-      for (let x = Math.min(sizes.at(-1), smaller.at(-1) ?? 99) - 1; x >= JOT_PHONE_MIN; x--) below.push(x);
-      size = pick(room, below);
+    const below = [];
+    if (paperSafe) for (let x = Math.min(sizes.at(-1), smaller.at(-1) ?? 99) - 1; x >= JOT_PHONE_MIN; x--) below.push(x);
+    let belowTried = false;
+    for (const share of shareSteps) {
+      if (size || !visuals.length) break;
+      room = roomWith(share);
+      size = pick(room) || (smaller.length ? pick(room, smaller) : undefined);
+      // (Visual QA, Round 11: on 1:1 summer a photo shrank to an icon while
+      // the words stayed large.) On a paper the words go smaller before the
+      // pictures are left less than a third of the room.
+      if (!size && below.length && share <= 0.34) {
+        belowTried = true;
+        size = pick(room, below);
+      }
+      // (each smaller share: the larger of the small sizes that then fits)
     }
+    if (!size && below.length && !belowTried) size = pick(room, below);
     size ??= sizes.at(-1);
     // Round 10 (phase C): a short line keeps to one line when one of its
     // sizes allows it ("合成：好开心！" had "心！" alone on a second line at

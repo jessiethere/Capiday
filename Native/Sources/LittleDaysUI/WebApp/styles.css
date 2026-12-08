@@ -34044,6 +34044,13 @@ button[data-action="greeting-name"]::after {
   line-height: 1.25;
   color: var(--t-5d554b, #5d554b);
   overflow-wrap: anywhere;
+  /* (Visual QA, Round 11) no single character left alone on a second line */
+  text-wrap: balance;
+}
+/* At thumbnail size the frame's thin line is drawn at least 1 px, so it is
+   drawn lighter there (it read as the selected state). */
+.orig-thumb .op-frame {
+  opacity: 0.45;
 }
 .orig-option.selected .orig-thumb {
   border-color: var(--c-6c7b56, #6c7b56);
