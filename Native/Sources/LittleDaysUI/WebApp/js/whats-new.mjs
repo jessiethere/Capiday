@@ -4,6 +4,30 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.123",
+    date: "2026-12-08",
+    zh: {
+      title: "多日导入：一次记录好多天的生活",
+      items: [
+        "首页的回忆书卡片改成「多日导入」：一次选择多天的照片和视频，自动按拍摄日期分组、排版，加入已有手帐或生成一本新的回忆书。点「开始导入」先问「导入到哪里？」——「创建新手帐」或「导入已有手帐」，选好以后才选照片和视频。原来的大段介绍和三步说明去掉了；还没做完的导入可以在这里「继续上次未完成的导入」。",
+        "手帐自己的页面多了「多日导入」，直接导入到这本手帐，不用再选。",
+        "导入已有手帐前先预览：写明导入到哪本手帐、日期范围和预计新增几页；点「确认导入」以后才放进去，之前这本手帐一页都不会变。可以「换一本」。",
+        "没有拍摄日期的照片和视频单独放在一组，不会自动放到今天：可以放在和前后照片同一天、自己选日期，或者这次不导入；选好以前不能确认导入。",
+        "已经在这本手帐里的照片和视频（文件名和拍摄时间都一样）会提醒你，默认跳过，也可以「仍然导入」。跳过的和这次不导入的，不会留在设备上。",
+      ],
+    },
+    en: {
+      title: "Multi-day Import: many days at once",
+      items: [
+        "The memory book card on Home is now Multi-day Import: choose photos and videos from many days at once — they're grouped by the day they were taken and laid out, then added to a journal you have or made into a new memory book. Start Import first asks where they should go — Create a New Journal or Import into an Existing Journal — before any photo is chosen. The long introduction and the three steps are gone; an unfinished import can be continued from here.",
+        "A journal's own page has Multi-day Import too: it imports straight into that journal, no question.",
+        "Before importing into a journal you see where they go, the dates and how many new pages; nothing goes in until Confirm Import, and the journal doesn't change before that. You can Change the journal.",
+        "Photos and videos with no capture date wait in a group of their own and are never put on today: place them with the photos around them, choose a date, or leave them out — Confirm Import waits for that choice.",
+        "Photos and videos already in the journal (same file name and capture time) are pointed out and skipped by default, or you can Import anyway. Whatever is skipped or left out doesn't stay on the device.",
+      ],
+    },
+  },
+  {
     version: "10.122",
     date: "2026-12-07",
     zh: {

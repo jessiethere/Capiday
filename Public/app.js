@@ -4883,7 +4883,7 @@ function booksPage() {
       flipPages(selectedBook).forEach((p, i) => p.date && !first.has(p.date) && first.set(p.date, i));
       days.sort((a, b) => (first.get(a.date) ?? 1e9) - (first.get(b.date) ?? 1e9));
     }
-    return `<div class="section-heading"><button class="back-button" data-action="all-books">${icon("back")} ${t("books.all")}</button><button class="secondary" data-action="edit-book" data-book="${esc(book.id)}">${t("edit")}</button></div><button class="book-detail-showcase" data-action="reader-open" data-book="${esc(book.id)}" data-at="cover" aria-label="${t("reader.start")} · ${esc(book.title)}">${coverHTML(book, ctx())}</button><div class="book-detail-copy"><h2>${esc(book.title)}</h2><p>${esc(book.description || "")}</p>${book.tags?.length ? `<div class="book-tags">${book.tags.map((tag) => `<button data-action="shelf-tag" data-tag="${esc(tag)}">#${esc(tag)}</button>`).join("")}</div>` : ""}<span class="badge">${t("private")} · ${daysPagesLabel(bookCounts(state(), book.id).days, bookCounts(state(), book.id).pages)}</span></div>${labsOn() ? collabSectionHTML(social(), book, ctx(), collabOpen) : ""}${readerEntryHTML(book)}<div class="book-actions"><button class="secondary" data-action="book-new-entry">${icon("plus")} ${t("books.addPage")}</button><button class="secondary book-share" data-action="book-share" data-book="${esc(book.id)}">${t("bookShare.button")}</button></div>${bookCounts(state(), book.id).pages ? `<div class="book-tools book-detail-tools"><button class="secondary" data-action="pm-open" data-book="${esc(book.id)}">${uiIcon("list")}${t("bs.manage")}</button><button class="secondary" data-action="book-style-open" data-book="${esc(book.id)}">${uiIcon("style")}${t("bs.open")}</button></div>` : ""}<p class="save-help book-share-help">${t("bookShare.help")}</p>${bookMusicHTML(book)}<div class="book-filter"><p class="journal-list-caption">${t("books.memories")}</p><div class="book-filter-row"><select data-book-filter="month" aria-label="${t("books.month")}"><option value="">${t("books.allMonths")}</option>${months.map((m) => `<option value="${m}" ${bookFilter.month === m ? "selected" : ""}>${esc(new Date(`${m}-01T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "long" }))}</option>`).join("")}</select><input type="date" data-book-filter="date" aria-label="${t("books.pickDate")}" value="${esc(bookFilter.date)}">${filtered ? `<button class="text-button" data-action="book-filter-clear">${t("books.clearFilter")}</button>` : ""}</div></div>${
+    return `<div class="section-heading"><button class="back-button" data-action="all-books">${icon("back")} ${t("books.all")}</button><button class="secondary" data-action="edit-book" data-book="${esc(book.id)}">${t("edit")}</button></div><button class="book-detail-showcase" data-action="reader-open" data-book="${esc(book.id)}" data-at="cover" aria-label="${t("reader.start")} · ${esc(book.title)}">${coverHTML(book, ctx())}</button><div class="book-detail-copy"><h2>${esc(book.title)}</h2><p>${esc(book.description || "")}</p>${book.tags?.length ? `<div class="book-tags">${book.tags.map((tag) => `<button data-action="shelf-tag" data-tag="${esc(tag)}">#${esc(tag)}</button>`).join("")}</div>` : ""}<span class="badge">${t("private")} · ${daysPagesLabel(bookCounts(state(), book.id).days, bookCounts(state(), book.id).pages)}</span></div>${labsOn() ? collabSectionHTML(social(), book, ctx(), collabOpen) : ""}${readerEntryHTML(book)}<div class="book-actions"><button class="secondary" data-action="book-new-entry">${icon("plus")} ${t("books.addPage")}</button>${writableBooks().some((b) => b.id === book.id) ? `<button class="secondary book-import" data-action="memory-import-into" data-book="${esc(book.id)}">${uiIcon("camera")}${t("books.import")}</button>` : ""}<button class="secondary book-share" data-action="book-share" data-book="${esc(book.id)}">${t("bookShare.button")}</button></div>${bookCounts(state(), book.id).pages ? `<div class="book-tools book-detail-tools"><button class="secondary" data-action="pm-open" data-book="${esc(book.id)}">${uiIcon("list")}${t("bs.manage")}</button><button class="secondary" data-action="book-style-open" data-book="${esc(book.id)}">${uiIcon("style")}${t("bs.open")}</button></div>` : ""}<p class="save-help book-share-help">${t("bookShare.help")}</p>${bookMusicHTML(book)}<div class="book-filter"><p class="journal-list-caption">${t("books.memories")}</p><div class="book-filter-row"><select data-book-filter="month" aria-label="${t("books.month")}"><option value="">${t("books.allMonths")}</option>${months.map((m) => `<option value="${m}" ${bookFilter.month === m ? "selected" : ""}>${esc(new Date(`${m}-01T12:00:00`).toLocaleDateString(locale(), { year: "numeric", month: "long" }))}</option>`).join("")}</select><input type="date" data-book-filter="date" aria-label="${t("books.pickDate")}" value="${esc(bookFilter.date)}">${filtered ? `<button class="text-button" data-action="book-filter-clear">${t("books.clearFilter")}</button>` : ""}</div></div>${
       days.length
         ? `<div class="day-covers">${filtered ? "" : coverEntryHTML(book)}${days.map(dayCoverHTML).join("")}</div>`
         : `<div class="empty">${t(filtered ? "books.noMatch" : "books.empty")}</div>`
@@ -4952,7 +4952,7 @@ function shelfHTML(books = state().books, canAdd = true) {
         // V10.51: a quiet ··· for managing the book (only when tapped), and its tags (2 + N).
         const tags = pulled.tags || [];
         const tagLine = tags.length ? `<p class="pulled-tags">${tags.slice(0, 2).map((tag) => `<span>#${esc(tag)}</span>`).join("")}${tags.length > 2 ? `<span class="more">+${tags.length - 2}</span>` : ""}</p>` : "";
-        return `<section class="pulled-book" aria-live="polite"><button class="pulled-more" data-action="shelf-menu" data-book="${esc(pulled.id)}" aria-label="${esc(t("shelf.manage"))} · ${esc(pulled.title)}" aria-haspopup="dialog"><span aria-hidden="true">···</span></button>${coverHTML(pulled, ctx())}<div class="pulled-copy"><small>${esc(presetLabel("category", pulled.category || ""))}</small><h2>${esc(pulled.title)}</h2>${tagLine}${pulled.description ? `<p>${esc(pulled.description)}</p>` : ""}<span class="badge">${shown ? `🖼 ${t("who.coverShown")}` : `🔒 ${t("private")}`} · ${count ? daysPagesLabel(countDays, count) : t("shelf.noPagesYet")}</span><div class="pulled-actions">${making ? `<p class="pulled-making" role="status">${t("shelf.memoryMaking")}</p><button class="primary" data-action="memory-resume" data-book="${esc(pulled.id)}">${t("ms.resume")} ›</button>` : ""}<button class="${making ? "secondary" : "primary"}" data-action="book" data-book="${esc(pulled.id)}">${t("shelf.open")} ›</button><button class="secondary" data-action="shelf-write" data-book="${esc(pulled.id)}">${uiIcon("pen")}${t("shelf.write")}</button></div><div class="shelf-move shelf-putback"><button class="text-button" data-action="put-back">${t("shelf.putBack")}</button></div></div></section>`;
+        return `<section class="pulled-book" aria-live="polite"><button class="pulled-more" data-action="shelf-menu" data-book="${esc(pulled.id)}" aria-label="${esc(t("shelf.manage"))} · ${esc(pulled.title)}" aria-haspopup="dialog"><span aria-hidden="true">···</span></button>${coverHTML(pulled, ctx())}<div class="pulled-copy"><small>${esc(presetLabel("category", pulled.category || ""))}</small><h2>${esc(pulled.title)}</h2>${tagLine}${pulled.description ? `<p>${esc(pulled.description)}</p>` : ""}<span class="badge">${shown ? `🖼 ${t("who.coverShown")}` : `🔒 ${t("private")}`} · ${count ? daysPagesLabel(countDays, count) : t("shelf.noPagesYet")}</span><div class="pulled-actions">${making ? `<p class="pulled-making" role="status">${t("shelf.memoryMaking")}</p><button class="primary" data-action="memory-resume" data-book="${esc(pulled.id)}">${t("ms.resumeShelf")} ›</button>` : ""}<button class="${making ? "secondary" : "primary"}" data-action="book" data-book="${esc(pulled.id)}">${t("shelf.open")} ›</button><button class="secondary" data-action="shelf-write" data-book="${esc(pulled.id)}">${uiIcon("pen")}${t("shelf.write")}</button></div><div class="shelf-move shelf-putback"><button class="text-button" data-action="put-back">${t("shelf.putBack")}</button></div></div></section>`;
       })()
     : `<p class="shelf-hint">${t("shelf.hint")}</p>`;
   return `${stage}<div class="bookshelf">${rows.map((row) => `<div class="shelf-row"><div class="shelf-books">${row.join("")}</div><div class="shelf-plank"></div></div>`).join("")}</div>`;
@@ -14654,10 +14654,49 @@ async function action(target) {
       onPick: (bookId) => {
         if (memoryStudio?.step !== "start") return;
         memoryAppendTo = bookId;
+        // Round 10: a pick put away comes back to 导入到《手帐》.
+        memoryStudio = startStep();
+        render();
         pickMemoryMedia();
       },
     });
   }
+  // Round 10 · 多日导入 from a journal's own page: that journal, no question.
+  if (actionName === "memory-import-into") {
+    const bookId = target.dataset.book;
+    if (!state().books.some((b) => b.id === bookId)) return;
+    if (memoryStudio?.step === "import" || memoryStudio?.step === "picking") {
+      page = "memory";
+      return render();
+    }
+    if (memoryStudio?.step === "append") return openMemoryStudio(); // the preview still open
+    openMemoryStudio();
+    memoryAppendTo = bookId;
+    memoryStudio = startStep();
+    render();
+    logEvent("memory_import_into", {});
+    return pickMemoryMedia();
+  }
+  if (actionName === "memory-into-pick" && memoryStudio?.step === "start") {
+    if (!memoryStudio.into || !state().books.some((b) => b.id === memoryStudio.into)) {
+      memoryAppendTo = "";
+      memoryStudio = { step: "start" };
+      return render();
+    }
+    memoryAppendTo = memoryStudio.into;
+    return pickMemoryMedia();
+  }
+  if (actionName === "memory-into-clear" && memoryStudio?.step === "start") {
+    memoryAppendTo = "";
+    memoryStudio = { step: "start" };
+    return render();
+  }
+  if (actionName === "memory-append-undated" && memoryStudio?.step === "append") {
+    const pv = memoryStudio.preview;
+    const how = target.dataset.how;
+    return rechooseAppend({ undated: how === "skip" ? "skip" : how === "near" && pv.near ? { how: "near", date: pv.near } : null });
+  }
+  if (actionName === "memory-append-dup" && memoryStudio?.step === "append") return rechooseAppend({ dup: target.dataset.how === "import" ? "import" : "skip" });
   if (actionName === "memory-append-confirm") return commitAppend();
   if (actionName === "memory-append-cancel") {
     if (await cancelAppend()) {
@@ -14666,8 +14705,8 @@ async function action(target) {
     }
     return;
   }
-  if (actionName === "memory-append-other" && memoryStudio?.step === "append") {
-    return openBookPicker({ title: t("ms.appendPickTitle"), hint: t("ms.appendPickHint"), kind: "append", onPick: (bookId) => retargetAppend(bookId) });
+  if (actionName === "memory-append-other" && memoryStudio?.step === "append" && !appendSaving) {
+    return openBookPicker({ title: t("ms.appendPickTitle"), hint: t("ms.appendPickHint"), kind: "append", current: memoryStudio.preview.targetId, onPick: (bookId) => retargetAppend(bookId) });
   }
   if (actionName === "memory-pick-cancel") {
     // V10.104: stop taking photos out of the library (an iCloud download too).
@@ -16359,6 +16398,12 @@ $("#memory-input").addEventListener("change", (event) => {
   event.target.value = "";
   if (!files.length || !memoryStudio) return;
   importMemory(files.map((file) => ({ load: async () => file })));
+});
+// Round 10 · 多日导入: the day chosen for the items with no capture date.
+document.addEventListener("change", (event) => {
+  if (!event.target.matches?.("[data-append-undated-date]") || memoryStudio?.step !== "append") return;
+  const date = event.target.value;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) rechooseAppend({ undated: { how: "pick", date } });
 });
 // V2 · 副标题 (the date line under the title): the person's own words, or empty.
 document.addEventListener("change", (event) => {
@@ -21467,6 +21512,12 @@ let appendSaving = false;
 function memoryBooks(stateNow = state()) {
   return stateNow.books.filter((b) => b.memory && typeof b.memory === "object");
 }
+// Round 10 (多日导入): the first page asks 导入到哪里？; when the journal is
+// already known (its own page's 多日导入, or a pick put away on the way) it
+// goes straight to 导入到《手帐》.
+function startStep() {
+  return memoryAppendTo && state().books.some((b) => b.id === memoryAppendTo) ? { step: "start", into: memoryAppendTo } : { step: "start" };
+}
 let memoryFrom = "books";
 function openMemoryStudio(bookId = "") {
   flushDraft();
@@ -21710,7 +21761,7 @@ async function pickMemoryMedia() {
     if (!answer.ok || !answer.files?.length) {
       if (answer.error === "cancelled") toast(t("ms.pickCancelled"));
       else if (!answer.ok && answer.error !== "busy") toast(t("photos.pickFailed"));
-      memoryStudio = { step: "start" };
+      memoryStudio = startStep();
       bridge?.postMessage({ type: "done", id: pickId });
       return render();
     }
@@ -21742,7 +21793,7 @@ async function pickMemoryMedia() {
     };
     const liveKeep = await liveChoice(liveFiles.length, { items: liveFiles.map((one) => ({ thumb: one.url, motion: () => motionOf(one) })) });
     if (!liveKeep) {
-      memoryStudio = { step: "start" };
+      memoryStudio = startStep();
       bridge?.postMessage({ type: "done", id: pickId });
       return render();
     }
@@ -21858,7 +21909,7 @@ async function importMemory(sources, { missing = 0 } = {}) {
               URL.revokeObjectURL(url);
               const w = info?.width || 0,
                 h = info?.height || 0;
-              items.push({ kind: "video", ref: `media:${mediaId}`, name: file.name, mime: file.type || "video/quicktime", size: file.size, duration: info?.duration || 0, width: w, height: h, aspect: w && h ? w / h : 16 / 9, poster, time: when.time, day: when.day, reliable: when.reliable, timeSource: when.source, zone: when.zone, uncertain: when.uncertain, order });
+              items.push({ kind: "video", fileKey: key, ref: `media:${mediaId}`, name: file.name, mime: file.type || "video/quicktime", size: file.size, duration: info?.duration || 0, width: w, height: h, aspect: w && h ? w / h : 16 / 9, poster, time: when.time, day: when.day, reliable: when.reliable, timeSource: when.source, zone: when.zone, uncertain: when.uncertain, order });
             }
           }
         } else {
@@ -21889,7 +21940,7 @@ async function importMemory(sources, { missing = 0 } = {}) {
             } else if (source.meta?.liveLost) job.skipped.liveLost = (job.skipped.liveLost || 0) + 1;
             const sure = reliableTime(shot?.source) || liveOk;
             const time = liveOk ? liveWhen.time : libOk ? lib : (shot?.time ?? null);
-            items.push({ kind: "photo", ref: `media:${mediaId}`, name: file.name, aspect, time, reliable: sure || libOk, timeSource: liveOk ? "live-original" : libOk ? "photos-library" : shot?.source || "none", ...(liveOk && liveWhen.zone ? { zone: liveWhen.zone } : {}), uncertain: !sure, order, ...(live ? { live } : {}) });
+            items.push({ kind: "photo", fileKey: key, ref: `media:${mediaId}`, name: file.name, aspect, time, reliable: sure || libOk, timeSource: liveOk ? "live-original" : libOk ? "photos-library" : shot?.source || "none", ...(liveOk && liveWhen.zone ? { zone: liveWhen.zone } : {}), uncertain: !sure, order, ...(live ? { live } : {}) });
           }
         }
       } catch {
@@ -21902,7 +21953,7 @@ async function importMemory(sources, { missing = 0 } = {}) {
     if (job.cancel) {
       await removeUnusedMedia(written);
       writeImportSession(null);
-      memoryStudio = { step: "start" };
+      memoryStudio = startStep();
       logEvent("memory_cancel", { stage: "import", done: job.done, total: job.total });
       render();
       return toast(t("ms.cancelled"));
@@ -21910,7 +21961,7 @@ async function importMemory(sources, { missing = 0 } = {}) {
     if (!items.length) {
       await removeUnusedMedia(written);
       writeImportSession(null);
-      memoryStudio = { step: "start" };
+      memoryStudio = startStep();
       render();
       return toast(t("ms.nothing"));
     }
@@ -21943,7 +21994,7 @@ async function importMemory(sources, { missing = 0 } = {}) {
     // Something failed before the book was made: nothing of it stays.
     await removeUnusedMedia(written).catch(() => {});
     writeImportSession(null);
-    memoryStudio = { step: "start" };
+    memoryStudio = startStep();
     render();
     toast(t("ms.failed"));
     console.warn("Memory import failed", error?.name);
@@ -22042,29 +22093,108 @@ function buildMemoryBook(items) {
   if (memoryStudio) memoryStudio.undated = plan.undated;
   return book.id;
 }
-// ---------- Round 9 (CAP-E029) · 把回忆加进已有手帐 ----------
+// ---------- Round 9 (CAP-E029) · 把回忆加进已有手帐 → Round 10 · 多日导入 ----------
+// Round 10: what is already in the journal, from what its pages keep (nothing
+// new is stored): a photo by its file name and capture time, a video by its
+// name and capture time; and, for this session only, every file imported into
+// it since the app opened (name, size, time). Items with no capture time are
+// matched by the session check only (a name alone is not enough).
+const appendedThisSession = new Map(); // journal id → Set of keys
+const isDatedItem = (i) => Boolean(i?.reliable && Number.isFinite(i.time));
+const itemDay = (i) => (/^\d{4}-\d{2}-\d{2}$/.test(i.day || "") ? i.day : Mem.dayKeyOf(i.time));
+const itemKeyOf = (i) => (isDatedItem(i) && i.name ? `${i.kind}|${i.name}|${new Date(i.time).toISOString()}` : "");
+function journalMediaKeys(bookId) {
+  const keys = new Set(appendedThisSession.get(bookId) || []);
+  for (const e of state().entries) {
+    if (e.isDemo) continue;
+    for (const pg of [e, ...(e.moments || [])]) {
+      if (pg.bookId !== bookId) continue;
+      for (const l of pg.layers || []) if (l.kind === "photo" && !l.gen && !l.deco && l.capturedAt && l.text) keys.add(`photo|${l.text}|${l.capturedAt}`);
+      for (const c of pg.media || []) if (c.kind === "video" && c.capturedAt && c.name) keys.add(`video|${c.name}|${c.capturedAt}`);
+    }
+  }
+  return keys;
+}
+const alreadyIn = (item, keys) => Boolean((itemKeyOf(item) && keys.has(itemKeyOf(item))) || (item.fileKey && keys.has(`file|${item.fileKey}`)));
+const countT = (key, count, params = {}) => t(count === 1 && languageCode() === "en" ? `${key}One` : key, { count, ...params });
+const bookName = (title) => (languageCode() === "en" ? `“${title}”` : `《${title}》`);
 // The pages for `targetId`, made in memory only: { date, moment } in reading
 // order, in the journal's shape and look. Nothing is written.
-function buildAppendPreview(items, targetId, written = []) {
+// choices: { dup: "skip" | "import", undated: null | "skip" | { how, date } }.
+// Items already in the journal are left out unless 仍然导入; items with no
+// capture date wait for a date the person chooses (or 这次不导入) — they are
+// never put on today, and 确认导入 waits for that choice.
+function buildAppendPreview(items, targetId, written = [], choices = {}) {
   const target = state().books.find((b) => b.id === targetId);
-  const plan = Mem.planDays(items, dateKey());
   const ratio = Ratio.bookRatioKey(target);
+  const phone = ratio === PHONE_RATIO;
   const style = target?.memory?.style || "editorial";
+  const keys = journalMediaKeys(targetId);
+  const dup = items.filter((i) => alreadyIn(i, keys));
+  const dupHow = choices.dup === "import" ? "import" : "skip";
+  const rest = dupHow === "import" ? items : items.filter((i) => !dup.includes(i));
+  const undated = rest.filter((i) => !isDatedItem(i)).sort((x, y) => x.order - y.order);
+  const dated = rest.filter(isDatedItem);
+  // The day of the photos picked around the undated ones (offered when it is one day).
+  const byOrder = items.filter(isDatedItem).sort((x, y) => x.order - y.order);
+  const nearDays = new Set(
+    undated.map((u) => {
+      const n = byOrder.filter((d) => d.order < u.order).at(-1) || byOrder.find((d) => d.order > u.order);
+      return n ? itemDay(n) : "";
+    }),
+  );
+  const near = nearDays.size === 1 && !nearDays.has("") ? [...nearDays][0] : "";
+  let und = choices.undated || null;
+  if (und && und !== "skip" && !/^\d{4}-\d{2}-\d{2}$/.test(und.date || "")) und = null;
+  if (!undated.length) und = choices.undated || null;
+  const days = (dated.length ? Mem.planDays(dated, dateKey()).days : []).map((d) => ({ date: d.date, items: d.items, loose: [] }));
+  if (undated.length && und && und !== "skip") {
+    let day = days.find((d) => d.date === und.date);
+    if (!day) {
+      day = { date: und.date, items: [], loose: [] };
+      days.push(day);
+      days.sort((x, y) => (x.date < y.date ? -1 : 1));
+    }
+    day.loose = undated;
+  }
   const pages = [];
   let variant = 0;
-  plan.days.forEach((day, dayIndex) => {
+  days.forEach((day, dayIndex) => {
     // A stand-in day (never stored): a page is made the same way on any day.
     const entry = blankEntry(day.date, targetId);
-    for (const pg of Mem.planPages(day.items, dayIndex, { phone: ratio === PHONE_RATIO })) pages.push({ date: day.date, moment: memoryMoment(entry, pg.items, { bookId: targetId, date: day.date, first: !pages.length, variant: variant++ % 3, style, ratio }) });
+    for (const pg of Mem.planPages(day.items, dayIndex, { phone })) pages.push({ date: day.date, moment: memoryMoment(entry, pg.items, { bookId: targetId, date: day.date, first: !pages.length, variant: variant++ % 3, style, ratio }) });
+    for (const pg of day.loose.length ? Mem.planPages(day.loose, dayIndex, { phone }) : []) {
+      const m = memoryMoment(entry, pg.items, { bookId: targetId, date: day.date, first: !pages.length, variant: variant++ % 3, style, ratio });
+      // The person chose this day: it is theirs, not a guess.
+      m.captureDate = day.date;
+      m.dateSource = "user";
+      delete m.dateUncertain;
+      pages.push({ date: day.date, moment: m, chosen: true });
+    }
   });
-  return { targetId, targetTitle: target?.title || "", items, written: [...written], pages, from: plan.days[0]?.date || "", to: plan.days.at(-1)?.date || "", undated: plan.undated || 0 };
+  const included = [...dated, ...(und && und !== "skip" ? undated : [])];
+  return {
+    targetId,
+    targetTitle: target?.title || "",
+    items,
+    written: [...written],
+    choices: { dup: dupHow, undated: und },
+    dup,
+    undated,
+    near,
+    included,
+    pages,
+    from: pages[0]?.date || "",
+    to: pages.at(-1)?.date || "",
+    ready: !(undated.length && !und) && pages.length > 0,
+  };
 }
 // 加进: one write. The journal must still be there; a page already in it (a
 // second tap) is not added again. Only new pages are added — the journal's
 // other pages, cover, title, shape and settings stay as they were.
 async function commitAppend() {
   const pv = memoryStudio?.step === "append" ? memoryStudio.preview : null;
-  if (!pv || appendSaving) return;
+  if (!pv || appendSaving || !pv.ready) return;
   if (!state().books.some((b) => b.id === pv.targetId)) return render(); // the page says it is gone
   appendSaving = true;
   render();
@@ -22132,9 +22262,16 @@ async function commitAppend() {
       return toast(t("ms.appendFailed"));
     }
   }
+  // Round 10: the files of items left out (already in the journal, or with
+  // no date) go now; every other one is part of a page. (Closed before this:
+  // the next start cleans up the same way.)
+  await removeUnusedMedia(pv.written).catch(() => {});
   // The files are part of pages now: nothing to clean up after a restart.
   writeImportSession(null);
   appendSaving = false;
+  const seen = appendedThisSession.get(pv.targetId) || new Set();
+  for (const i of pv.included) if (i.fileKey) seen.add(`file|${i.fileKey}`);
+  appendedThisSession.set(pv.targetId, seen);
   const title = state().books.find((b) => b.id === pv.targetId)?.title || pv.targetTitle;
   reloadEditorFor(pv.pages.map((p) => p.date));
   logEvent("memory_append_done", { pages: pv.pages.length, added, custom: state().books.find((b) => b.id === pv.targetId)?.pageOrder === "custom" });
@@ -22162,7 +22299,15 @@ async function cancelAppend({ ask = true } = {}) {
 function retargetAppend(bookId) {
   const pv = memoryStudio?.step === "append" ? memoryStudio.preview : null;
   if (!pv || !state().books.some((b) => b.id === bookId)) return;
-  memoryStudio.preview = buildAppendPreview(pv.items, bookId, pv.written);
+  memoryStudio.preview = buildAppendPreview(pv.items, bookId, pv.written, { undated: pv.choices?.undated || null });
+  render();
+}
+// Round 10: a choice in the preview (the undated items' day, the items already
+// in the journal) makes the preview again — still in memory only.
+function rechooseAppend(change) {
+  const pv = memoryStudio?.step === "append" ? memoryStudio.preview : null;
+  if (!pv || appendSaving) return;
+  memoryStudio.preview = buildAppendPreview(pv.items, pv.targetId, pv.written, { ...pv.choices, ...change });
   render();
 }
 function memoryAppendHTML(m, back) {
@@ -22178,9 +22323,29 @@ function memoryAppendHTML(m, back) {
   const order = target?.pageOrder === "custom" && Array.isArray(target.customOrder) ? "Custom" : target?.pageOrder === "date-desc" ? "Desc" : "Date";
   const sk = m.skipped || {};
   const notes = [sk.liveLost ? t("live.lost", { count: sk.liveLost }) : "", sk.dup ? stampCount("ms.skipDup", sk.dup) : "", sk.big ? t("ms.skipBig", { count: sk.big, mb: MEMORY_VIDEO_MB }) : "", sk.failed ? stampCount("ms.skipFailed", sk.failed) : "", sk.missing ? stampCount("ms.skipMissing", sk.missing) : ""].filter(Boolean);
-  const dayHTML = days.map((d) => `<section class="mem-day"><header><b>${esc(memoryDayLabel(d.date))}</b><small>${stampCount("ms.dayPages", d.pages.length)}</small></header><div class="mem-pages">${d.pages.map((p) => `<span class="mem-page mem-page-preview">${memoryPageThumb(p.moment)}</span>`).join("")}</div></section>`).join("");
+  const dayHTML = days.map((d) => `<section class="mem-day"><header><b>${esc(memoryDayLabel(d.date))}</b><small>${stampCount("ms.dayPages", d.pages.length)}</small></header><div class="mem-pages">${d.pages.map((p) => `<span class="mem-page mem-page-preview"${p.chosen ? ' data-chosen="1"' : ""}>${memoryPageThumb(p.moment)}</span>`).join("")}</div></section>`).join("");
   const goneHTML = target ? "" : `<div class="mem-append-gone" role="alert"><p>${esc(t("ms.appendGone", { title }))}</p><button class="secondary" data-action="memory-append-other">${t("ms.appendOther")}</button></div>`;
-  return `<section class="memory-studio mem-review mem-append"><header class="mem-bar">${back}<h1>${esc(t("ms.appendTitle", { title }))}</h1><span></span></header><div class="mem-append-head"><p>${esc(t("ms.appendLead", { title }))}</p><p class="mem-append-stats"><b>${esc(stampCount("ms.dayPages", pv.pages.length))}</b>${range ? ` · ${esc(range)}` : ""}</p><p class="s2-hint">${t("ms.appendOrder" + order)}</p></div>${goneHTML}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}${dayHTML}<div class="mem-foot"><button class="text-button danger-text" data-action="memory-append-cancel">${t("ms.appendCancel")}</button><button class="primary" data-action="memory-append-confirm"${appendSaving || !target ? " disabled" : ""}${appendSaving ? ' aria-busy="true"' : ""}>${esc(appendSaving ? t("ms.appendSaving") : t("ms.appendConfirm", { title }))}</button></div></section>`;
+  // Round 10: where, which days, how many new pages — before anything is written.
+  const sum = `<dl class="mem-append-sum"><div><dt>${t("ms.sumTarget")}</dt><dd><b>${esc(bookName(title))}</b>${target ? `<button class="text-button" data-action="memory-append-other">${t("ms.sumChange")}</button>` : ""}</dd></div><div><dt>${t("ms.sumRange")}</dt><dd>${range ? esc(range) : t("ms.sumNone")}</dd></div><div><dt>${t("ms.sumPages")}</dt><dd><b>${esc(stampCount("ms.nPages", pv.pages.length))}</b></dd></div></dl>`;
+  const itemThumb = (i) => {
+    const src = safePhoto(i.kind === "video" ? i.poster || "" : i.ref);
+    return `<span class="mem-append-item">${src ? `<img src="${esc(src)}" alt="" loading="lazy" draggable="false">` : `<span class="mem-thumb-none" aria-hidden="true"></span>`}${i.kind === "video" ? `<i class="mem-badge" aria-hidden="true">▶</i>` : ""}</span>`;
+  };
+  const strip = (list) => `<div class="mem-append-items">${list.slice(0, 8).map(itemThumb).join("")}${list.length > 8 ? `<span class="mem-append-more">+${list.length - 8}</span>` : ""}</div>`;
+  const nU = pv.undated.length;
+  const und = pv.choices.undated;
+  const undHTML = nU
+    ? `<section class="mem-append-group mem-append-undated${und ? " is-set" : ""}" aria-labelledby="mau-h"><header><b id="mau-h">${esc(countT("ms.undatedHead", nU))}</b><small>${t("ms.undatedWhy")}</small></header>${strip(pv.undated)}${
+        und
+          ? `<p class="mem-append-chosen" role="status">${esc(und === "skip" ? t("ms.undatedOff") : t("ms.undatedOn", { date: memoryDayLabel(und.date) }))}<button class="text-button" data-action="memory-append-undated" data-how="reset">${t("ms.undatedRedo")}</button></p>`
+          : `<div class="mem-append-choices">${pv.near ? `<button class="secondary" data-action="memory-append-undated" data-how="near">${esc(t("ms.undatedNear", { date: memoryDayLabel(pv.near) }))}</button>` : ""}<label class="mem-append-date"><span>${t("ms.undatedPick")}</span><input type="date" data-append-undated-date max="${dateKey()}" aria-label="${esc(t("ms.undatedPick"))}"></label><button class="text-button" data-action="memory-append-undated" data-how="skip">${t("ms.undatedSkip")}</button></div>`
+      }</section>`
+    : "";
+  const nD = pv.dup.length;
+  const dupHTML = nD ? `<section class="mem-append-group mem-append-dup" aria-labelledby="mad-h"><header><b id="mad-h">${esc(countT("ms.dupHead", nD, { title }))}</b><small>${t("ms.dupWhy")}</small></header>${strip(pv.dup)}<div class="mem-append-choices" role="group" aria-labelledby="mad-h"><button class="secondary" data-action="memory-append-dup" data-how="skip" aria-pressed="${pv.choices.dup !== "import"}">${t("ms.dupSkip")}</button><button class="secondary" data-action="memory-append-dup" data-how="import" aria-pressed="${pv.choices.dup === "import"}">${t("ms.dupImport")}</button></div></section>` : "";
+  const label = appendSaving ? t("ms.appendSaving") : nU && !und ? countT("ms.undatedFirst", nU) : !pv.pages.length ? t("ms.nothingLeft") : t("ms.appendConfirm");
+  const blocked = appendSaving || !target || !pv.ready;
+  return `<section class="memory-studio mem-review mem-append"><header class="mem-bar">${back}<h1>${esc(t("ms.appendTitle", { title }))}</h1><span></span></header><div class="mem-append-head"><p>${esc(t("ms.appendLead", { title }))}</p>${sum}<p class="s2-hint">${t("ms.appendOrder" + order)}</p></div>${goneHTML}${undHTML}${dupHTML}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}${dayHTML}<div class="mem-foot"><button class="text-button danger-text" data-action="memory-append-cancel">${t("ms.appendCancel")}</button><button class="primary" data-action="memory-append-confirm"${blocked ? " disabled" : ""}${appendSaving ? ' aria-busy="true"' : ""}>${esc(label)}</button></div></section>`;
 }
 // The day open in the editor (not on screen now) is read again, so its next
 // save keeps the new pages.
@@ -23551,12 +23716,16 @@ function memoryPage() {
       )
       .join("");
     const draft = book.memory?.state !== "saved";
-    return `<section class="memory-studio mem-review"><header class="mem-bar">${back}<h1>${t(draft ? "ms.reviewTitle" : "ms.title")}</h1><button class="text-button" data-action="memory-read">${t("ms.read")}</button></header><div class="mem-cover"><div class="mem-cover-art">${coverHTML(book, ctx())}<button class="text-button mem-cover-change" data-action="memory-cover">${t("ms.coverChange")}</button></div><div class="mem-cover-text"><label><span class="small-label">${t("ms.bookTitle")}</span><input data-memory-title maxlength="40" value="${esc(book.title)}" aria-label="${esc(t("ms.bookTitle"))}"></label>${book.memory?.from ? `<div class="mem-title-ideas" role="group" aria-label="${esc(t("ms.titleIdeas"))}">${Mem.titleIdeas(book.memory.from, book.memory.to, languageCode() === "en" ? "en" : "zh").filter((x) => x !== book.title).slice(0, 4).map((x) => `<button data-action="memory-title-idea" data-title="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}<label class="mem-sub"><span class="small-label">${t("ms.subtitle")}</span><input data-memory-subtitle maxlength="60" value="${esc(book.description || "")}" placeholder="${esc(book.memory?.from ? Mem.dateRange(book.memory.from, book.memory.to, locale()) : "")}" aria-label="${esc(t("ms.subtitle"))}"></label><p class="mem-stats">${esc([stampCount("ms.nDays", days.length), stampCount("ms.nPhotos", photos), lives ? t("ms.nLive", { count: lives }) : "", videos ? stampCount("ms.nVideos", videos) : "", stampCount("ms.nPages", pages.length)].filter(Boolean).join(" · "))}</p></div></div>${unsure ? `<div class="mem-unsure" role="status"><p><b>${esc(stampCount("dates.unsurePages", unsure))}</b><small>${t("dates.unsureWhy")}</small></p><button class="secondary" data-action="memory-dates" data-book="${esc(book.id)}">${t("dates.check")}</button></div>` : ""}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}<div class="book-tools mem-tools"><button class="secondary" data-action="pm-open" data-book="${esc(book.id)}">${uiIcon("list")}${t("bs.manage")}</button><button class="secondary" data-action="book-style-open" data-book="${esc(book.id)}">${uiIcon("style")}${t("bs.open")}</button></div><div class="mem-styles mem-ratios" role="group" aria-label="${esc(t("ms.ratio"))}"><span class="small-label">${t("ms.ratio")}</span>${ratios}</div><div class="mem-styles" role="group" aria-label="${esc(t("ms.style"))}"><span class="small-label">${t("ms.style")}</span>${styles}</div><div class="mem-ask"><b>${t("ms.prompt1")}</b><small>${t("ms.askNote")}</small></div>${dayHTML}<div class="mem-foot">${draft ? `<button class="text-button danger-text" data-action="memory-discard">${t("ms.discard")}</button>` : ""}<button class="primary" data-action="memory-save">${t(draft ? "ms.save" : "ms.done")}</button></div></section>`;
+    return `<section class="memory-studio mem-review"><header class="mem-bar">${back}<h1>${t(draft ? "ms.reviewTitle" : "ms.bookHead")}</h1><button class="text-button" data-action="memory-read">${t("ms.read")}</button></header><div class="mem-cover"><div class="mem-cover-art">${coverHTML(book, ctx())}<button class="text-button mem-cover-change" data-action="memory-cover">${t("ms.coverChange")}</button></div><div class="mem-cover-text"><label><span class="small-label">${t("ms.bookTitle")}</span><input data-memory-title maxlength="40" value="${esc(book.title)}" aria-label="${esc(t("ms.bookTitle"))}"></label>${book.memory?.from ? `<div class="mem-title-ideas" role="group" aria-label="${esc(t("ms.titleIdeas"))}">${Mem.titleIdeas(book.memory.from, book.memory.to, languageCode() === "en" ? "en" : "zh").filter((x) => x !== book.title).slice(0, 4).map((x) => `<button data-action="memory-title-idea" data-title="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}<label class="mem-sub"><span class="small-label">${t("ms.subtitle")}</span><input data-memory-subtitle maxlength="60" value="${esc(book.description || "")}" placeholder="${esc(book.memory?.from ? Mem.dateRange(book.memory.from, book.memory.to, locale()) : "")}" aria-label="${esc(t("ms.subtitle"))}"></label><p class="mem-stats">${esc([stampCount("ms.nDays", days.length), stampCount("ms.nPhotos", photos), lives ? t("ms.nLive", { count: lives }) : "", videos ? stampCount("ms.nVideos", videos) : "", stampCount("ms.nPages", pages.length)].filter(Boolean).join(" · "))}</p></div></div>${unsure ? `<div class="mem-unsure" role="status"><p><b>${esc(stampCount("dates.unsurePages", unsure))}</b><small>${t("dates.unsureWhy")}</small></p><button class="secondary" data-action="memory-dates" data-book="${esc(book.id)}">${t("dates.check")}</button></div>` : ""}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}<div class="book-tools mem-tools"><button class="secondary" data-action="pm-open" data-book="${esc(book.id)}">${uiIcon("list")}${t("bs.manage")}</button><button class="secondary" data-action="book-style-open" data-book="${esc(book.id)}">${uiIcon("style")}${t("bs.open")}</button></div><div class="mem-styles mem-ratios" role="group" aria-label="${esc(t("ms.ratio"))}"><span class="small-label">${t("ms.ratio")}</span>${ratios}</div><div class="mem-styles" role="group" aria-label="${esc(t("ms.style"))}"><span class="small-label">${t("ms.style")}</span>${styles}</div><div class="mem-ask"><b>${t("ms.prompt1")}</b><small>${t("ms.askNote")}</small></div>${dayHTML}<div class="mem-foot">${draft ? `<button class="text-button danger-text" data-action="memory-discard">${t("ms.discard")}</button>` : ""}<button class="primary" data-action="memory-save">${t(draft ? "ms.save" : "ms.done")}</button></div></section>`;
   }
-  // The start: what it does, one button; unfinished memory books to go back to.
+  // Round 10 · 多日导入: 导入到哪里？ — two choices before any photo is
+  // picked (a new journal, or one you have); unfinished imports to go back to.
   const drafts = memoryBooks().filter((b) => b.memory.state !== "saved");
   const resume = drafts.length ? `<div class="mem-resume"><span class="small-label">${t("ms.resume")}</span>${drafts.map((b) => `<button class="secondary" data-action="memory-resume" data-book="${esc(b.id)}">${esc(b.title)}<small>${esc(b.description || "")}</small></button>`).join("")}</div>` : "";
-  return `<section class="memory-studio mem-start"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><div class="mem-hero">${Bot.captainVignette({ pose: "sit", size: 140 })}<h2>${t("ms.headline")}</h2><p>${t("ms.lead")}</p><ol class="mem-steps"><li>${t("ms.step1")}</li><li>${t("ms.step2")}</li><li>${t("ms.step3")}</li></ol><button class="primary full-width" data-action="memory-pick">${t("ms.pick")}</button><button class="secondary full-width mem-append-start" data-action="memory-append-pick">${t("ms.appendStart")}</button><p class="s2-hint">${t("ms.privacy")}</p></div>${resume}</section>`;
+  const into = m.into && state().books.find((b) => b.id === m.into);
+  if (into)
+    return `<section class="memory-studio mem-start mem-into"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><div class="mem-mode"><span class="mem-into-cover" aria-hidden="true">${coverHTML(into, ctx())}</span><h2>${esc(t("ms.intoTitle", { title: into.title }))}</h2><p class="mem-mode-line">${t("ms.intoHint")}</p><button class="primary full-width" data-action="memory-into-pick">${t("ms.pick")}</button><button class="text-button" data-action="memory-into-clear">${t("ms.intoOther")}</button><p class="s2-hint">${t("ms.privacy")}</p></div>${resume}</section>`;
+  return `<section class="memory-studio mem-start"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><div class="mem-mode"><h2>${t("ms.modeTitle")}</h2><div class="mem-mode-options" role="group" aria-label="${esc(t("ms.modeTitle"))}"><button class="mem-mode-option" data-action="memory-pick"><span class="mem-mode-ic" aria-hidden="true">${uiIcon("style")}</span><span class="mem-mode-copy"><b>${t("ms.modeNew")}</b><small>${t("ms.modeNewHint")}</small></span><i aria-hidden="true">›</i></button><button class="mem-mode-option mem-append-start" data-action="memory-append-pick"><span class="mem-mode-ic" aria-hidden="true">${uiIcon("upload")}</span><span class="mem-mode-copy"><b>${t("ms.modeInto")}</b><small>${t("ms.modeIntoHint")}</small></span><i aria-hidden="true">›</i></button></div><p class="s2-hint">${t("ms.privacy")}</p></div>${resume}</section>`;
 }
 
 // ---------- Typing on a phone: the keyboard must never cover the options ----------
