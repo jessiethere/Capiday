@@ -12209,5 +12209,18 @@
   "ms.datesGo": { "zh": "继续，做成手帐", "en": "Continue" },
   "ms.datesRest": { "zh": "另外 {count} 项会放在拍摄的那一天。", "en": "The other {count} items go on the days they were taken." },
   "ms.datesRestOne": { "zh": "另外 {count} 项会放在拍摄的那一天。", "en": "The other item goes on the day it was taken." },
-  "ms.undatedFuture": { "zh": "不能选今天以后的日期。", "en": "Choose today or an earlier day." }
+  "ms.undatedFuture": { "zh": "不能选今天以后的日期。", "en": "Choose today or an earlier day." },
+  "bs.planKeep": { "zh": "保持原排版：这一页不变，字会很小（见上面的提醒）。", "en": "Keep layout: this page stays as it is; its words will be small (see the note above)." },
+  "bs.planFit": { "zh": "手动调整：整页缩小放进新比例（字约 {pt} pt），应用后打开这一页让你自己调整；可以撤销。", "en": "Adjust by hand: the whole page is scaled into the new shape (words about {pt} pt), then opened for you to adjust; you can undo." },
+  "bs.planAutoOne": { "zh": "自动优化：按新比例重新排版，还是 1 页，字不缩小。", "en": "Lay out anew: laid out for the new shape, still 1 page, words not made smaller." },
+  "bs.planAutoPaged": { "zh": "自动优化：按新比例重新排版，放不下的字接到后面，{before} 页变成 {after} 页（新加 {added} 页）；字不小于约 {pt} pt，一个字都不少。", "en": "Lay out anew: laid out for the new shape; words that do not fit carry on to the next pages — {before} page becomes {after} ({added} added). Words stay at least about {pt} pt; nothing is lost." },
+  "bs.planAutoNoFit": { "zh": "这一页没法自动优化：重新排版后字仍放不下。会保持原排版。", "en": "This page can't be laid out anew: the words still would not fit. It keeps its layout." },
+  "bs.planAutoOwnText": { "zh": "这一页没法自动优化：你自己加的文字找不到不盖住照片的位置。会保持原排版，也可以选手动调整。", "en": "This page can't be laid out anew: there is no place for the words you added that keeps them off the photos. It keeps its layout; you can adjust it by hand." },
+  "bs.planOwnMoved": { "zh": "你自己加的 {count} 段文字会移到不盖住照片的位置。", "en": "The {count} pieces of words you added move off the photos." },
+  "bs.planOwnMoved1": { "zh": "你自己加的 1 段文字会移到不盖住照片的位置。", "en": "The words you added move off the photos." },
+  "bs.planOwnSame": { "zh": "你自己加的文字不受影响。", "en": "The words you added stay as they are." },
+  "bs.failed": { "zh": "没有保存成功，手帐没有改动。可以再试一次。", "en": "That didn't save, and the journal is unchanged. You can try again." },
+  "bs.undoFailed": { "zh": "撤销没有成功，页面没有改动。可以再试一次。", "en": "Undo didn't work, and the pages are unchanged. You can try again." },
+  "bs.undonePart": { "zh": "已撤销；{count} 页在之后改过，保留了你的修改。", "en": "Undone; {count} pages changed since then keep your changes." },
+  "bs.undonePart1": { "zh": "已撤销；1 页在之后改过，保留了你的修改。", "en": "Undone; 1 page changed since then keeps your changes." }
 }

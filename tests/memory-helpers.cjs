@@ -74,12 +74,28 @@ async function openStudio(page) {
 // V2: after a book is made, the app asks once about the story behind it
 // (Behind the Moments). Tests that are not about that question answer
 // "the photos are enough"; v207 tests the question itself (invite: "keep").
-async function pickFiles(page, files, { wait = true, timeout = 120000, invite = "dismiss" } = {}) {
+// Round 10 (QA-R10-1): photos with no capture date are asked about first
+// (.mem-dates): `undated` answers it — "near" (the day of the photos around
+// them, when offered), a "yyyy-mm-dd" day, or "skip"; "ask" leaves the
+// question open for the test. Default: "near", else the given fallback day.
+async function pickFiles(page, files, { wait = true, timeout = 120000, invite = "dismiss", undated = "near", undatedDay = "2026-11-01" } = {}) {
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="memory-pick"]').tap()]);
   await chooser.setFiles(files);
   if (!wait) return;
   await page.waitForSelector(".mem-review", { timeout });
+  if (undated !== "ask") await answerUndated(page, { undated, undatedDay, timeout });
   if (invite === "dismiss") await dismissStoryInvite(page);
+}
+// The question about items with no capture date, when it is there.
+async function answerUndated(page, { undated = "near", undatedDay = "2026-11-01", timeout = 120000 } = {}) {
+  if (!(await page.locator(".mem-dates").count())) return false;
+  const near = page.locator('.mem-dates [data-action="memory-undated"][data-how="near"]');
+  if (undated === "skip") await page.locator('.mem-dates [data-action="memory-undated"][data-how="skip"]').tap();
+  else if (undated === "near" && (await near.count())) await near.tap();
+  else await page.locator(".mem-dates [data-dates-date]").fill(/^\d{4}-\d{2}-\d{2}$/.test(undated) ? undated : undatedDay);
+  await page.locator('[data-action="memory-dates-go"]').tap();
+  await page.waitForSelector(".mem-review:not(.mem-dates)", { timeout });
+  return true;
 }
 async function dismissStoryInvite(page) {
   const shown = await page.waitForSelector("#choose-dialog[open] .story-invite", { timeout: 4000 }).then(() => true, () => false);
@@ -88,4 +104,4 @@ async function dismissStoryInvite(page) {
     await page.waitForSelector("#choose-dialog[open] .story-invite", { state: "detached", timeout: 4000 }).catch(() => {});
   }
 }
-module.exports = { makeTrip, readBooks, mediaCount, openStudio, pickFiles, dismissStoryInvite };
+module.exports = { makeTrip, readBooks, mediaCount, openStudio, pickFiles, dismissStoryInvite, answerUndated };

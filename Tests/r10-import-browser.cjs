@@ -255,7 +255,7 @@ const confirmBtn = (page) => page.locator('[data-action="memory-append-confirm"]
     check("N 取消: nothing kept, every file removed, no import session", fingerprint(await stored(page)) === fingerprint(s0) && JSON.stringify((await mediaIds(page)).sort()) === JSON.stringify([...media0].sort()) && !(await importSession(page)));
     // 和前后的照片同一天 → the book.
     await toDates(page, tripU);
-    await page.locator('.mem-dates [data-action="memory-dates"][data-how="near"]').tap();
+    await page.locator('.mem-dates [data-action="memory-undated"][data-how="near"]').tap();
     await wait(page, 400);
     check("N chosen: 已放在 11月24日, 继续 ready", /已放在 11月24日/.test(await page.locator(".mem-dates .mem-append-undated").innerText()) && !(await goBtn(page).isDisabled()));
     await goBtn(page).tap();
@@ -290,7 +290,7 @@ const confirmBtn = (page) => page.locator('[data-action="memory-append-confirm"]
     await wait(page, 600);
     // 这次不导入: only the dated ones; the left-out files are removed.
     await toDates(page, tripU);
-    await page.locator('.mem-dates [data-action="memory-dates"][data-how="skip"]').tap();
+    await page.locator('.mem-dates [data-action="memory-undated"][data-how="skip"]').tap();
     await wait(page, 300);
     await goBtn(page).tap();
     const b2 = await newBook(page);

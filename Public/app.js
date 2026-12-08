@@ -14761,7 +14761,7 @@ async function action(target) {
     const how = target.dataset.how;
     return rechooseAppend({ undated: how === "skip" ? "skip" : how === "near" && pv.near ? { how: "near", date: pv.near } : null });
   }
-  if (actionName === "memory-dates" && memoryStudio?.step === "dates") {
+  if (actionName === "memory-undated" && memoryStudio?.step === "dates") {
     const how = target.dataset.how;
     memoryStudio.choice = how === "skip" ? "skip" : how === "near" && memoryStudio.near ? { how: "near", date: memoryStudio.near } : null;
     return render();
@@ -22201,8 +22201,8 @@ function memoryDatesHTML(d, back) {
   };
   const strip = `<div class="mem-append-items">${plan.undated.slice(0, 8).map(thumb).join("")}${n > 8 ? `<span class="mem-append-more">+${n - 8}</span>` : ""}</div>`;
   const choose = c
-    ? `<p class="mem-append-chosen" role="status">${esc(c === "skip" ? t("ms.undatedOff") : t("ms.undatedOn", { date: memoryDayLabel(c.date) }))}<button class="text-button" data-action="memory-dates" data-how="reset">${t("ms.undatedRedo")}</button></p>`
-    : `<div class="mem-append-choices">${d.near ? `<button class="secondary" data-action="memory-dates" data-how="near">${esc(t("ms.undatedNear", { date: memoryDayLabel(d.near) }))}</button>` : ""}<label class="mem-append-date"><span>${t("ms.undatedPick")}</span><input type="date" data-dates-date max="${dateKey()}" aria-label="${esc(t("ms.undatedPick"))}"></label>${plan.dated.length ? `<button class="text-button" data-action="memory-dates" data-how="skip">${t("ms.undatedSkip")}</button>` : ""}</div>`;
+    ? `<p class="mem-append-chosen" role="status">${esc(c === "skip" ? t("ms.undatedOff") : t("ms.undatedOn", { date: memoryDayLabel(c.date) }))}<button class="text-button" data-action="memory-undated" data-how="reset">${t("ms.undatedRedo")}</button></p>`
+    : `<div class="mem-append-choices">${d.near ? `<button class="secondary" data-action="memory-undated" data-how="near">${esc(t("ms.undatedNear", { date: memoryDayLabel(d.near) }))}</button>` : ""}<label class="mem-append-date"><span>${t("ms.undatedPick")}</span><input type="date" data-dates-date max="${dateKey()}" aria-label="${esc(t("ms.undatedPick"))}"></label>${plan.dated.length ? `<button class="text-button" data-action="memory-undated" data-how="skip">${t("ms.undatedSkip")}</button>` : ""}</div>`;
   const label = !c ? countT("ms.undatedFirst", n) : !plan.ready ? t("ms.nothingLeft") : t("ms.datesGo");
   const rest = plan.dated.length ? `<p class="s2-hint">${esc(countT("ms.datesRest", plan.dated.length))}</p>` : "";
   return `<section class="memory-studio mem-review mem-append mem-dates"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><section class="mem-append-group mem-append-undated${c ? " is-set" : ""}" aria-labelledby="mdu-h"><header><b id="mdu-h">${esc(countT("ms.undatedHead", n))}</b><small>${t("ms.undatedWhy")}</small></header>${strip}${choose}</section>${rest}<div class="mem-foot"><button class="text-button danger-text" data-action="memory-dates-cancel">${t("cancel")}</button><button class="primary" data-action="memory-dates-go"${plan.ready ? "" : " disabled"}>${esc(label)}</button></div></section>`;
@@ -23273,6 +23273,145 @@ function bookStyleBookChanges(book, d) {
 // it into the new shape and adjust it by hand afterwards; `relay` = let the
 // App lay it out anew for the new shape (its own layout is kept and comes
 // back when the book goes back to the old shape with nothing changed).
+// Round 10 (CAP-285 / CAP-295, Founder): 自动优化排版 for a new page shape
+// lays the page out anew and, when its words do not fit at a readable size,
+// carries the rest on to new pages right after it (sentence by sentence,
+// every word kept) — never smaller words. The readable minimum is the
+// answer's own smallest size on a 今日灵感 page (15 design points) and 12
+// for words alone (JOT_PHONE_MIN): about 17 pt and 13.8 pt in the reader on
+// a 375-pt iPhone (CAP-228: 16 / 12 / 10 pt tiers), so never in the 10–12 pt
+// "hard" tier. Words the person added themselves (a text box of their own)
+// are never left on a photo they were not on: moved to free room on the
+// page, or 自动优化 is not offered for that page (and says why).
+const AUTO_MIN_WORDS = 12;
+const AUTO_MAX_PAGES = 8;
+function wordsLayerOf(m) {
+  return (m.layers || []).find((l) => l.kind === "text" && l.bind === "title");
+}
+function setPageWords(m, words) {
+  m.title = words;
+  const l = wordsLayerOf(m);
+  if (l) l.text = words;
+  delete m.titleMarks;
+}
+function autoWordsFit(m) {
+  const l = wordsLayerOf(m);
+  if (!l || !String(l.text || "").trim()) return true;
+  if (!jotWordsFit(m) || !Ratio.wordsFitPaper(m, -0.015, shownWordsHeight)) return false;
+  return (Number(l.fontSize) || 0) * (Number(l.scale) || 1) >= (m.promptSpot ? 15 : AUTO_MIN_WORDS) - 0.01;
+}
+// Splits `text` into pages: page 0 is `fit(0, words)`, the others `fit(i, words)`.
+function splitWordsByFit(text, fit) {
+  const pieces = sentencePieces(String(text || ""));
+  const texts = [];
+  let k = 0;
+  for (let page = 0; page < AUTO_MAX_PAGES && k < pieces.length; page++) {
+    let cur = "";
+    while (k < pieces.length && fit(page, cur + pieces[k])) cur += pieces[k++];
+    if (!cur && k < pieces.length) {
+      const chars = [...pieces[k]];
+      let lo = 0,
+        hi = chars.length;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (fit(page, chars.slice(0, mid).join(""))) lo = mid;
+        else hi = mid - 1;
+      }
+      if (lo > 0 && lo < chars.length && /\S/.test(chars[lo]) && /\S/.test(chars[lo - 1])) {
+        let b = lo;
+        while (b > 0 && !/\s/.test(chars[b - 1])) b--;
+        if (b > 0 && lo - b <= 20) lo = b;
+      }
+      if (!lo) return null; // not even a little fits: no safe result
+      cur = chars.slice(0, lo).join("");
+      pieces[k] = chars.slice(lo).join("");
+      if (!pieces[k]) k++;
+    }
+    texts.push(cur);
+  }
+  return k < pieces.length ? null : texts;
+}
+// A text layer's box / a picture's box, in % of the page (x, y are centres).
+function layerBox(l, m) {
+  const x = Number(l.x) || 50,
+    y = Number(l.y) || 50,
+    sc = Number(l.scale) || 1;
+  if (l.kind === "text") {
+    const w = (Number(l.w) || 60) * sc;
+    const h = (measuredBlock(String(l.text || " "), Number(l.fontSize) || 16, Number(l.w) || 60, l.fontId, Number(l.weight) || 400).height || 6) * sc * (PAGE_RATIO / (1 / Ratio.aspectOf(Ratio.ratioKey(m))));
+    return { l: x - w / 2, r: x + w / 2, t: y - h / 2, b: y + h / 2 };
+  }
+  const w = (Number(l.w) || 0) * sc,
+    h = (Number(l.h) || 0) * sc;
+  return { l: x - w / 2, r: x + w / 2, t: y - h / 2, b: y + h / 2 };
+}
+const boxesMeet = (a, b) => a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5;
+const ownTextLayers = (m) => (m.layers || []).filter((l) => l.kind === "text" && !l.bind && !l.gen && String(l.text || "").trim());
+// Moves the person's own words off pictures they were not on before; false when there is no free room.
+function settleOwnText(m, before) {
+  const visuals = visualLayers(m);
+  const was = new Map((before?.layers || []).map((l) => [l.id, l]));
+  const moved = [];
+  for (const t of ownTextLayers(m)) {
+    const onNow = visuals.some((v) => boxesMeet(layerBox(t, m), layerBox(v, m)));
+    const old = was.get(t.id);
+    const onBefore = old && visualLayers(before).some((v) => boxesMeet(layerBox(old, before), layerBox(v, before)));
+    if (!onNow || onBefore) continue;
+    const others = (m.layers || []).filter((l) => l !== t && (visualLayers(m).includes(l) || l.bind === "date" || (!l.gen && l.kind === "text" && String(l.text || "").trim()) || (l.bind === "title" && String(l.text || "").trim()) || l.kind === "audio"));
+    // The question of a 今日灵感 page is drawn by the page (not a layer): its place too.
+    const fixed = m.promptSpot ? [{ l: 0, r: 100, t: Number(m.promptSpot.y) - 1, b: Number(m.promptSpot.rule) + 1 }] : [];
+    const box = layerBox(t, m);
+    const half = (box.b - box.t) / 2;
+    const y0 = Number(t.y) || 50;
+    let best = null;
+    // A clear gap (1.5% of the page) around it, so it does not touch a photo's edge.
+    for (let y = 4 + half; y <= 92 - half; y += 0.5) {
+      const tryBox = { ...box, t: y - half - 1.5, b: y + half + 1.5 };
+      if (others.some((o) => boxesMeet(tryBox, layerBox(o, m))) || fixed.some((f) => boxesMeet(tryBox, f))) continue;
+      if (best == null || Math.abs(y - y0) < Math.abs(best - y0)) best = y;
+    }
+    if (best == null) return false;
+    t.y = Math.round(best * 100) / 100;
+    moved.push(t.id);
+  }
+  return moved;
+}
+// The page laid out for `shape` with as many words as fit; the rest on new
+// pages after it. Returns { pages: [new pages], texts, moved } or null.
+function paginateForShape(m, shape, date, before) {
+  const words = wordsLayerOf(m);
+  const text = String(words?.text || "");
+  if (!text.trim()) return null;
+  const head = (w) => {
+    const c = structuredClone(m);
+    setPageWords(c, w);
+    layoutStoryPage(c, false, date);
+    return c;
+  };
+  const tail = (w) => {
+    const c = buildJotMoment({ text: w, photos: [], voice: null, prompt: null, date, book: m.bookId }, {});
+    Ratio.setPageRatio(c, shape);
+    layoutStoryPage(c, false, date);
+    return c;
+  };
+  const texts = splitWordsByFit(text, (page, w) => autoWordsFit(page ? tail(w) : head(w)));
+  if (!texts || texts.length < 2) return null;
+  setPageWords(m, texts[0]);
+  layoutStoryPage(m, false, date);
+  const pages = texts.slice(1).map((w) => {
+    const c = tail(w);
+    c.time = m.time || "";
+    if (m.bookId) c.bookId = m.bookId;
+    return c;
+  });
+  pages.forEach((c, i) => {
+    const prev = i ? pages[i - 1] : m;
+    c.wordsFrom = prev.id;
+    c.wordsJoin = /\n\s*$/.test(texts[i]) || /^\s*\n/.test(texts[i + 1]) ? "\n" : "";
+    settleContinuation(c, m);
+  });
+  return { pages, texts };
+}
 function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false, force = [], relay = [] } = {}) {
   const bs = { ...(book.bookStyle || {}), ...Object.fromEntries(["paper", "frame", "font", "deco", "folio"].map((k) => [k, draft[k]])) };
   for (const k of Object.keys(bs)) if (!bs[k]) delete bs[k];
@@ -23287,6 +23426,9 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
   let shapeNote = "";
   let shapeCheck = null;
   let chosenRelayout = false;
+  // Round 10 (CAP-285 / 295): 自动优化 chosen for this page.
+  const wantAuto = relay.includes(m.id);
+  let paged = null;
   try {
     const auto = m.layoutTemplate === "scrapbook" && !m.layoutEdited;
     // Round 9 (QA-R9-1): the page as it came, in case laying it out anew for
@@ -23358,11 +23500,29 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
       // (Re-verify N1: measured in the real face, with a small margin kept
       // inside the paper and above the date — an answer laid out to the very
       // foot of a 4:5 page lay over the date, or touched the edge.)
-      if (asCame && shapeNote === "ratioRelayout" && !Ratio.wordsFitPaper(m, -0.015, shownWordsHeight)) {
+      // Round 10 (CAP-285 / 295): 自动优化 — the words that do not fit go on
+      // to new pages (nothing smaller), the person's own words off photos.
+      if (asCame && shapeNote === "ratioRelayout" && wantAuto && !autoWordsFit(m)) {
+        const relaid = structuredClone(m);
+        paged = paginateForShape(m, shape, date, asCame);
+        if (!paged) {
+          for (const k of Object.keys(m)) delete m[k];
+          Object.assign(m, relaid);
+        }
+      }
+      let ownMoved = null;
+      if (asCame && shapeNote === "ratioRelayout" && wantAuto) {
+        ownMoved = settleOwnText(m, asCame);
+        if (ownMoved === false) {
+          paged = null;
+          notes.autoBlocked = "ownText";
+        }
+      }
+      if (asCame && shapeNote === "ratioRelayout" && (ownMoved === false || (!paged && !(wantAuto ? autoWordsFit(m) : Ratio.wordsFitPaper(m, -0.015, shownWordsHeight))))) {
         for (const k of Object.keys(m)) delete m[k];
         Object.assign(m, structuredClone(asCame));
         relaidFrom = null;
-        const wasChosen = chosenRelayout;
+        const wasChosen = chosenRelayout && !notes.autoBlocked;
         chosenRelayout = false;
         const check = Ratio.refitCheck(m, shape, { display: ratioDisplay(shape), legible: wordsLegibility });
         shapeCheck = check;
@@ -23373,8 +23533,11 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
           Ratio.refitLayers(m, shape);
           shapeNote = "ratioForced";
         } else shapeNote = check.tier === "blocked" ? "ratioBlocked" : "ratioUnsafe";
+        const blocked = notes.autoBlocked;
         notes = applyBookStyleLook(m, bs, { ...run, auto });
-      }
+        if (blocked) notes.autoBlocked = blocked;
+        else if (wantAuto) notes.autoBlocked = "noFit";
+      } else if (ownMoved?.length) notes.ownMoved = ownMoved.length;
     } else if (restored && !["paper", "frame", "font"].some((k) => (draft[k] || "") !== (before[k] || ""))) notes = new Set();
     else notes = applyBookStyleLook(m, bs, { ...run, auto });
     if (relaidFrom) m.ratioRelaid = { ...relaidFrom, look: lookHash(m) };
@@ -23384,6 +23547,19 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
       notes.pt = Number.isFinite(shapeCheck.font) ? Math.max(1, Math.round(shapeCheck.font)) : 0;
     }
     if (chosenRelayout) notes.add("ratioChosenAuto");
+    if (wantAuto && (paged || chosenRelayout || shapeNote === "ratioRelayout") && !shapeCheck && asCame) {
+      // The choice stays on screen: the tier the page would have if kept.
+      shapeCheck = Ratio.refitCheck(structuredClone(asCame), shape, { display: ratioDisplay(shape), legible: wordsLegibility });
+    }
+    if (paged) {
+      notes.add("ratioPaged");
+      notes.paged = { pages: paged.pages, before: 1, after: 1 + paged.pages.length, minPt: m.promptSpot ? 15 : AUTO_MIN_WORDS };
+      for (const c of paged.pages) applyBookStyleLook(c, bs, { ...run, auto: true });
+    }
+    if (shapeCheck && wantAuto) {
+      notes.tier = shapeCheck.tier;
+      notes.pt = Number.isFinite(shapeCheck.font) ? Math.max(1, Math.round(shapeCheck.font)) : 0;
+    }
   } finally {
     buildingBook = keepBuilding;
     bookStyleRun = keepRun;
@@ -23522,7 +23698,18 @@ function bsChoiceHTML(shown) {
   const b = bsSheet;
   const now = (b.relay || []).includes(pid) ? "auto" : b.force.includes(pid) ? "fit" : "keep";
   const options = [["keep", t("bs.choiceKeep")], ["auto", t("bs.choiceAuto")], ...(tier === "hard" ? [["fit", t("bs.choiceHand")]] : [])];
-  return `<div class="dt-seg bs-choice" role="group" aria-label="${esc(t("bs.choiceLabel"))}">${options.map(([v, text]) => `<button data-action="bs-ratio-choice" data-value="${v}" aria-pressed="${now === v}">${esc(text)}</button>`).join("")}</div>`;
+  // Round 10 (CAP-285 / 295 / 296): what each choice does to this page, before 应用.
+  const n = shown.notes;
+  const pt = (design) => Math.round(design * ratioDisplay(Ratio.ratioKey(shown.copy)));
+  const plan =
+    now === "auto"
+      ? n.autoBlocked
+        ? `<p class="bs-plan bs-plan-blocked" role="status">${esc(t(n.autoBlocked === "ownText" ? "bs.planAutoOwnText" : "bs.planAutoNoFit"))}</p>`
+        : `<p class="bs-plan bs-plan-auto" role="status">${esc(n.paged ? t("bs.planAutoPaged", { before: 1, after: n.paged.after, added: n.paged.pages.length, pt: pt(n.paged.minPt) }) : t("bs.planAutoOne"))}${esc(n.ownMoved ? " " + tn("bs.planOwnMoved", { count: n.ownMoved }) : ownTextLayers(shown.page.moment).length ? " " + t("bs.planOwnSame") : "")}</p>`
+      : now === "fit"
+        ? `<p class="bs-plan bs-plan-fit" role="status">${esc(t("bs.planFit", { pt: n.pt || "" }))}</p>`
+        : `<p class="bs-plan bs-plan-keep" role="status">${esc(t("bs.planKeep"))}</p>`;
+  return `<div class="dt-seg bs-choice" role="group" aria-label="${esc(t("bs.choiceLabel"))}">${options.map(([v, text]) => `<button data-action="bs-ratio-choice" data-value="${v}" aria-pressed="${now === v}">${esc(text)}</button>`).join("")}</div>${plan}`;
 }
 function bookStyleAction(name, target) {
   const b = bsSheet;
@@ -23557,8 +23744,21 @@ function bookStyleAction(name, target) {
 function bookCoverCount(bookId) {
   return state().entries.filter((e) => !e.isDemo && e.bookId === bookId && hasDayPageContent(e)).length;
 }
+let bsApplying = false;
+// Round 10 (CAP-296): one apply at a time — a second tap (also while the
+// confirm is open) does nothing.
 async function applyBookStyle() {
+  if (!bsSheet || bsApplying) return;
+  bsApplying = true;
+  try {
+    await applyBookStyleNow();
+  } finally {
+    bsApplying = false;
+  }
+}
+async function applyBookStyleNow() {
   const b = bsSheet;
+  if (!b) return;
   const book = state().books.find((x) => x.id === b.bookId);
   if (!book) return;
   const d = { ...b.draft };
@@ -23574,24 +23774,58 @@ async function applyBookStyle() {
     if (ask && !(await askConfirm(ask, { ok: t("bs.apply") }))) return renderBookStyle();
   }
   const dates = [...new Set(results.map((r) => r.page.date))];
-  const undo = { bookId: book.id, book: null, pages: [] };
-  store.update((s) => {
-    const bk = s.books.find((x) => x.id === book.id);
-    if (!bk) return;
-    undo.book = { bookStyle: structuredClone(bk.bookStyle ?? null), memoryRatio: bk.memory ? bk.memory.ratio ?? null : undefined, pageRatio: bk.pageRatio ?? null };
-    const fresh = structuredClone(bk);
-    const next = { ...(bk.bookStyle || {}) };
-    for (const key of ["paper", "frame", "font", "deco", "folio"]) d[key] ? (next[key] = d[key]) : delete next[key];
-    for (const day of [...s.entries, ...Object.values(s.drafts || {})])
-      for (const m of day.moments || [])
-        if ((m.bookId || day.bookId) === bk.id && touch.has(m.id)) {
-          undo.pages.push({ id: m.id, data: structuredClone(m) });
-          styleOnePage(m, fresh, d, day.date, opts);
+  // Round 10 (CAP-296): the undo is a copy of only the pages this changes (in
+  // memory, not saved: it is gone if the App is closed), plus the pages it
+  // adds (自动优化 carrying words on) — no other page, no backup, no media.
+  const undo = { bookId: book.id, book: null, pages: [], added: [], after: new Map() };
+  try {
+    store.update((s) => {
+      const bk = s.books.find((x) => x.id === book.id);
+      if (!bk) return;
+      undo.book = { bookStyle: structuredClone(bk.bookStyle ?? null), memoryRatio: bk.memory ? bk.memory.ratio ?? null : undefined, pageRatio: bk.pageRatio ?? null };
+      const fresh = structuredClone(bk);
+      const next = { ...(bk.bookStyle || {}) };
+      for (const key of ["paper", "frame", "font", "deco", "folio"]) d[key] ? (next[key] = d[key]) : delete next[key];
+      const inserts = [];
+      for (const day of [...s.entries, ...Object.values(s.drafts || {})])
+        for (const m of day.moments || [])
+          if ((m.bookId || day.bookId) === bk.id && touch.has(m.id)) {
+            undo.pages.push({ id: m.id, data: structuredClone(m), group: m.id });
+            const notes = styleOnePage(m, fresh, d, day.date, opts);
+            if (notes?.paged?.pages?.length) inserts.push({ day, m, pages: notes.paged.pages });
+          }
+      // 自动优化: the new pages right after their page (the page that carried
+      // on from it before now carries on from the last new one).
+      for (const { day, m, pages } of inserts) {
+        const at = day.moments.indexOf(m);
+        const next = day.moments.find((x) => x.wordsFrom === m.id && !pages.includes(x));
+        if (next) {
+          if (!undo.pages.some((p) => p.id === next.id)) undo.pages.push({ id: next.id, data: structuredClone(next), group: m.id });
+          next.wordsFrom = pages.at(-1).id;
         }
-    bk.bookStyle = next;
-    if (bk.memory && Ratio.validRatio(d.ratio)) bk.memory.ratio = d.ratio;
-    else if (Ratio.validRatio(d.ratio)) bk.pageRatio = d.ratio;
-  });
+        day.moments.splice(at + 1, 0, ...pages);
+        for (const c of pages) undo.added.push({ id: c.id, date: day.date, group: m.id });
+        if (bk.pageOrder === "custom" && Array.isArray(bk.customOrder)) {
+          const key = `${day.date}|${m.id}`;
+          const i = bk.customOrder.indexOf(key);
+          const keys = pages.map((c) => `${day.date}|${c.id}`);
+          if (i >= 0) bk.customOrder.splice(i + 1, 0, ...keys);
+          else bk.customOrder.push(...keys);
+        }
+      }
+      bk.bookStyle = next;
+      if (bk.memory && Ratio.validRatio(d.ratio)) bk.memory.ratio = d.ratio;
+      else if (Ratio.validRatio(d.ratio)) bk.pageRatio = d.ratio;
+    });
+    // What each page looks like now (as stored): 撤销 leaves a page changed after this alone.
+    const mine = new Set([...undo.pages.map((p) => p.id), ...undo.added.map((a) => a.id)]);
+    for (const day of [...state().entries, ...Object.values(state().drafts || {})]) for (const m of day.moments || []) if (mine.has(m.id)) undo.after.set(m.id, pageLook(m));
+  } catch (error) {
+    // Nothing was changed (the write is all or nothing).
+    buildingBook = null;
+    console.warn("Book style failed", error?.name);
+    return toast(t("bs.failed"));
+  }
   buildingBook = null;
   bsUndo = undo;
   reloadEditorFor(dates);
@@ -23608,7 +23842,8 @@ async function applyBookStyle() {
   if (hand) {
     openStudio(hand.page.date);
     selectMoment(hand.page.moment.id);
-    toast(t("bs.handNow"));
+    // Round 10 (CAP-296): 撤销 is still offered here (the confirm said so).
+    toast(t("bs.handNow"), { action: "bs-undo", label: t("studio.undo") });
   }
 }
 // 撤销: the pages as they were (each copy of a page — saved and being edited —
@@ -23616,10 +23851,40 @@ async function applyBookStyle() {
 function undoBookStyle() {
   const undo = bsUndo;
   if (!undo) return;
+  // Round 10 (CAP-296): edits still open in the editor are saved first, so a
+  // page changed after the change of style is seen as changed (and kept).
+  try {
+    flushDraft();
+  } catch {}
   const byId = new Map();
   for (const p of undo.pages) (byId.get(p.id) || byId.set(p.id, []).get(p.id)).push(p.data);
   const dates = new Set();
+  let skipped = 0;
+  const after = undo.after instanceof Map ? undo.after : null;
+  try {
   store.update((s) => {
+    // A page changed since (or deleted) keeps its changes: its group (a page
+    // and the pages 自动优化 added after it) is left as it is.
+    // Every copy of a page counts (the saved one and one being edited — a
+    // draft of the day may have been written after the change of style).
+    const now = new Map();
+    for (const day of [...s.entries, ...Object.values(s.drafts || {})]) for (const m of day.moments || []) (now.get(m.id) || now.set(m.id, []).get(m.id)).push(pageLook(m));
+    const changed = new Set();
+    if (after)
+      for (const item of [...undo.pages, ...(undo.added || [])]) {
+        if (!after.has(item.id)) continue;
+        if ((now.get(item.id) || []).some((look) => look !== after.get(item.id))) changed.add(item.group || item.id);
+      }
+    skipped = new Set([...undo.pages, ...(undo.added || [])].filter((x) => changed.has(x.group || x.id)).map((x) => x.group || x.id)).size;
+    for (const p of undo.pages) if (changed.has(p.group || p.id)) byId.delete(p.id);
+    const drop = new Set((undo.added || []).filter((a) => !changed.has(a.group || a.id)).map((a) => a.id));
+    for (const day of [...s.entries, ...Object.values(s.drafts || {})]) {
+      if (!day.moments) continue;
+      const before = day.moments.length;
+      day.moments = day.moments.filter((m) => !drop.has(m.id));
+      if (day.moments.length !== before) dates.add(day.date);
+    }
+    for (const bk of s.books) if (Array.isArray(bk.customOrder) && drop.size) bk.customOrder = bk.customOrder.filter((k) => !drop.has(String(k).split("|")[1]));
     const bk = s.books.find((x) => x.id === undo.bookId);
     if (bk && undo.book) {
       undo.book.bookStyle ? (bk.bookStyle = undo.book.bookStyle) : delete bk.bookStyle;
@@ -23630,18 +23895,24 @@ function undoBookStyle() {
       for (const m of day.moments || []) {
         const copies = byId.get(m.id);
         if (!copies?.length) continue;
-        const was = copies.shift();
+        // A copy made after the change (a draft of the day) gets the same earlier page.
+        const was = copies.length > 1 ? copies.shift() : copies[0];
         for (const k of Object.keys(m)) delete m[k];
         Object.assign(m, structuredClone(was));
         dates.add(day.date);
       }
   });
+  } catch (error) {
+    // Nothing was changed; 撤销 can be tried again.
+    console.warn("Book style undo failed", error?.name);
+    return toast(t("bs.undoFailed"));
+  }
   bsUndo = null;
   reloadEditorFor([...dates]);
   if ($("#choose-dialog")?.open && bsSheet) bsSheet = null, $("#choose-dialog").close();
   render();
-  logEvent("book_style_undone", { pages: undo.pages.length });
-  toast(t("bs.undone"));
+  logEvent("book_style_undone", { pages: undo.pages.length, skipped });
+  toast(skipped ? tn("bs.undonePart", { count: skipped }) : t("bs.undone"));
 }
 // ---------- V10.101 · Date Tag settings ----------
 // One sheet for a page (from Journal Studio) or the whole book (Book Style):

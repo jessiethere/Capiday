@@ -4,8 +4,10 @@
 //  V1. A video with the iPhone's own capture date (another time zone) lands on
 //      the day it was filmed, not the import day; its date is sure.
 //  V2. A video whose only date is "just now" (an export) is not dated by it:
-//      it sits with its neighbours and is marked 待确认; one dated only by its
-//      file time is used but marked 待确认.
+//      round 10 (QA-R10-1): 创建新手帐 asks about it first, and the person's
+//      "the day of the photos around it" dates it (not 待确认; the same rule as
+//      adding to a journal). One dated only by its file time is used but
+//      marked 待确认.
 //  V3. 检查日期 corrects the date: the page moves, its date tag shows the new
 //      day, 待确认 goes, the book's range / title follow; the video file is untouched.
 //  T1. A video that starts black gets a lit cover frame; every video page shows
@@ -84,12 +86,12 @@ const wait = (page, ms = 250) => page.waitForTimeout(ms);
     check(`V1 ${L}: its date source is the original`, v1.m?.dateSource === "video-original" && v1.m.media[0].dateSource === "video-original" && v1.m.media[0].zone === "-07:00");
     const v2 = byClip("video-2.mov");
     const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
-    check(`V2 ${L}: the "exported just now" video is not on the import day; 待确认`, v2.date !== today && v2.m?.dateUncertain === true && v2.m.dateSource !== "video-original", JSON.stringify([v2.date, v2.m?.dateSource]));
+    check(`V2 ${L}: the "exported just now" video is not on the import day; asked first, on the day the person chose`, v2.date !== today && v2.date >= "2026-11-23" && v2.date <= "2026-11-25" && !v2.m?.dateUncertain && v2.m.dateSource === "user", JSON.stringify([v2.date, v2.m?.dateSource]));
     const v3 = byClip("video-3.mov");
     check(`V2 ${L}: the video dated only by its file time is on that day (24 Nov), 待确认`, v3.date === "2026-11-24" && v3.m?.dateUncertain === true && v3.m.dateSource === "video-created", JSON.stringify([v3.date, v3.m?.dateSource]));
     check(`V2 ${L}: photos with EXIF are sure`, ms.filter((m) => !m.media?.length).every((m) => !m.dateUncertain));
     const unsureText = await page.locator(".mem-unsure").innerText().catch(() => "");
-    check(`V2 ${L}: the review says how many pages need a date check`, /2/.test(unsureText), unsureText.slice(0, 80));
+    check(`V2 ${L}: the review says how many pages need a date check`, /1/.test(unsureText), unsureText.slice(0, 80));
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/v206-review-${L}.png`, fullPage: false });
 
     // T1 · covers
@@ -130,11 +132,11 @@ const wait = (page, ms = 250) => page.waitForTimeout(ms);
     [book] = await H.readBooks(page);
     check(`N1 ${L}: the subtitle is saved`, book.description === (zh ? "和朋友们" : "With friends"));
 
-    // V3 · check dates: move the export-dated video to 23 Nov as its right date
+    // V3 · check dates: move the file-time-dated video to 23 Nov as its right date
     await page.locator('[data-action="memory-dates"]').tap();
     await page.waitForSelector("#page-manager[open] .pm-redate");
     const selected = await page.locator("#page-manager .pm-card.selected").count();
-    check(`V3 ${L}: 检查日期 selects the 2 unsure pages, with "this is the right date" on`, selected === 2 && (await page.locator("[data-pm-fix]").isChecked()));
+    check(`V3 ${L}: 检查日期 selects the unsure page, with "this is the right date" on`, selected === 1 && (await page.locator("[data-pm-fix]").isChecked()));
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/v206-datecheck-${L}.png` });
     await page.locator("[data-pm-date]").fill("2026-11-23");
     await page.locator("[data-pm-date]").dispatchEvent("change");
@@ -144,8 +146,8 @@ const wait = (page, ms = 250) => page.waitForTimeout(ms);
     await wait(page, 400);
     [book] = await H.readBooks(page);
     const after = full(book);
-    const moved = book.pages.filter((p) => JSON.parse(p.json).media?.some((c) => c.name === "video-2.mov" || c.name === "video-3.mov"));
-    check(`V3 ${L}: both pages are on 23 Nov, dated by the person, no longer 待确认`, moved.length === 2 && moved.every((p) => p.date === "2026-11-23" && JSON.parse(p.json).captureDate === "2026-11-23" && JSON.parse(p.json).dateSource === "user" && !JSON.parse(p.json).dateUncertain), JSON.stringify(moved.map((p) => p.date)));
+    const moved = book.pages.filter((p) => JSON.parse(p.json).media?.some((c) => c.name === "video-3.mov"));
+    check(`V3 ${L}: the page is on 23 Nov, dated by the person, no longer 待确认`, moved.length === 1 && moved.every((p) => p.date === "2026-11-23" && JSON.parse(p.json).captureDate === "2026-11-23" && JSON.parse(p.json).dateSource === "user" && !JSON.parse(p.json).dateUncertain), JSON.stringify(moved.map((p) => p.date)));
     check(`V3 ${L}: the video files and their own capture data are unchanged`, after.flatMap((m) => m.media || []).filter((c) => c.kind === "video").every((c) => clips.some((o) => o.source === c.source && o.capturedAt === c.capturedAt)));
     check(`V3 ${L}: the book's range is its pages' dates`, book.memory.from === "2026-11-23" && book.memory.to === "2026-11-25", JSON.stringify([book.memory.from, book.memory.to]));
     check(`V3 ${L}: no more date notice`, (await page.locator(".mem-unsure").count()) === 0);

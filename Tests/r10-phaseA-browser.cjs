@@ -404,6 +404,284 @@ async function continuation(browser, { hideDate }) {
   await context.close();
 }
 
+// ---------- R · CAP-285 / 295 / 296: the three ways for a page too small in a new shape ----------
+const LONG45 = "合成：今天下午在公园散步的时候，看到一只小狗一直追着自己的尾巴转圈，转了好几圈之后自己晕倒在草地上，旁边的小朋友笑得前仰后合，我也忍不住笑出了声。".repeat(9); // about 630 characters (CAP-295: about 600)
+const bookPages = (s) => s.entries.flatMap((e) => (e.moments || []).map((m) => ({ date: e.date, m })));
+const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
+const same2 = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+const words = (s) => bookPages(s).map((p) => p.m.title || "").join("").replace(/\s/g, "");
+async function sheetTo(page, ratio) {
+  if (await page.locator("#phone.in-reader").count()) await fire(page, "reader-back");
+  await wait(page, 400);
+  await fire(page, "book-style-open", { book: "daily" });
+  await page.waitForSelector("#choose-dialog[open] .bs-sheet");
+  await page.locator('[data-action="bs-set"][data-key="ratio"]', { hasText: ratio }).first().click();
+  await wait(page, 900);
+  if (await page.locator('[data-action="bs-unsafe-next"]').count()) await page.locator('[data-action="bs-unsafe-next"]').click();
+  await wait(page, 700);
+}
+async function choose(page, v) {
+  await page.locator(`[data-action="bs-ratio-choice"][data-value="${v}"]`).click();
+  await wait(page, 900);
+  return (await page.locator(".bs-plan").innerText().catch(() => "")).trim();
+}
+async function apply(page, { twice = false } = {}) {
+  if (twice)
+    await page.evaluate(() => {
+      const b = document.querySelector('[data-action="bs-apply"]');
+      b.click();
+      b.click();
+    });
+  else await page.locator('[data-action="bs-apply"]').click();
+  await wait(page, 900);
+  let asked = 0;
+  for (let n = 0; n < 3 && (await page.locator("#confirm-dialog[open]").count()); n++) {
+    asked++;
+    await page.locator("#confirm-ok").click();
+    await wait(page, 1500);
+  }
+  return asked;
+}
+// Each page in the reader: its words on the paper, not over the date line.
+async function readerSafe(page) {
+  await fire(page, "reader-open", { book: "daily", at: "cover" });
+  await page.waitForSelector("#phone.in-reader", { timeout: 10000 });
+  await wait(page, 1200);
+  const out = [];
+  for (let i = 0; i < 14; i++) {
+    const next = page.locator('[data-action="flip"]').nth(1);
+    if (!(await next.isEnabled().catch(() => false))) break;
+    await next.dispatchEvent("click");
+    await wait(page, 900);
+    out.push(
+      await page.evaluate(() => {
+        const paper = [...document.querySelectorAll(".reader-page")].find((p) => {
+          const r = p.getBoundingClientRect();
+          return r.width > 0 && r.left >= -2 && r.left < innerWidth / 2;
+        });
+        if (!paper) return null;
+        const P = paper.getBoundingClientRect();
+        const ws = [...paper.querySelectorAll(".layer.text-layer")].filter((e) => e.innerText.trim() && !e.closest(".folio-layer") && !e.querySelector('[data-bind="date"]'));
+        const dateEl = paper.querySelector('[data-bind="date"]');
+        const D = dateEl && dateEl.innerText.trim() ? dateEl.getBoundingClientRect() : null;
+        const bad = ws.filter((e) => {
+          const r = e.getBoundingClientRect();
+          const t = e.querySelector(".layer-text") || e;
+          const over = D && [...t.getClientRects()].some((q) => q.width > 0 && q.bottom > D.top + 1 && q.top < D.bottom - 1);
+          return r.bottom > P.bottom + 1 || r.top < P.top - 1 || e.scrollHeight > e.clientHeight + 2 || over;
+        });
+        return { bad: bad.map((e) => e.innerText.slice(0, 10)), px: ws.map((e) => parseFloat(getComputedStyle(e.querySelector(".layer-text") || e).fontSize)) };
+      }),
+    );
+  }
+  await fire(page, "reader-back");
+  await wait(page, 500);
+  return out.filter(Boolean);
+}
+async function ratioChoices(browser) {
+  const R = "R 9:16 → 1:1 (long answer)";
+  if (process.env.DBG) {
+    const { context, page } = await open(browser, { ratio: "9:16" });
+    await answer(page, { words: LONG45 });
+    await sheetTo(page, "1:1");
+    console.log(await page.evaluate(() => ({ pressed: [...document.querySelectorAll('[data-key="ratio"]')].map((b) => b.innerText + b.getAttribute("aria-pressed")), notes: document.querySelector(".bs-sheet")?.innerText.slice(0, 1500) })));
+    await shot(page, "dbg-sheet");
+    await context.close();
+    return;
+  }
+  // R1 · 自动优化: more pages, every word, readable; 撤销 gives every page back exactly.
+  if (!process.env.R4) {
+    const { context, page, errors } = await open(browser, { ratio: "9:16" });
+    await answer(page, { words: LONG45 });
+    const s0 = await store(page);
+    const n0 = bookPages(s0).length;
+    await sheetTo(page, "1:1");
+    const keepPlan = await choose(page, "keep");
+    const autoPlan = await choose(page, "auto");
+    const hasFit = (await page.locator('[data-action="bs-ratio-choice"][data-value="fit"]').count()) === 1;
+    const fitPlan = hasFit ? await choose(page, "fit") : "";
+    await choose(page, "auto");
+    check(`${R}: each way says what it does, before 应用 (three different plans)`, /保持原排版/.test(keepPlan) && /页变成/.test(autoPlan) && /不小于约 \d+ pt/.test(autoPlan) && (!hasFit || /手动调整/.test(fitPlan)) && new Set([keepPlan, autoPlan, fitPlan].filter(Boolean)).size === (hasFit ? 3 : 2), JSON.stringify({ keepPlan, autoPlan, fitPlan }));
+    const pagesSaid = Number((/变成 (\d+) 页/.exec(autoPlan) || [])[1] || 0);
+    await shot(page, "cap295-sheet-auto");
+    await apply(page);
+    const s1 = await store(page);
+    const p1 = bookPages(s1);
+    check(`${R}: 自动优化 adds pages (${n0} → ${p1.length}) instead of leaving the page as it was`, p1.length > n0, `${n0} → ${p1.length}`);
+    check(`${R}: every word kept, in order`, words(s1) === words(s0));
+    const heads = p1.filter((p) => p.m.pageRatio === "1:1");
+    const fs = (p) => {
+      const l = p.m.layers.find((x) => x.bind === "title");
+      return (Number(l?.fontSize) || 0) * (Number(l?.scale) || 1);
+    };
+    // The page 自动优化 changed (the one the new pages carry on from) and the new pages.
+    const ids0 = new Set(bookPages(s0).map((p) => p.m.id));
+    const added = p1.filter((p) => !ids0.has(p.m.id));
+    const chosenId = added[0]?.m.wordsFrom;
+    const autoPages = p1.filter((p) => p.m.id === chosenId || added.includes(p));
+    check(`${R}: 自动优化 does not make the words smaller: ≥ 15 on a question's page, ≥ 12 otherwise (${autoPages.map(fs).join(", ")})`, autoPages.length >= 2 && autoPages.every((p) => fs(p) >= (p.m.promptSpot ? 15 : 12)), JSON.stringify(p1.map((p) => [p.m.id.slice(0, 4), p.m.pageRatio, fs(p)])));
+    check(`${R}: as many pages as the preview said (${pagesSaid})`, pagesSaid === autoPages.length, `${pagesSaid} said, ${autoPages.length} made`);
+    check(`${R}: the new pages carry on the words (wordsFrom chain), with no time line`, p1.filter((p) => p.m.wordsFrom).every((p) => !p.m.layers.some((l) => l.bind === "time")) && heads.length >= 2);
+    const shownPages = await readerSafe(page);
+    check(`${R}: in the reader no page's words leave the paper or cover the date`, shownPages.length >= p1.length && shownPages.every((p) => !p.bad.length), JSON.stringify(shownPages));
+    await shot(page, "cap295-after-auto");
+    // 撤销: back exactly (byte-identical pages), the added pages gone.
+    await fire(page, "bs-undo");
+    await wait(page, 900);
+    const s2 = await store(page);
+    const byId = (s) => Object.fromEntries(bookPages(s).map((p) => [p.m.id, p.m]));
+    check(`${R}: 撤销 gives every page back exactly and removes the added pages`, bookPages(s2).length === n0 && same2(byId(s2), byId(s0)), `${bookPages(s2).length} pages`);
+    check(`E ${R} (auto): no page errors`, !errors.length, errors.join(" | "));
+    await context.close();
+  }
+  // R2 · 保持原排版: the page is not changed at all.
+  if (!process.env.R4) {
+    const { context, page, errors } = await open(browser, { ratio: "9:16" });
+    await answer(page, { words: LONG45 });
+    const s0 = await store(page);
+    await sheetTo(page, "1:1");
+    await choose(page, "keep");
+    await apply(page);
+    const s1 = await store(page);
+    const kept = bookPages(s1).filter((p) => p.m.pageRatio === "9:16");
+    const was = Object.fromEntries(bookPages(s0).map((p) => [p.m.id, p.m]));
+    check(`R 保持原排版: the page stays exactly as it was (same shape, same words), no page added`, kept.length >= 1 && kept.every((p) => same2(p.m, was[p.m.id])) && bookPages(s1).length === bookPages(s0).length, `${kept.length} kept`);
+    check(`E R keep: no page errors`, !errors.length, errors.join(" | "));
+    await context.close();
+  }
+  // R3 · 手动调整: scaled and opened in the editor, with 撤销 offered there; 撤销 is exact.
+  if (!process.env.R4) {
+    const { context, page, errors } = await open(browser, { ratio: "9:16" });
+    await answer(page, { words: LONG45 });
+    const s0 = await store(page);
+    await sheetTo(page, "1:1");
+    if (await page.locator('[data-action="bs-ratio-choice"][data-value="fit"]').count()) {
+      await choose(page, "fit");
+      await apply(page);
+      const opened = await page.locator("#journal-canvas").count();
+      const undoInToast = await page.locator('.toast [data-action="bs-undo"]').count();
+      const s1 = await store(page);
+      check("R 手动调整: the page is scaled into 1:1 (no page added) and opened to adjust by hand", opened === 1 && bookPages(s1).some((p) => p.m.pageRatio === "1:1") && bookPages(s1).length === bookPages(s0).length);
+      check("R 手动调整: 撤销 is offered there (the confirm said 应用后可以撤销)", undoInToast === 1);
+      await page.locator('.toast [data-action="bs-undo"]').click();
+      await wait(page, 900);
+      const s2 = await store(page);
+      const byId = (s) => Object.fromEntries(bookPages(s).map((p) => [p.m.id, p.m]));
+      check("R 手动调整 → 撤销: every page back exactly", same2(byId(s2), byId(s0)), JSON.stringify(bookPages(s2).map((p) => p.m.pageRatio)));
+    } else check("R 手动调整: offered for this page (hard tier)", false, "no fit choice: the tier was not hard");
+    check(`E R fit: no page errors`, !errors.length, errors.join(" | "));
+    await context.close();
+  }
+  // R5 · CAP-285: words the person added (a text box of their own) are never left on a photo by 自动优化.
+  if (!process.env.R4 || process.env.R5) {
+    const { context, page, errors } = await open(browser, { ratio: "9:16" });
+    const [m] = await answer(page, { words: LONG45.slice(0, 150), photos: [[420, 300, "#C9D7C1"]] });
+    // The person's own line (not on the photo), and the page arranged by hand.
+    await page.evaluate((id) => {
+      const s = JSON.parse(localStorage.getItem("little-days.v1"));
+      const mm = s.entries.flatMap((e) => e.moments).find((x) => x.id === id);
+      const w = mm.layers.find((l) => l.bind === "title");
+      // Arranged by hand: the photo low on the page, their line where a new
+      // 1:1 layout puts the photo (under the question).
+      const ph = mm.layers.find((l) => l.kind === "photo");
+      ph.y = 78;
+      w.y = 55;
+      mm.layers.push({ id: "own-line", kind: "text", text: "合成：我自己加的一行字", x: 50, y: 37, w: 70, fontSize: 9, fontId: "hei", weight: 400, align: "center", scale: 1, rotation: 0, color: "#2F2A26" });
+      for (const l of mm.layers) if (l.bind === "title") l.fontSize = 10;
+      mm.layoutEdited = true;
+      localStorage.setItem("little-days.v1", JSON.stringify(s));
+    }, m.id);
+    await page.reload();
+    await page.waitForSelector(".hero");
+    const onPhoto = async (id) =>
+      page.evaluate((id) => {
+        const s = JSON.parse(localStorage.getItem("little-days.v1"));
+        const mm = s.entries.flatMap((e) => e.moments).find((x) => x.id === id);
+        const own = mm.layers.find((l) => l.id === "own-line");
+        const ph = mm.layers.find((l) => l.kind === "photo");
+        const h = 2.2; // one line of 9-point words, in % of the page (generous)
+        return { own: own && { y: own.y }, photo: ph && { y: ph.y, h: ph.h }, on: !!(own && ph && Math.abs(own.y - ph.y) < h + (ph.h * (ph.scale || 1)) / 2) };
+      }, id);
+    const before = await onPhoto(m.id);
+    await sheetTo(page, "1:1");
+    const choices = await page.locator('[data-action="bs-ratio-choice"]').count();
+    if (choices) {
+      const plan = await choose(page, "auto");
+      await shot(page, "cap285-sheet-auto");
+      await apply(page);
+      const after = await onPhoto(m.id);
+      // …and as drawn in the reader: their line's box and the photo's.
+      await fire(page, "read-page", { date: today(), moment: m.id });
+      await page.waitForSelector("#phone.in-reader", { timeout: 10000 });
+      await wait(page, 1200);
+      const drawn = await page.evaluate(() => {
+        const paper = [...document.querySelectorAll(".reader-page")].find((p) => {
+          const r = p.getBoundingClientRect();
+          return r.width > 0 && r.left >= -2 && r.left < innerWidth / 2;
+        });
+        const own = [...(paper?.querySelectorAll(".text-layer") || [])].find((e) => e.innerText.includes("我自己加的"));
+        const ph = paper?.querySelector(".photo-layer");
+        if (!own || !ph) return { found: false };
+        const a = (own.querySelector(".layer-text") || own).getBoundingClientRect();
+        const meets = (el) => {
+          if (!el) return false;
+          const b = el.getBoundingClientRect();
+          return b.height > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        };
+        const answer = paper.querySelector('.layer-text[data-bind="title"]');
+        const date = paper.querySelector('.layer-text[data-bind="date"]');
+        return { found: true, meet: meets(ph), question: meets(paper.querySelector(".canvas-prompt")) || meets(paper.querySelector(".canvas-prompt-rule")), others: meets(answer) || meets(date), own: [a.top, a.bottom], photo: [ph.getBoundingClientRect().top, ph.getBoundingClientRect().bottom] };
+      });
+      await shot(page, "cap285-reader-after");
+      // Judged as drawn (the stored numbers only estimate a line's height).
+      after.on = !drawn.found || drawn.meet || drawn.question || drawn.others;
+      after.drawn = drawn;
+      if (process.env.DBG285) console.log("CAP285", JSON.stringify({ before, after }));
+      check("R CAP-285: the person's own line was not on the photo before (set-up)", before.own && !before.on, JSON.stringify(before));
+      check("R CAP-285: after 自动优化 their own line is not on the photo, the question, the answer or the date (moved, and the preview said so)", !after.on && /你自己加的/.test(plan), JSON.stringify({ after, plan }));
+    } else check("R CAP-285: the page asks what to do (hard tier) — set-up", false, "no choices");
+    check(`E R own words: no page errors`, !errors.length, errors.join(" | "));
+    await context.close();
+  }
+  // R4 · a page changed after the change of style keeps its changes; a double tap applies once.
+  {
+    const { context, page, errors } = await open(browser, { ratio: "9:16" });
+    await answer(page, { words: LONG45 });
+    const s0 = await store(page);
+    await sheetTo(page, "1:1");
+    await choose(page, "auto");
+    const asked = await apply(page, { twice: true });
+    const s1 = await store(page);
+    check("R a double tap on 应用 applies once (one confirm, the pages added once)", asked === 1 && new Set(bookPages(s1).map((p) => p.m.id)).size === bookPages(s1).length, `asked ${asked}`);
+    // Change the first page afterwards (its date hidden), then 撤销.
+    const head = bookPages(s1).find((p) => p.m.promptSpot);
+    await fire(page, "read-edit", { date: today(), moment: head.m.id });
+    await page.waitForSelector("#journal-canvas");
+    await wait(page, 700);
+    await fire(page, "date-tag-open", { scope: "page" });
+    await page.waitForSelector("#choose-dialog[open] .dt-sheet");
+    await page.locator('#choose-dialog [data-action="dt-toggle"][data-key="show"]').click();
+    await page.locator('#choose-dialog [data-action="dt-save"]').click();
+    await wait(page, 700);
+    await page.locator('[data-action="save-entry"]').click();
+    await wait(page, 1000);
+    if (await page.locator("#confirm-dialog[open]").count()) await page.locator("#confirm-cancel").click();
+    // 撤销 at once, the editor still open on that day (its copy of the day is
+    // written first): the harsher order (it lost words before the fix).
+    await wait(page, 300);
+    const edited = (await store(page)).entries.flatMap((e) => e.moments).find((m) => m.id === head.m.id);
+    await fire(page, "bs-undo");
+    await wait(page, 900);
+    const toastText = await page.locator(".toast").innerText().catch(() => "");
+    const s2 = await store(page);
+    const after = s2.entries.flatMap((e) => e.moments).find((m) => m.id === head.m.id);
+    check("R 撤销 after a later change: that page keeps the change (not overwritten), and says so", same2(after, edited) && /保留了你的修改/.test(toastText), toastText + " " + JSON.stringify(Object.keys({ ...after, ...edited }).filter((k) => JSON.stringify(canon(after[k])) !== JSON.stringify(canon(edited[k]))).map((k) => [k, JSON.stringify(edited[k])?.slice(0, 200), JSON.stringify(after[k])?.slice(0, 200)])));
+    check("R …every word still there", words(s2) === words(s0), JSON.stringify({ s0: bookPages(s0).map((p) => [p.m.id, p.m.pageRatio, (p.m.title || "").length, p.m.wordsFrom || ""]), s1: bookPages(s1).map((p) => [p.m.id, p.m.pageRatio, (p.m.title || "").length, p.m.wordsFrom || ""]), s2: bookPages(s2).map((p) => [p.m.id, p.m.pageRatio, (p.m.title || "").length, p.m.wordsFrom || ""]), drafts: Object.keys(s2.drafts || {}) }));
+    check(`E R later edit: no page errors`, !errors.length, errors.join(" | "));
+    await context.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
   try {
@@ -413,6 +691,7 @@ async function continuation(browser, { hideDate }) {
       await looks(browser, { ratio: "4:5", lang: "en" });
       await withVideo(browser);
     }
+    if (!ONLY || ONLY === "R") await ratioChoices(browser);
     if (!ONLY || ONLY === "C") {
       await continuation(browser, { hideDate: false });
       await continuation(browser, { hideDate: true });

@@ -320,6 +320,7 @@ function makeLives(dir) {
       await page.locator('.live-ask .la-tag[data-i="1"]').tap();
       await page.locator(".live-ask .la-go").tap();
       await page.waitForSelector(".mem-review", { timeout: 60000 });
+      await H.answerUndated(page); // Round 10 (QA-R10-1): undated items are asked about first
       await H.dismissStoryInvite(page);
       await page.waitForTimeout(300);
       const s = await journal(page);

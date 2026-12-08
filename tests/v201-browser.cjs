@@ -136,8 +136,15 @@ const check = (name, ok, detail = "") => {
         };
         requestAnimationFrame(tick);
       });
-      await H.pickFiles(page, week, { timeout: 180000 });
+      await H.pickFiles(page, week, { timeout: 180000, undated: "ask", invite: "keep" });
       const ms = Date.now() - t0;
+      // Round 10 (QA-R10-1): the 3 with no time are asked about before the book is made.
+      const asked = await page.locator(".mem-dates").innerText().catch(() => "");
+      check("B 没有拍摄时间的 3 张：先问（不放到今天、不猜），选之前做不了书", /3 项没有拍摄日期/.test(asked) && (await page.locator('[data-action="memory-dates-go"]').isDisabled()), asked.slice(0, 60));
+      await page.locator(".mem-dates [data-dates-date]").fill("2026-11-04");
+      await page.locator('[data-action="memory-dates-go"]').tap();
+      await page.waitForSelector(".mem-review:not(.mem-dates)", { timeout: 60000 });
+      await H.dismissStoryInvite(page);
       const frames = await page.evaluate(() => window.__frames);
       const [book] = await H.readBooks(page);
       const photos = book.pages.flatMap((p) => p.photos);
@@ -147,7 +154,9 @@ const check = (name, ok, detail = "") => {
       // V2: the note became the 待确认 box (pages whose date is not sure, with 检查日期).
       const unsureText = await page.locator(".mem-unsure").innerText().catch(() => "");
       const unsurePages = book.pages.filter((p) => JSON.parse(p.json).dateUncertain).length;
-      check("B 没有拍摄时间的 3 张：放在相邻的那一天，并标「待确认」（可以检查日期）", unsurePages >= 1 && unsureText.includes(`${unsurePages} 页的日期待确认`) && (await page.locator('.mem-unsure [data-action="memory-dates"]').count()) === 1, `${unsurePages} · ${unsureText.slice(0, 40)}`);
+      // Round 10 (QA-R10-1): the day chosen is the person's — not 待确认.
+      const chosenPages = book.pages.filter((p) => JSON.parse(p.json).dateSource === "user");
+      check("B 没有拍摄时间的 3 张：放在选的那一天（11-04），记为用户选的日期，不标「待确认」", chosenPages.length >= 1 && chosenPages.every((p) => p.date === "2026-11-04") && unsurePages === 0 && !unsureText, `${chosenPages.length} · ${unsurePages} · ${unsureText.slice(0, 40)}`);
       check("B 每页最多 4 张", book.pages.every((p) => p.photos.length <= 4));
       const perDay = days.map((d) => book.pages.filter((p) => p.date === d).map((p) => p.photos.length));
       check("B 照片多的那天页面有变化（不是一样的页面一直重复）", perDay.filter((sizes) => sizes.length >= 5).every((sizes) => new Set(sizes).size >= 3), JSON.stringify(perDay));

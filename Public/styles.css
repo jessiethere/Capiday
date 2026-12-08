@@ -33748,3 +33748,13 @@ button[data-action="greeting-name"]::after {
 .rl-words i:nth-child(3) { order: 2; }
 .rl-words i:nth-child(2) { order: 3; margin: 0 4px; }
 .reflect-note { opacity: 0.8; }
+/* Round 10 (CAP-285 / 295 / 296) · what the chosen way does to the page, before 应用 */
+.bs-plan {
+  margin: 6px 0 2px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted, #6f665c);
+}
+.bs-plan-blocked {
+  color: var(--danger, #a5483c);
+}
