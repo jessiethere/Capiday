@@ -16,10 +16,11 @@ cat > $W/main.swift <<'SWIFT'
 import Foundation
 var items: [CapidayBackupRetention.Item] = []
 for d in 1...12 { items.append(.init(name: String(format: "Capiday-Backup-Auto-2026-12-%02d-2100.capiday", d), date: String(format: "2026-12-%02dT21:00:00Z", d), uploaded: true)) }
+for d in 1...6 { items.append(.init(name: String(format: "Capiday-Backup-AutoHold-2026-12-%02d-2200.capiday", d), date: String(format: "2026-12-%02dT22:00:00Z", d), uploaded: true)) } // N1
 for d in 1...8 { items.append(.init(name: String(format: "Capiday-Auto-2026-11-%02d-2100.capiday", d + 20), date: String(format: "2026-11-%02dT21:00:00Z", d + 20), uploaded: true)) }
 let listed = items.filter { validName($0.name) }.count
 let gone = CapidayBackupRetention.toDelete(items)
-let newGone = gone.filter { $0.hasPrefix("Capiday-Backup-Auto-") }
+let newGone = gone.filter { $0.hasPrefix("Capiday-Backup-") }
 print("Build 19 lists \(listed) of \(items.count); would delete \(gone.count) old-style, \(newGone.count) new-style")
 exit(listed == items.count && newGone.isEmpty ? 0 : 1)
 SWIFT

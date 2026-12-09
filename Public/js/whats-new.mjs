@@ -4,6 +4,28 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.136",
+    date: "2026-12-09",
+    zh: {
+      title: "恢复后照常备份；这一版不自动删除任何 iCloud 备份；1:1 页面分页更好读",
+      items: [
+        "恢复手帐以后，即使 App 一时确认不了，iCloud 自动备份也照常做，只是这些备份不会被整理掉。",
+        "这一版的 iPhone App 不会自动删除 iCloud 里的任何备份，要删可以在「管理 iCloud 备份」里自己删。",
+        "备份没成功时，提示会说清楚下次什么时候再试（开着自动备份时，下次打开或回到 App）。",
+        "1:1 的今日灵感页：照片、录音和回答放不下一页时，照片不缩小、字不变小，整段回答移到下一页；不会只在第一页留一行。",
+      ],
+    },
+    en: {
+      title: "Backups keep going after a restore; this version deletes no iCloud backup by itself; easier-to-read 1:1 pages",
+      items: [
+        "After you restore a journal, automatic iCloud backups keep going even if the app can't confirm the change yet; those backups are simply never tidied away.",
+        "This version of the iPhone app never deletes a backup in iCloud by itself; you can delete ones you don't need in Manage iCloud backups.",
+        "When a backup doesn't go through, the message says when it will try again (with automatic backup on: the next time you open or return to the app).",
+        "1:1 pages with a prompt: when the photo, voice note and answer don't fit on one page, the photo and text are not shrunk; the whole answer moves to the next page, never just one line left on the first.",
+      ],
+    },
+  },
+  {
     version: "10.135",
     date: "2026-12-09",
     zh: {

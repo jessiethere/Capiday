@@ -71,7 +71,7 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
         guard message.name == Self.name, let body = message.body as? [String: Any], let cmd = body["cmd"] as? String else { return }
         let id = body["id"] as? String ?? ""
         switch cmd {
-        case "status": status(id: id)
+        case "status": status(id: id, hold: body["hold"] as? Bool == true)
         case "prepare": prepare(id: id, name: body["name"] as? String ?? "")
         case "delete": delete(id: id, name: body["name"] as? String ?? "")
         case "lineage": lineage(id: id, reason: body["reason"] as? String ?? "")
@@ -81,13 +81,15 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
 
     // MARK: status (available, and the backups there with their upload state)
 
-    private func status(id: String) {
+    /// `hold` (N1, Founder Build 20): the page has not had a restore's new
+    /// epoch confirmed yet. Backups go on; nothing is tidied.
+    private func status(id: String, hold: Bool = false) {
         queue.async {
             guard let folder = Self.folder() else {
                 Task { @MainActor in self.reply(["id": id, "cmd": "status", "ok": true, "available": false]) }
                 return
             }
-            Self.prune(folder)
+            if !hold { Self.prune(folder) }
             let list = Self.backups(in: folder)
             let own = Self.ownState()
             Task { @MainActor in self.reply(["id": id, "cmd": "status", "ok": true, "available": true, "backups": list, "own": own]) }
@@ -163,10 +165,15 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
             // never deleted; `prune` tidies only listed files, and only once
             // the newest listed one has finished uploading.
             // Only a complete backup joins the list (its own manifest says so).
-            if let info = CapidayBackupHeader.info(of: destination) {
-                Self.recordOwn(name: name, backupId: info.backupId, complete: info.complete)
+            // N1: a backup whose name keeps it off the list ("…AutoHold-…",
+            // made while a restore's new epoch was unconfirmed) is saved like
+            // any other but never starts a clean-up.
+            if CapidayBackupRetention.isOwnAutoName(name) {
+                if let info = CapidayBackupHeader.info(of: destination) {
+                    Self.recordOwn(name: name, backupId: info.backupId, complete: info.complete)
+                }
+                Self.prune(folder)
             }
-            Self.prune(folder)
             Task { @MainActor in self.done(["status": "saved", "name": name, "size": size]) }
         }
     }
@@ -186,7 +193,9 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
         guard let token = installToken() else { return }
         var (list, reason) = CapidayOwnBackups.current(stored: UserDefaults.standard.data(forKey: ownKey), token: token)
         if reason != "ok" { lastOwnReason = reason }
-        names += list.toDelete(items, token: token, protected: beingRestored) { name in
+        // Build 20: `toDeleteNow` is empty (Founder decision 6: automatic
+        // clean-up paused until Quick Start is verified on real iPhones).
+        names += list.toDeleteNow(items, token: token, protected: beingRestored) { name in
             // Only a file that is on this phone can be checked; else skip.
             let url = folder.appendingPathComponent(name)
             return FileManager.default.fileExists(atPath: url.path) ? CapidayBackupHeader.backupId(of: url) : nil

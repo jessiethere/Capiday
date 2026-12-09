@@ -21,8 +21,12 @@ public enum CapidayBackupRetention {
     /// Automatic backups from Build 20 on; earlier ones are `legacyAutoPrefix`.
     public static let autoPrefix = "Capiday-Backup-Auto-"
     public static let legacyAutoPrefix = "Capiday-Auto-"
+    /// N1 (Founder, Build 20): an automatic backup made while a restore's new
+    /// epoch was not yet confirmed. Saved like any automatic backup, but never
+    /// on the own list (`isOwnAutoName` is false), so never tidied.
+    public static let holdPrefix = "Capiday-Backup-AutoHold-"
     public static func isAuto(_ name: String) -> Bool {
-        name.hasPrefix(autoPrefix) || name.hasPrefix(legacyAutoPrefix)
+        name.hasPrefix(autoPrefix) || name.hasPrefix(legacyAutoPrefix) || name.hasPrefix(holdPrefix)
     }
     /// CAP-303: no automatic deletion while a backup's origin can't be proven.
     /// Still true: a file of unknown origin is never deleted automatically.

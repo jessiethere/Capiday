@@ -210,9 +210,13 @@ const joined = (pages) => pages.map((m) => titleOf(m)?.text || "").join("").repl
         const { context, page, errors } = await open(browser, { ratio, lang });
         const { pages } = await answer(page, words);
         const v = await shown(page);
-        check(`A ${label}: one page, the whole answer on it`, pages.length === 1 && joined(pages) === words.replace(/\s/g, ""), `${pages.length} page(s): ${pages.map((m) => titleOf(m)?.text).join(" | ")}`);
+        // Build 20 (Founder, 1:1 rule): on 1:1 a short answer that does not fit
+        // whole beside the photo and the voice note goes whole to page 2 (no
+        // smaller photo or words to squeeze it in).
+        const movedWhole = ratio === "1:1" && pages.length === 2 && !String(titleOf(pages[0])?.text || "").trim() && joined(pages.slice(1)) === words.replace(/\s/g, "");
+        check(`A ${label}: ${ratio === "1:1" ? "one page with the whole answer, or (Founder's 1:1 rule) the whole answer on page 2" : "one page, the whole answer on it"}`, (pages.length === 1 && joined(pages) === words.replace(/\s/g, "")) || movedWhole, `${pages.length} page(s): ${pages.map((m) => titleOf(m)?.text).join(" | ")}`);
         check(`A ${label}: the photo is there`, pages.length && Boolean(photoOf(pages[0])), "");
-        check(`A ${label}: question, words, player and date do not overlap; all on the paper`, clear(v), JSON.stringify(v));
+        check(`A ${label}: question, words, player and date do not overlap; all on the paper`, movedWhole ? v && v.audio && v.date && v.date.top >= v.audio.bottom - 0.5 && (!v.prompt || v.audio.top >= v.prompt.bottom) && v.date.bottom <= 100.5 : clear(v), JSON.stringify(v));
         check(`A ${label}: no page errors`, !errors.length, errors.join(" | "));
         await context.close();
       }
@@ -244,7 +248,8 @@ const joined = (pages) => pages.map((m) => titleOf(m)?.text || "").join("").repl
         const label = `${ratio} zh ${[...words].length} characters`;
         const { context, page, errors } = await open(browser, { ratio });
         const { pages } = await answer(page, words);
-        const parts = pages.map((m) => titleOf(m)?.text || "");
+        // (Build 20, 1:1 rule: page 1 may hold no words — the whole answer on page 2)
+        const parts = pages.map((m) => titleOf(m)?.text || "").filter((t, i) => i || t.trim());
         check(`C ${label}: every word kept, in order`, joined(pages) === words.replace(/\s/g, ""), parts.join(" | "));
         check(`C ${label}: each page but the last ends at a clause or sentence mark`, parts.length >= 1 && parts.slice(0, -1).every((t) => /[，、；：。！？]$/.test(t.trim())), parts.join(" | "));
         check(`C ${label}: no page starts with a closing mark`, parts.every((t) => !/^[，。、；：！？」』）]/.test(t.trim())), parts.join(" | "));
@@ -288,7 +293,8 @@ const joined = (pages) => pages.map((m) => titleOf(m)?.text || "").join("").repl
         check(`D ${ratio} ${label}: the Studio got ${many ? "the answer's pages" : "one page"}, every word kept`, (many ? draft.length >= 2 : draft.length === 1) && joined(draft) === words.replace(/\s/g, ""), `${draft.length} page(s): ${draft.map((m) => titleOf(m)?.text).join(" | ")}`);
         if (many) check(`D ${ratio} ${label}: the next page carries on from the first (接到下一页 can move the words)`, draft[1]?.wordsFrom === draft[0]?.id, JSON.stringify(draft.map((m) => [m.id, m.wordsFrom])));
         check(`D ${ratio} ${label}: saved as the same pages`, pages.length === draft.length && joined(pages) === words.replace(/\s/g, ""), `${pages.length}`);
-        check(`D ${ratio} ${label}: the player is not on the date; all on the paper`, clear(v), JSON.stringify(v));
+        // (Build 20, 1:1 rule: page 1 may hold no words — the answer from page 2)
+        check(`D ${ratio} ${label}: the player is not on the date; all on the paper`, v && !v.text && ratio === "1:1" ? v.audio && v.date && v.date.top >= v.audio.bottom - 0.5 && v.date.bottom <= 100.5 && (!v.prompt || v.audio.top >= v.prompt.bottom) : clear(v), JSON.stringify(v));
         check(`D ${ratio} ${label}: no page errors`, !errors.length, errors.join(" | "));
         await context.close();
       }

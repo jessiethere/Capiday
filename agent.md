@@ -105,6 +105,37 @@
 
 ## 更新日志
 
+### 2026-12-09 — V10.136 构建 20 准备：N1（备份和清理分开）、构建 20 暂停自动清理（决定 6）、1:1 分页规则、构建号 20
+
+- **需求**：Founder「Capiday Build 20 产品决策批准及发布前执行指令」（2026-12-09，由父会话转达；全文要点见 BUG_BACKLOG CAP-303、docs/BACKUP_LINEAGE.md §10、docs/LAYOUT_HEIGHT_REVIEW.md §7）。
+- **第 8.1 步**：8 个提交已推送。父会话和本会话都核对过：`origin/v33-write-first-community` = `c05eeb102a7d…` = 本地 HEAD。
+- **文件**：
+  - Core：`CapidayOwnBackups.swift`（`automaticCleanupEnabled = false`、`toDeleteNow`；只有已上传的才算进保留份数）、`CapidayBackupRetention.swift`（`holdPrefix`，`isAuto` 认它）、`OwnBackupsTests.swift`（+3 项，共 49）、`i18n.json`。
+  - 外壳：`LittleDaysICloudBackup.swift`（`status` 的 `hold`；非清单名的备份不触发整理；用 `toDeleteNow`）；`project.pbxproj` 构建号 19 → 20（Bundle ID、签名不变）。
+  - 页面：`Public/app.js`：
+    - N1：`AutoHold` 文件名、`hold`、不再因阶段未确认而停备份；
+    - 失败文字；
+    - 1:1 规则：`reflectStrict`、`reflectOneToOneTexts`、`jotPhoneTexts(…, wordsFromPage2)`、`continueWordsOnNextPage` 的 `moveAll`。
+  - `whats-new.mjs`：V10.136。
+  - 测试：`Tests/cap303-browser.cjs`（L 组改成 N1；M 文字）、`Tests/cap303-build19-compat.cjs`（加 AutoHold）、`tools/mac/cap303b/build19-rule.sh`（加 AutoHold）、`Tests/b20-pagination-browser.cjs`（新）、`Tests/r11-vqa-f-browser.cjs`（1:1 期望）。
+  - 文档：
+    - BACKUP_LINEAGE §10（N1、钥匙串证据表、暂停清理、Phase 1 / 2）；
+    - LAYOUT_HEIGHT_REVIEW §7；
+    - BUG_BACKLOG（CAP-303、CAP-305 决定，构建 20 延期事项 CAP-306 – 314）；
+    - BETA_RELEASE_PLAN（构建 20 真机验收清单 9 项）。
+- **决策与原因**：
+  - **暂停自动清理**：Apple 官方文档只说「仅此设备」的钥匙串项 "do not migrate to a new device"，举的例子是从备份恢复；没有任何官方页面提到 Quick Start 或设备间直接传输（子代理读了平台安全指南 2026 年 8 月版全文和 Quick Start 支持文章）。按决定 6「没有足够证据就默认暂停」。不靠模拟器推断。这只会少删，不扩大删除权限。
+  - **AutoHold 用文件名区分**：页面在换阶段前就知道「还没确认」；用文件名表达，外壳和构建 19 都不需要新状态，也不改备份格式。
+  - **1:1 规则只用于新页面和用户自己点「接到下一页」**：旧页面和手动改过的页面不重新分页（PM 说明）。一张主照片在新的 1:1 页上保持内容宽度 65% 以上（Founder：不缩小照片来塞下回答），所以带照片和录音的 1:1 页上，回答通常整段在第二页。
+- **运行 / 测试**（Automated Tests Passed，开发者自己跑的，不是独立 QA）：
+  - Swift Core 49/49；
+  - cap303 58/58；
+  - b20-pagination 60/60；
+  - `build19-rule.sh`：26 份里删 0 份新名字；
+  - Debug 模拟器编译通过（dd-b20）。
+  - 其余（全量回归、独立功能 / 视觉 QA）见下一条记录。
+- **未完成 / 下一步**：提交、推送、在线链接；独立功能 QA 和独立视觉 QA（含 V10.129 的 P1：VQA-F-A、VQA-F-D）；冻结全量回归；构建 20 归档和上传 TestFlight（只限 Internal Testing）。
+
 ### 2026-12-09 — 第 11 轮：CAP-303 独立 QA 复测通过（V10.135），标为 Mitigated — Internal Beta Accepted；d5cd702 冻结全量回归
 
 - **需求**：Founder 决定 A、B：独立 QA 通过后 CAP-303 可以标 Mitigated — Internal Beta Accepted；完成后提交测试结果、剩余风险和独立 QA 结论。

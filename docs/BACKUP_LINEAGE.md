@@ -195,3 +195,60 @@
 - iCloud 空间满在 iOS 上表现为文件**上传失败**（`ubiquitousItemUploadingError`），不是写入失败。V10.135 起设置里会说「没能上传到 iCloud」，但具体原因要真机确认；「iPhone 存储空间不够」是本机写不进去。两种情况都不删任何备份（上传没完成时规则本来就不清理）。
 - 恢复后外壳一直确认不了新阶段时，iCloud 备份会一直不做（独立 QA N1，P3）。更好的做法是照常备份、但这份不进清单；需要 Founder 知悉后再改。
 - 完整的来源识别和保留机制（本文第 4 节）要在**正式发布前**完成（Founder 决定 A）。CAP-303 本轮最多标为 **Mitigated — Internal Beta Accepted**，不标 Fully Fixed。
+
+## 10. Founder 决定（2026-12-09，构建 20 发布前）与构建 20 的实际状态
+
+**长期安全原则（Founder）**：*Backup should fail safe. Cleanup should fail closed.* 宁可多占一点存储，也不能错误删除用户的历史回忆。
+
+### 10.1 N1：备份和清理分开（已实现，V10.136）
+
+- 恢复后，如果 App 确认不了新阶段（`lineage` 没有成功回复），**备份照常做、照常上传**。文件名改用 `Capiday-Backup-AutoHold-…`，这个名字不会进本机清单（`isOwnAutoName` 为假），所以既不会被整理，也不算进「保留的最新几份」。
+- 换阶段还没确认的时候，页面每次查状态都带 `hold`，外壳**这时什么也不整理**。
+- 构建 19 能列出、恢复 `AutoHold` 备份，它的旧规则也删不到这个名字（`tools/mac/cap303b/build19-rule.sh`：26 份里删 0 份新名字）。
+- 只有**已上传**的本机完整备份才算进「保留的最新 3 份」：同一条规则还要只按已上传的那几份再算一遍，两次都允许才删。上传中、上传失败的备份永远不能顶替已上传的。
+- 失败提示不再说「稍后会再试」，改成实际会发生的事：开着自动备份时，下次打开或回到 App 会再试。
+
+### 10.2 决定 6：安装标记和 Quick Start → 构建 20 暂停自动清理
+
+代码里的实际设置（`LittleDaysICloudBackup.installToken()`）：
+
+- 钥匙串类型：普通密码项（`kSecClassGenericPassword`），service `com.capiday.app.install-token`，account `v1`；
+- `kSecAttrAccessible = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`；
+- `kSecAttrSynchronizable = false`；
+- 值：32 字节随机数（`SecRandomCopyBytes`），只属于 App，不用任何设备或硬件标识。
+
+Apple 官方文档（2026-12-09 由子代理读取；只用 developer.apple.com、support.apple.com 和 Apple 平台安全指南 PDF 2026 年 8 月版）：
+
+| 问题 | Apple 原文要点 | 来源 | 回答得多直接 |
+|---|---|---|---|
+| 「仅此设备」项会不会迁移到新设备 | 这类项 "do not migrate to a new device"，从别的设备的备份恢复后 "will not be present" | `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`（developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly） | 直接，但只举了「从备份恢复」的例子 |
+| 同一台设备 / 别的设备的备份 | 可以恢复到做备份的同一台设备，从别的设备的备份恢复时不迁移 | 《Restricting keychain item accessibility》（…/restricting-keychain-item-accessibility） | 直接 |
+| 加密备份（Finder / iCloud 云备份） | 复制出设备时用设备 UID 包装，恢复到别的设备就用不了 | 平台安全指南《Keychain data protection》《Keybags for Data Protection》《Security of iCloud Backup》（support.apple.com/guide/security/…） | 直接 |
+| 不同步到 iCloud 钥匙串 | `kSecAttrSynchronizable` 为 false 时不加入、不返回可同步的项；可同步的项不能用 ThisDeviceOnly | `kSecAttrSynchronizable`（…/ksecattrsynchronizable） | 直接 |
+| **Quick Start / 设备之间直接传输** | **没有任何官方页面提到 Quick Start 或设备间直接传输和钥匙串项的关系**；Quick Start 的支持文章（support.apple.com/en-us/102659）没有列出传哪些数据，也没提钥匙串 | 平台安全指南全文、support.apple.com | **只有一般性说法**（"do not migrate to a new device"），**没有明确覆盖** |
+| 删除 App 再装，钥匙串项还在不在 | 官方文档没有写 | — | **没有文档** |
+
+**结论（按 Founder 决定 6 执行）**：没有足够证据证明构建 20 的安装标记在 Quick Start 时一定不会被带到新设备。所以**构建 20 默认暂停本机清单的自动清理**：`CapidayOwnBackups.automaticCleanupEnabled = false`，外壳调用的 `toDeleteNow` 永远返回空。
+
+- 备份照常做；本机清单照常记录（只记，不用来删），留给以后的构建；
+- 自动清理什么也不删，iCloud 里的备份只能由用户在「管理 iCloud 备份」里自己删；
+- 规则本身和全部单元测试保留，将来要打开，需要真机证据加上新的产品审批（见 10.3 的 Phase 2）。
+- **不靠模拟器推断 Quick Start 的真实行为**：模拟器的「重置钥匙串」只代替「标记没有带过来」，不能证明 Quick Start 会怎样。Quick Start 列入真机清单，标为**未验证**。
+
+### 10.3 决定 5：长期方案只批准方向，第 12 轮分阶段做
+
+- **Phase 1：记录来源**（第 12 轮，CAP-306）：
+  - 加可选的来源字段；
+  - 每次安装一份独立的索引文件；
+  - 保持向后兼容；
+  - **不启用**按新索引自动删除；
+  - 验证旧版本不会错误处理新索引；
+  - 不用硬件标识。
+- **Phase 2：按来源自动清理**（CAP-307）：**必须重新提交产品审批**。Phase 1 获批不等于 Phase 2 获批。
+- 以后任何自动清理都要**同时**满足：
+  - 归属可靠；
+  - 完整性验证通过；
+  - 有足够多份更新的完整备份；
+  - 云端上传完成。
+- **来源不明的备份永久禁止自动清理**，只能由用户自己管理。
+- 本次**没有**改备份格式。

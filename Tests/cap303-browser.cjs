@@ -56,7 +56,7 @@ async function open(browser, { backups = OLD_PHONE, mode = "ok", own = false, la
           littleDaysHaptics: { postMessage() {} },
           capidayICloud: {
             postMessage: (m) => {
-              window.__asked.push(m.name ? `${m.cmd}:${m.name}` : m.reason ? `${m.cmd}:${m.reason}` : m.cmd);
+              window.__asked.push(m.name ? `${m.cmd}:${m.name}` : m.reason ? `${m.cmd}:${m.reason}` : m.hold ? `${m.cmd}:hold` : m.cmd);
               if (mode === "silent") return;
               // "late": iCloud not ready for the first two asks (a slow first start).
               if (m.cmd === "status" && mode === "late" && (window.__statusN = (window.__statusN || 0) + 1) <= 2) return reply({ id: m.id, cmd: "status", ok: true, available: false });
@@ -214,7 +214,7 @@ async function settings(page) {
     await sheet(page, "icloud-manage-sheet");
     const text = await page.locator("#choose-dialog .icloud-manage-sheet").innerText();
     check("M every backup listed with its date, size and kind; the total; the newest complete one marked", (await page.locator(".icm-row").count()) === 3 && /2.4 GB|2,417|2417/.test(text) && /最新完整备份/.test(text) && /自动备份/.test(text), text);
-    check("M says the App tidies only this iPhone's own automatic backups, never other devices' or earlier ones", /只会整理这台 iPhone 自己做的、完整的自动备份/.test(text) && /别的设备做的、以前安装时做的、恢复手帐之前做的、不完整的和你手动保存的备份，它都不会自己删除/.test(text) && /构建 19/.test(text), text);
+    check("M says this version deletes no iCloud backup by itself (Build 20, Founder decision 6), and mentions Build 19", /这一版的开铺手帐不会自动删除 iCloud 里的任何备份/.test(text) && /构建 19/.test(text), text);
     await page.locator('.icm-row:nth-of-type(1) [data-action="icloud-info"], [data-action="icloud-info"]').first().click();
     await page.waitForFunction(() => /内容：\d+ 天/.test(document.querySelector(".icm-row .icm-contents")?.innerText || ""), null, { timeout: 8000 }).catch(() => {});
     const contents = await page.locator(".icm-row .icm-contents").first().innerText();
@@ -370,17 +370,27 @@ async function settings(page) {
       s.entries.push({ id: "own-1", date: "2026-12-01", title: "", body: "", mood: "", bookId: book.id, photo: "", layers: [], media: [], isDemo: false, moments: [{ id: "own-m1", time: "09:00", title: "合成的一页", body: "", tags: [], layers: [], media: [], bookId: book.id }] });
       localStorage.setItem("little-days.v1", JSON.stringify(s));
     });
+    // N1 (Founder, Build 20): the App never confirms → backups go on (under
+    // the "AutoHold" name, off the own list) and every status asks for hold.
+    await page.evaluate(() => sessionStorage.setItem("cap303.lf", "99"));
     await page.reload();
     await page.waitForSelector(".hero");
     await settings(page);
-    await page.locator('[data-action="icloud-now"]').click();
-    await page.waitForTimeout(1500);
-    const st = await page.evaluate(() => JSON.parse(localStorage.getItem("little-days.icloud-state") || "null"));
-    check("L while pending (and still not confirmed): no backup is made", st?.err === "lineage" && !(await asked(page)).includes("status") === false && (await page.evaluate(() => localStorage.getItem("little-days.icloud-lineage-pending"))) === "new", JSON.stringify(st));
+    const [held] = await Promise.all([page.waitForEvent("download", { timeout: 40000 }), page.locator('[data-action="icloud-now"]').click()]);
+    check("L N1 not confirmed: the backup is still made, named Capiday-Backup-AutoHold-… (off the own list)", /^Capiday-Backup-AutoHold-\d{4}-\d{2}-\d{2}-\d{4}\.capiday$/.test(held.suggestedFilename()), held.suggestedFilename());
+    const a1 = await asked(page);
+    check("L N1 …every status asks the App to tidy nothing (hold)", a1.filter((c) => c.startsWith("status")).length > 0 && a1.filter((c) => c.startsWith("status")).every((c) => c === "status:hold"), JSON.stringify(a1));
+    check("L N1 …the request is still kept, nothing deleted", (await page.evaluate(() => localStorage.getItem("little-days.icloud-lineage-pending"))) === "new" && !a1.some((c) => c.startsWith("delete")));
+    check("L N1 …no 'lineage' failure state", (await page.evaluate(() => JSON.parse(localStorage.getItem("little-days.icloud-state") || "null")))?.err !== "lineage");
+    // the App confirms at the next start
+    await page.evaluate(() => sessionStorage.setItem("cap303.lf", "0"));
     await page.reload();
     await page.waitForSelector(".hero");
     await page.waitForFunction(() => !localStorage.getItem("little-days.icloud-lineage-pending"), null, { timeout: 8000 }).catch(() => {});
     check("L sent again when the page starts; confirmed: cleared", !(await page.evaluate(() => localStorage.getItem("little-days.icloud-lineage-pending"))) && (await asked(page)).includes("lineage:new"), JSON.stringify(await asked(page)));
+    await settings(page);
+    const [normal] = await Promise.all([page.waitForEvent("download", { timeout: 40000 }), page.locator('[data-action="icloud-now"]').click()]);
+    check("L once confirmed: the next backup has the normal name and status no longer holds", /^Capiday-Backup-Auto-\d/.test(normal.suggestedFilename()) && (await asked(page)).filter((c) => c.startsWith("status")).slice(-1)[0] === "status", normal.suggestedFilename());
     check("L no page errors", !errors.length, errors.join(" | "));
     await context.close();
   });

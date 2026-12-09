@@ -35,6 +35,21 @@ import Foundation
 public struct CapidayOwnBackups: Codable, Equatable {
     public static let version = 1
 
+    /// Build 20 (Founder decision 6, 2026-12-09): Apple documents that
+    /// "ThisDeviceOnly" Keychain items "do not migrate to a new device", but
+    /// no official page names Quick Start / direct device-to-device transfer.
+    /// Without that evidence the install token's origin can't be confirmed
+    /// after a Quick Start, so automatic clean-up stays OFF in Build 20: the
+    /// list is still kept (for a later build, after real-device checks and a
+    /// new approval), backups go on, nothing is deleted automatically.
+    public static let automaticCleanupEnabled = false
+
+    /// What the shell may delete now: `toDelete`, while clean-up is enabled;
+    /// otherwise nothing.
+    public func toDeleteNow(_ items: [CapidayBackupRetention.Item], token: String?, protected: Set<String> = [], headerId: (String) -> String?) -> [String] {
+        Self.automaticCleanupEnabled ? toDelete(items, token: token, protected: protected, headerId: headerId) : []
+    }
+
     public struct Entry: Codable, Equatable {
         public var name: String
         public var backupId: String
@@ -130,7 +145,15 @@ public struct CapidayOwnBackups: Codable, Equatable {
             mine[item.name] != nil && CapidayBackupRetention.isOwnAutoName(item.name)
                 && ISO8601DateFormatter().date(from: item.date) != nil && seen.insert(item.name).inserted
         }
-        let names = CapidayBackupRetention.toDelete(own, prefix: CapidayBackupRetention.autoPrefix, protected: protected.union(lastListed))
+        let keep = protected.union(lastListed)
+        let byRule = CapidayBackupRetention.toDelete(own, prefix: CapidayBackupRetention.autoPrefix, protected: keep)
+        // N1 (Founder, Build 20): only backups already uploaded count toward
+        // the ones kept. The same rule over the uploaded ones alone must also
+        // allow the deletion, so at least the 3 newest UPLOADED own backups
+        // (and each month's newest uploaded) always stay; a backup still
+        // uploading or whose upload failed never stands in for them.
+        let byUploaded = Set(CapidayBackupRetention.toDelete(own.filter(\.uploaded), prefix: CapidayBackupRetention.autoPrefix, protected: keep))
+        let names = byRule.filter { byUploaded.contains($0) }
         return names.filter { name in
             guard let entry = mine[name], let id = headerId(name) else { return false }
             return id == entry.backupId

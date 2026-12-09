@@ -9935,8 +9935,15 @@ function layoutReflectionPage(m) {
     const wholeH = split ? 0 : pct(reflectWordsWidths(text, keepSize, mw, font, weight, REFLECT.aLine));
     // (+ a hair: the room is then exactly the words' height at 17, and a
     // rounding error sent them back to 18, which did not fit — 17 + 4.)
-    const keepLines = wholeH && wholeH / lineH <= 3.2 ? wholeH + 0.25 : lineH;
-    leastMedia = Math.max(leastMedia, Math.min(leastOne, avail - gapV - voiceH - gapM - keepLines));
+    // Build 20 (Founder, 1:1 pagination rule): on a NEW 1:1 page the photo
+    // is not made smaller to squeeze the answer in; room is kept for two
+    // lines (an answer that does not fit then goes to the next page whole,
+    // jotMoments).
+    const strict = reflectStrict && Math.abs(aspect - 1) < 0.02;
+    const keepLines = strict ? 2 * lineH : wholeH && wholeH / lineH <= 3.2 ? wholeH + 0.25 : lineH;
+    // (Build 20, new 1:1 page: one main photo keeps at least 65 % of the
+    // content's width — the words that do not fit beside it go to page 2.)
+    leastMedia = strict && oneMain ? Math.max(leastMedia, leastOne) : Math.max(leastMedia, Math.min(leastOne, avail - gapV - voiceH - gapM - keepLines));
     const roomWith = (share) => avail - gapV - voiceH - (visuals.length ? Math.max(avail * share, leastMedia) + gapM : 0);
     const pick = (room, list = sizes) => list.find((s) => {
       const h = pct(reflectWordsWidths(text, s, mw, font, weight, REFLECT.aLine));
@@ -9962,7 +9969,7 @@ function layoutReflectionPage(m) {
     // Round 11 (Founder 2026-12-08): never below 14 (about 16 pt in the
     // reader on a 375 – 430 phone; 14 pt as shown is never the aim): words
     // that do not fit then go on to the next page.
-    if (paperSafe) for (let x = Math.min(sizes.at(-1), smaller.at(-1) ?? 99) - 1; x >= READ_MIN; x--) below.push(x);
+    if (paperSafe && !strict) for (let x = Math.min(sizes.at(-1), smaller.at(-1) ?? 99) - 1; x >= READ_MIN; x--) below.push(x);
     let belowTried = false;
     for (const share of shareSteps) {
       if (size || !visuals.length) break;
@@ -9987,7 +9994,8 @@ function layoutReflectionPage(m) {
     // fills two lines as three, and 「…树叶都黄了。风有点凉，但心情很好。」 on
     // 1:1 with a photo and a voice note was cut in a word over two pages.
     // (Papers have their own smaller sizes above.)
-    if (!size && visuals.length && !split && !paperSafe) {
+    // (Build 20, Founder: not on a new 1:1 page — no smaller words to squeeze in.)
+    if (!size && visuals.length && !split && !paperSafe && !strict) {
       const floor = 18;
       const room0 = avail - gapV - voiceH - gapM - floor;
       const keep = [16, 15].filter((x) => x < Math.min(sizes.at(-1), smaller.at(-1) ?? 99)).find((s) => {
@@ -10085,6 +10093,9 @@ function layoutReflectionPage(m) {
 // Round 10 (phase D): see layoutReflectionPage — set while pages of one
 // answer that is cut between pages are being built.
 let reflectSplitBuild = false;
+// Build 20 (Founder, 1:1 pagination rule): set while jotMoments makes NEW
+// pages. Pages made before and pages changed by hand are never re-paginated.
+let reflectStrict = false;
 const REFLECT_SPLIT_TIER = { sizes: [17, 16, 15], short: false };
 // Whether another page carries on this page's words (the Studio's page, a
 // saved day or a draft).
@@ -10165,11 +10176,17 @@ function cjkCutAt(chars, lo) {
   return b;
 }
 // A 9:16 page: as many sentences as fit at a readable size, page after page.
-function jotPhoneTexts(j, opts) {
+function jotPhoneTexts(j, opts, wordsFromPage2 = false) {
   const pieces = sentencePieces(String(j.text || ""));
   const texts = [];
   let k = 0;
   for (let page = 0; page < JOT_SPLIT_PAGES && k < pieces.length; page++) {
+    // Build 20 (1:1 rule): the question, photos and voice keep page 1; the
+    // whole answer starts on page 2.
+    if (!page && wordsFromPage2) {
+      texts.push("");
+      continue;
+    }
     const shape = (words) => buildJotMoment({ ...j, text: words, photos: page ? [] : j.photos, video: page ? null : j.video, voice: page ? null : j.voice, prompt: page ? null : j.prompt }, opts);
     let cur = "";
     while (k < pieces.length && jotWordsFit(shape(cur + pieces[k]))) cur += pieces[k++];
@@ -10258,6 +10275,58 @@ function balanceLastPage(texts, fitsLast) {
   return texts;
 }
 function jotMoments(j = jot, opts = {}) {
+  reflectStrict = true;
+  try {
+    return jotMomentsBuild(j, opts);
+  } finally {
+    reflectStrict = false;
+  }
+}
+// Build 20 (Founder): how many lines of words a page in the shared layout
+// shows (0 when it has none).
+function reflectLinesOf(m) {
+  const w = jotTitleLayer(m);
+  if (!w) return 0;
+  const size = Number(w.fontSize) || 17;
+  const h = reflectWordsWidths(String(w.text), size, (Number(w.w) || 84) / 1.04, w.fontId, Number(w.weight) || 400, REFLECT.aLine);
+  return h / ((size / 320) * REFLECT.aLine);
+}
+// Build 20 (Founder, 1:1 pagination rule), for a NEW 1:1 page in the shared
+// layout with photos, a video or a voice note:
+//  · a short answer that does not fit whole beside them goes whole to page 2;
+//  · a long answer starts on page 2 when page 1 can't hold two full lines;
+//  · where an answer runs over, each page keeps at least two full lines.
+// No smaller photo or words to squeeze in (layoutReflectionPage, strict); no
+// blank page, no words repeated or lost (the pages read back exactly).
+function reflectOneToOneTexts(j, opts, texts) {
+  const build = (words, i) => buildJotMoment({ ...j, text: words, photos: i ? [] : j.photos, video: i ? null : j.video, voice: i ? null : j.voice, prompt: i ? null : j.prompt }, opts);
+  const whole = String(j.text || "");
+  const firstLines = reflectLinesOf(build(texts[0], 0));
+  // short: three lines or fewer at the reading size of an answer cut between pages
+  const wholeLines = reflectLinesOf(build(whole, 1));
+  if (texts[0].trim() && (firstLines < 1.95 || wholeLines <= 3.2)) texts = jotPhoneTexts(j, opts, true);
+  // the last page: at least two lines, the page before keeping two (or none, page 1)
+  const n = texts.length;
+  if (n >= 2 && texts[n - 1].trim() && reflectLinesOf(build(texts[n - 1], n - 1)) < 1.95) {
+    const pieces = balancePieces(texts[n - 2]);
+    let prev = texts[n - 2],
+      last = texts[n - 1];
+    while (pieces.length > 1) {
+      const nextLast = pieces.at(-1) + last;
+      const nextPrev = pieces.slice(0, -1).join("");
+      if (!jotWordsFit(build(nextLast, n - 1))) break;
+      if (reflectLinesOf(build(nextPrev, n - 2)) < 1.95) break;
+      pieces.pop();
+      prev = nextPrev;
+      last = nextLast;
+      if (reflectLinesOf(build(last, n - 1)) >= 1.95) break;
+    }
+    texts[n - 2] = prev;
+    texts[n - 1] = last;
+  }
+  return texts;
+}
+function jotMomentsBuild(j = jot, opts = {}) {
   const first = buildJotMoment(j, opts);
   if (!String(j.text || "").trim() || jotWordsFit(first)) return [first];
   // QA r4 (C5): a short line under a photo that misses the paper's bottom by
@@ -10276,7 +10345,11 @@ function jotMoments(j = jot, opts = {}) {
   // Round 10 (phase D, VQA-R10-1): a page in the shared layout first tries
   // the whole answer at the long answer's reading sizes (down to 15 design
   // pt) on its one page; only words that do not fit even so go on.
-  if (first.promptSpot) {
+  // Build 20 (1:1 rule): not for an answer whose own sizes are larger than
+  // these (a short answer is never made smaller to fit; it goes to page 2).
+  const oneToOne = Boolean(first.promptSpot) && Ratio.ratioKey(first) === "1:1" && (j.photos.length > 0 || Boolean(j.video) || Boolean(j.voice));
+  const ownSizes = reflectSizes(String(j.text || ""), false, j.photos.length > 0 || Boolean(j.video)).sizes;
+  if (first.promptSpot && !(oneToOne && ownSizes.at(-1) > REFLECT_SPLIT_TIER.sizes[0])) {
     reflectSplitBuild = true;
     try {
       const one = buildJotMoment(j, opts);
@@ -10294,6 +10367,7 @@ function jotMoments(j = jot, opts = {}) {
       reflectSplitBuild = true;
       try {
         texts = jotPhoneTexts(j, opts);
+        if (oneToOne && texts.length) texts = reflectOneToOneTexts(j, opts, texts);
       } finally {
         reflectSplitBuild = false;
       }
@@ -10699,7 +10773,19 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
       keepTop = { top: top - c.top, want: top - c.top, height: c.height, scale: r.height / ((el.closest(".layer") || el).offsetHeight || 1), extra: ((el.closest(".layer") || el).offsetHeight || 0) - el.offsetHeight };
     }
   }
-  const cut = placed && room <= 8 ? 0 : charsThatFit(el, text, room);
+  let cut = placed && room <= 8 ? 0 : charsThatFit(el, text, room);
+  // Build 20 (Founder, 1:1 pagination rule): on a 1:1 page in the shared
+  // layout (今日灵感 / 随手写), 接到下一页 never leaves a single line (or
+  // half a line) of the answer behind: fewer than two full lines here → the
+  // whole answer goes on to the next page (the question, photo and voice stay).
+  let moveAll = false;
+  if (cut > 0 && cut < text.length && key === "title" && placed && here?.promptSpot && Ratio.ratioKey(here) === "1:1" && (visualLayers(here).length || (here.layers || []).some((l) => l.kind === "audio"))) {
+    const lh = parseFloat(getComputedStyle(el).lineHeight) || 0;
+    if (lh > 0 && wordsHeight(el, text.slice(0, cut).replace(/\s+$/, "")) < lh * 1.95) {
+      cut = 0;
+      moveAll = true;
+    }
+  }
   // The cut words' height, to put the shorter box's centre where its top stays.
   if (keepTop && cut > 0 && cut < text.length) keepTop.y = Math.round(((keepTop.top + (wordsHeight(el, text.slice(0, cut).replace(/\s+$/, "")) + keepTop.extra) * keepTop.scale / 2) / keepTop.height) * 10000) / 100;
   // Round 7 (CAP-207): a page that only carries on the words was measured as
@@ -10736,7 +10822,7 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
       return requestAnimationFrame(() => continueAlong(here, placed, made));
     }
   }
-  if (cut <= 0 || cut >= text.length) return made ? continueAlong(here, placed, made) : ((continueStart = null), toast(t("words.cannotSplit")));
+  if ((cut <= 0 && !moveAll) || cut >= text.length) return made ? continueAlong(here, placed, made) : ((continueStart = null), toast(t("words.cannotSplit")));
   // QA r4 (CAP-155): many words typed into a page's name line. What does not
   // fit there goes to the start of the same page's words (the name stays a
   // name), and those words then carry on page after page as usual. Before,
@@ -18178,7 +18264,13 @@ let autoBackupWaiter = null;
 const icloudWaits = new Map();
 const icloudShell = () => Boolean(window.capidayFiles?.icloud && window.webkit?.messageHandlers?.capidayICloud);
 const ICLOUD_AUTO_PREFIX = "Capiday-Backup-Auto-"; // CAP-303 (Build 20 on)
-const isAutoBackupName = (name) => /^Capiday-(Backup-)?Auto-/.test(String(name || ""));
+// N1 (Founder, Build 20): "Capiday-Backup-AutoHold-…" is an automatic backup
+// made while the App had not yet confirmed a restore's new epoch. It is a
+// normal, complete backup, but its name keeps it off this install's own list
+// (the shell lists only "Capiday-Backup-Auto-…"), so it is never tidied and
+// never counts among the newest kept. Backup fails safe; cleanup fails closed.
+const ICLOUD_HOLD_PREFIX = "Capiday-Backup-AutoHold-";
+const isAutoBackupName = (name) => /^Capiday-(Backup-)?Auto(Hold)?-/.test(String(name || ""));
 const icloudAutoOn = () => readKey(ICLOUD_AUTO_KEY) !== "0";
 const readJSONKey = (key) => {
   try {
@@ -18192,7 +18284,9 @@ function icloudAsk(cmd, extra = {}) {
     const id = crypto.randomUUID();
     icloudWaits.set(id, resolve);
     try {
-      window.webkit.messageHandlers.capidayICloud.postMessage({ cmd, id, ...extra });
+      // While a new epoch is not confirmed, the App tidies nothing (N1).
+      const hold = cmd === "status" && readKey(ICLOUD_LINEAGE_KEY) ? { hold: true } : {};
+      window.webkit.messageHandlers.capidayICloud.postMessage({ cmd, id, ...hold, ...extra });
     } catch {
       icloudWaits.delete(id);
       return resolve({ ok: false, err: "bridge" });
@@ -18268,12 +18362,11 @@ async function refreshICloud() {
 }
 async function runICloudBackup({ manual = false } = {}) {
   if (!icloudShell() || icloudBusy) return;
-  if (readKey(ICLOUD_LINEAGE_KEY) && !(await icloudNewLineage())) {
-    // The App has not confirmed the restore's new epoch yet: no backup now.
-    writeKey(ICLOUD_STATE_KEY, JSON.stringify({ state: "failed", err: "lineage", at: new Date().toISOString() }));
-    if (manual) toast(t("icloud.failed"));
-    return;
-  }
+  // N1 (Founder, Build 20): backing up and tidying are separate decisions.
+  // If the App has not confirmed a restore's new epoch, the backup is still
+  // made and uploaded, but under a name that keeps it off the own list, and
+  // the App tidies nothing (status carries `hold`).
+  const hold = !!readKey(ICLOUD_LINEAGE_KEY) && !(await icloudNewLineage());
   if (busyMedia) return manual ? toast(t("media.busy")) : undefined;
   if (backupRunning) return manual ? toast(t("bk2.busy")) : undefined;
   const info = await icloudAsk("status");
@@ -18306,7 +18399,7 @@ async function runICloudBackup({ manual = false } = {}) {
     // CAP-303 · Round 11: "Capiday-Backup-Auto-…" (was "Capiday-Auto-…"): Build 19's
     // clean-up only ever deletes "Capiday-Auto-…", so it can't delete these;
     // Build 19 still lists and restores them. Same file, same folder.
-    const name = `${ICLOUD_AUTO_PREFIX}${dateKey(now)}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}.capiday`;
+    const name = `${hold ? ICLOUD_HOLD_PREFIX : ICLOUD_AUTO_PREFIX}${dateKey(now)}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}.capiday`;
     // The app's "saved / failed" is listened for before the file is finished;
     // the 5-minute limit counts from when it is handed over (a large streamed
     // backup takes longer than that to write).
@@ -18346,7 +18439,7 @@ async function runICloudBackup({ manual = false } = {}) {
       writeKey(ICLOUD_STATE_KEY, JSON.stringify({ state: "saved", at }));
       // A complete backup in iCloud counts as a backup (the reminder rests).
       if (made.manifest.complete) writeKey(BACKUP_AT_KEY, dateKey());
-      logEvent("icloud_backup", { stage: "saved", kind: manual ? "manual" : "auto", size: Math.round(made.blob.size / 1048576) });
+      logEvent("icloud_backup", { stage: "saved", kind: manual ? "manual" : "auto", size: Math.round(made.blob.size / 1048576), ...(hold ? { hold: 1 } : {}) });
       if (manual) toast(t("icloud.saved"));
     } else {
       writeKey(ICLOUD_STATE_KEY, JSON.stringify({ state: result.status === "unavailable" ? "unavailable" : "failed", at, err: result.err || result.status }));

@@ -183,6 +183,48 @@ final class OwnBackupsTests: XCTestCase {
         XCTAssertEqual(CapidayBackupHeader.info(of: incomplete), .init(backupId: "00000000-0000-4000-8000-000000000002", complete: false))
     }
 
+    // N1: backups whose upload failed (or is still going) never count among
+    // the newest kept: 3 newer uploaded ones must exist before one is deleted.
+    func testOnlyUploadedBackupsCountTowardTheOnesKept() {
+        var (list, own) = ownList(days: 5)
+        // 12-06, 12-07 written later; 12-06's upload failed, 12-07 uploaded
+        for (d, up) in [("2026-12-06", false), ("2026-12-07", true)] {
+            list.add(name: name(d), backupId: id(name(d)), at: "x")
+            own.append(item(d, uploaded: up))
+        }
+        let gone = Set(list.toDelete(own, token: token, headerId: id))
+        // uploaded, newest first: 12-07, 12-05, 12-04 → only 12-01..12-03 may go
+        XCTAssertFalse(gone.contains(name("2026-12-04")))
+        XCTAssertFalse(gone.contains(name("2026-12-06")))
+        XCTAssertTrue(gone.isSubset(of: (1...3).map { name(String(format: "2026-12-%02d", $0)) }))
+        XCTAssertEqual(own.filter { $0.uploaded && !gone.contains($0.name) }.count >= 3, true)
+    }
+
+    // N1: a backup made while the new epoch was unconfirmed ("AutoHold") never
+    // joins the list and is never deleted.
+    func testHoldBackupsNeverJoinTheListNorAreDeleted() {
+        var (list, own) = ownList(days: 8)
+        let hold = "Capiday-Backup-AutoHold-2026-12-09-2100.capiday"
+        XCTAssertFalse(CapidayBackupRetention.isOwnAutoName(hold))
+        XCTAssertTrue(CapidayBackupRetention.isAuto(hold), "the shell still saves it as an automatic backup")
+        XCTAssertTrue(CapidayBackupWriter.validName(hold))
+        // Build 19's rule (legacy prefix only) never deletes it either
+        XCTAssertFalse(CapidayBackupRetention.toDelete((0..<12).map { .init(name: "Capiday-Backup-AutoHold-2026-12-\(String(format: "%02d", $0 + 1))-2100.capiday", date: "2026-12-\(String(format: "%02d", $0 + 1))T21:00:00Z", uploaded: true) }).contains { $0.hasPrefix("Capiday-Backup-AutoHold-") })
+        list.add(name: hold, backupId: "id-hold", at: "x")
+        XCTAssertFalse(list.entries.contains { $0.name == hold })
+        own.append(.init(name: hold, date: "2026-12-09T21:00:00Z", uploaded: true))
+        XCTAssertFalse(list.toDelete(own, token: token, headerId: { _ in "id-hold" }).contains(hold))
+    }
+
+    // Build 20 (Founder decision 6): automatic clean-up is off; the rule
+    // above is kept and tested for a later build.
+    func testBuild20DeletesNothingAutomatically() {
+        let (list, own) = ownList(days: 30)
+        XCTAssertFalse(CapidayOwnBackups.automaticCleanupEnabled)
+        XCTAssertFalse(list.toDelete(own, token: token, headerId: id).isEmpty, "the rule itself would tidy")
+        XCTAssertEqual(list.toDeleteNow(own, token: token, headerId: id), [])
+    }
+
     // The header reader, on the synthetic fixture the JS writer made.
     func testHeaderReaderReadsTheBackupId() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "synthetic-small", withExtension: "capiday", subdirectory: "Fixtures"))

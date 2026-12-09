@@ -48,6 +48,8 @@ const state = (title, media = []) => ({
   const small = await C.buildCapiday(state("构建 20 做的备份（合成）"), async () => null, { version: "10.134", platform: "ios" });
   files["Capiday-Backup-Auto-2026-12-09-2100.capiday"] = path.join(dir, "small.capiday");
   fs.writeFileSync(files["Capiday-Backup-Auto-2026-12-09-2100.capiday"], Buffer.from(await small.blob.arrayBuffer()));
+  // N1 (Build 20): a backup made while a restore's new epoch was unconfirmed
+  files["Capiday-Backup-AutoHold-2026-12-09-2130.capiday"] = files["Capiday-Backup-Auto-2026-12-09-2100.capiday"];
   if (VIDEO) {
     const bytes = fs.readFileSync(VIDEO);
     const big = await C.buildCapiday(state("构建 20 的大视频（合成）", [{ id: "v1", kind: "video", name: "合成视频", mime: "video/mp4", source: `media:${uuid(9)}` }]), async (id) => (id === uuid(9) ? { blob: new Blob([bytes], { type: "video/mp4" }), mime: "video/mp4", kind: "video" } : null), { version: "10.134", platform: "ios" });
@@ -118,7 +120,7 @@ const state = (title, media = []) => ({
     let { context, page, errors } = await open();
     await restoreSheet(page);
     const rows = await page.locator('#choose-dialog [data-action="icloud-pick"]').allInnerTexts();
-    check("1 Build 19 lists the Build 20 backups named Capiday-Backup-Auto-…", rows.length === listing.length, JSON.stringify(rows));
+    check("1 Build 19 lists the Build 20 backups named Capiday-Backup-Auto-… and …-AutoHold-…", rows.length === listing.length, JSON.stringify(rows));
     await page.locator('#choose-dialog [data-action="icloud-pick"][data-name="Capiday-Backup-Auto-2026-12-09-2100.capiday"]').click();
     const cont = await page.waitForSelector('#choose-dialog[open] [data-action="restore-continue"]', { timeout: 30000 }).then(() => true, () => false);
     if (cont) {
