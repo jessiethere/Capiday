@@ -211,7 +211,8 @@ flowchart LR
 
 1. 所有新字段都是可选的（`originalRef`、`skin`、`peaks` 都是这样处理的）；Swift 模型同步加可选字段。
 2. 不重写旧记录：只有用户修改过的页面才会写入新字段。
-3. 增加新的存储结构时（变更日志、媒体元数据索引），只**新增**对象存储，不修改现有的 `kv` 和 `media`；数据库版本升级时 `onupgradeneeded` 只做新建，不做迁移。
+3. ~~增加新的存储结构时（变更日志、媒体元数据索引），只**新增**对象存储，不修改现有的 `kv` 和 `media`；数据库版本升级时 `onupgradeneeded` 只做新建，不做迁移。~~（2026-12-08 第 11 轮按 Founder 批准改为下一条：升级现有库的版本会让构建 19 及以前打开时报 `VersionError`、整本手帐读不出来，降级不安全。）
+   **现行规则（2026-12-08 Founder 批准）**：不升级 `little-days-meta`、`little-days-media` 的数据库版本（保持 1），不修改现有的 `kv` 和 `media` 表结构；需要新的持久化时，先写架构说明、经 Founder 批准，再用现有 `kv` 表的新键（第一例：`little-days.import-draft`，多日导入草稿，见 `docs/IMPORT_DRAFTS.md`；不能以 `little-days.v1.` 开头）或新的独立库。本次批准只覆盖 `little-days.import-draft` 这一条。
 4. 任何「清理」都分两步：先标记，显示给用户，再执行；而且要以有可以验证的备份为前提。
 5. `schemaVersion` 继续是 1，直到出现真正不兼容的变化。届时引入迁移框架：迁移前快照、迁移后校验、失败回退（见发布审查 P0-3）。
 

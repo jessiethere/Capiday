@@ -5,7 +5,7 @@ import { escapeHTML as esc } from "./personal-ui.mjs";
 import { isShape } from "./shapes.mjs";
 import { cropView } from "./crop.mjs";
 import { captionFit } from "./story-style.mjs";
-import { boundText, boundMarks, isFolio } from "./scrapbook-layout.mjs";
+import { boundText, boundMarks, isFolio, inkOnDark } from "./scrapbook-layout.mjs";
 import { richHTML } from "./rich-text.mjs";
 import { skinOf, clock } from "./voice-skin.mjs";
 import { liveShown, liveAttrs, liveBadgeHTML } from "./live-photo.mjs";
@@ -219,7 +219,8 @@ export function layerHTML(layer, ctx, options = {}) {
       if (layer.bind && !words && (readOnly || layer.bind === "date")) return "";
       if (isFolio(layer) && options.page && !folioClear(originalOf(options.page.backdrop), aspectOf(ratioKey(options.page)), layer)) return "";
       classes += ` text-layer${layer.bind ? " bound-text" : ""}${layer.chip ? " chip-text" : ""}${isFolio(layer) ? " folio-layer" : ""}`;
-      extraStyle = `;${textCSS({ size: layer.fontSize, color: layer.color, weight: layer.weight, spacing: layer.spacing }, layer.fontId || defaultFont, 16, catalog)};text-align:${["left", "center", "right"].includes(layer.align) ? layer.align : "left"}${/^#[0-9a-f]{6}$/i.test(layer.chip || "") ? `;--chip:${layer.chip}` : ""}`;
+      const onDark = !layer.chip && options.page && backdropOf(options.page, ctx)?.dark;
+      extraStyle = `;${textCSS({ size: layer.fontSize, color: onDark ? inkOnDark(layer.color) : layer.color, weight: layer.weight, spacing: layer.spacing }, layer.fontId || defaultFont, 16, catalog)};text-align:${["left", "center", "right"].includes(layer.align) ? layer.align : "left"}${/^#[0-9a-f]{6}$/i.test(layer.chip || "") ? `;--chip:${layer.chip}` : ""}`;
       // V10.51: an empty box being written shows a soft hint (a new box starts empty).
       const hint = !words ? (layer.bind ? t("story.linePlaceholder") : readOnly ? "" : t("layer.placeholder")) : "";
       inner = `<span class="layer-text" data-inline-layer="${esc(layer.id)}"${layer.bind ? ` data-bind="${esc(layer.bind)}"` : ""}${hint ? ` data-placeholder="${esc(hint)}"` : ""}>${rich(words, layer.bind ? boundMarks(layer, options.page, words) : layer.marks)}</span>`;

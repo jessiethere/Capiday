@@ -55,7 +55,7 @@ const shots = process.env.SHOTS_DIR || "";
     };
 
     // 1. Home → 手绘: a blank board left with 完成 adds no layer (a page is ready first).
-    await page.locator('[data-action="today-draw"]').first().tap();
+    await require("./signed-in.cjs").homeStart(page, "today-draw");
     await page.waitForSelector("#draw-dialog[open] .draw-canvas");
     // V10.81: the safe area belongs to the dialog box (one owner for every
     // full-screen editor, tests/v185 measures it); the bar has only its own padding.

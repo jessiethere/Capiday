@@ -162,7 +162,10 @@ test("CAP-120 (QA r4 N2): a page the App laid out keeps its layout for the way b
 });
 
 test("CAP-156 / CAP-155 (QA r4): a break before the cut is kept; words past a name line go on in the words (code checks)", () => {
-  assert.match(app, /const join = \/\\n\/\.test\(\(\/\\s\*\$\/\.exec\(text\.slice\(0, cut\)\)/);
+  // Round 11 (QA-R10D-4): the white space on both sides of the cut (a break
+  // just before it included) is kept exactly; the join ends at the last break.
+  assert.match(app, /const gap = text\.slice\(kept\.length, cut\) \+/);
+  assert.match(app, /const join = nl >= 0 \? gap\.slice\(0, nl \+ 1\) : gap;/);
   assert.match(app, /if \(key === "title" && !placed\) \{/);
 });
 

@@ -59,6 +59,10 @@ const STATES = {
   video: () => [page("vd1", { media: [{ id: "c2", kind: "video", name: "合成视频", mime: "video/mp4", duration: 12, source: "media:none-r11v", poster: "photo:starry-lake" }], layers: [{ id: "vl", kind: "video", text: "", clipId: "c2", x: 50, y: 50, w: 70, h: 40, scale: 1, rotation: 0 }] })],
   prompt: () => [page("pr1", { title: "合成：想念外婆做的汤。", prompt: { id: "q-r11", text: "今天有什么让你想起了家？" }, promptSpot: { y: 20, rule: 24 }, layers: [title("pr1", "合成：想念外婆做的汤。")] })],
   long: () => [page("lg1", { title: "", layers: [text("lg1-w", LONG), photo("lg1-ph", "photo:golden-field")] })],
+  // Round 11 (functional QA N2): a library picture (云海) as the background is paper, not a photo
+  bg: () => [page("bg1", { title: "合成：海边。", backdrop: "photo:cloud-sea", layers: [title("bg1", "合成：海边。"), photo("bg1-a", "photo:cherry-blossom")] })],
+  // Round 11 (visual QA F2): a quick page (its words kept in its title) with line breaks
+  quick: () => [page("qk1", { title: "合成：早上去菜市场，买了番茄和鸡蛋。\n回家做了番茄炒蛋，味道刚刚好。\n下午睡了一会儿。", promptSpot: { y: 20, rule: 24 }, layers: [title("qk1", "合成：早上去菜市场，买了番茄和鸡蛋。\n回家做了番茄炒蛋，味道刚刚好。\n下午睡了一会儿。")] })],
 };
 async function open(browser, { lang = "zh-CN", w = 390, h = 844, state = "one" } = {}) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: IPHONE, locale: lang });
@@ -110,7 +114,7 @@ const tag = (w, h) => `${w}x${h}`;
         for (const st of Object.keys(STATES)) {
           const L = `S ${lang.slice(0, 2)} ${tag(w, h)} ${st}`;
           // the full set at 390; the other widths: every state in Chinese, three in English
-          if (w !== 390 && lang === "en" && !["one", "voice", "long"].includes(st)) continue;
+          if (w !== 390 && lang === "en" && !["one", "voice", "long", "quick"].includes(st)) continue;
           try {
             const { context, page: p, errors } = await open(browser, { lang, w, h, state: st });
             const before = await p.evaluate(() => localStorage.getItem("little-days.v1"));
@@ -160,6 +164,9 @@ const tag = (w, h) => `${w}x${h}`;
                   qr: card?.querySelector(".ts-q") ? JSON.stringify([card.querySelector(".ts-q").getBoundingClientRect(), card.querySelector(".ts-words, .ts-title")?.getBoundingClientRect(), card.querySelector(".ts-words, .ts-title")?.className]) : "",
                   qAbove: card?.querySelector(".ts-q") && card.querySelector(".ts-words, .ts-title") ? card.querySelector(".ts-q").getBoundingClientRect().bottom <= card.querySelector(".ts-words, .ts-title").getBoundingClientRect().top + 1 : null,
                   words: card?.querySelector(".ts-words")?.innerText || "",
+                  wordsWs: card?.querySelector(".ts-words") ? getComputedStyle(card.querySelector(".ts-words")).whiteSpace : "",
+                  wordsLines: card?.querySelector(".ts-words") ? Math.round(card.querySelector(".ts-words").getBoundingClientRect().height / parseFloat(getComputedStyle(card.querySelector(".ts-words")).lineHeight)) : 0,
+                  hasTitle: !!card?.querySelector(".ts-title"),
                   wordsHtml: card?.querySelector(".ts-words")?.textContent || "",
                 };
               });
@@ -176,7 +183,9 @@ const tag = (w, h) => `${w}x${h}`;
               if (st === "video") check(`${L}: video: its cover and ▶, nothing playing on Home`, info.play && info.video === 0, JSON.stringify(info));
               if (st === "prompt") check(`${L}: 今日灵感: the question above the answer`, /想起了家/.test(info.q) && info.qAbove === true, JSON.stringify(info));
               if (st === "long") check(`${L}: long words: cut by characters with …, line breaks kept, never rewritten`, /…$/.test(info.wordsHtml.trim()) && info.wordsHtml.includes("\n") && LONG.startsWith(info.wordsHtml.trim().replace(/…$/, "")), JSON.stringify(info.wordsHtml));
-              if (st !== "none" && info.kind) check(`${L}: the card's look follows the content (${info.kind})`, ({ one: "words", many: "photo", voice: "voice", photo: "photo-words", video: "video", prompt: "prompt", long: "photo-words" })[st] === info.kind, info.kind);
+              if (st === "quick") check(`${L}: a quick page's words: as words (not a bold two-line heading), every line break kept, all 3 lines shown`, !info.hasTitle && /pre-line|pre-wrap/.test(info.wordsWs) && (info.wordsHtml.match(/\n/g) || []).length === 2 && info.wordsLines >= 3 && info.wordsHtml.includes("下午睡了一会儿。"), JSON.stringify({ t: info.hasTitle, ws: info.wordsWs, lines: info.wordsLines, w: info.wordsHtml }));
+              if (st === "prompt") check(`${L}: 今日灵感: the whole short answer is shown (not cut)`, info.wordsHtml.trim() === "合成：想念外婆做的汤。", JSON.stringify(info.wordsHtml));
+              if (st !== "none" && info.kind) check(`${L}: the card's look follows the content (${info.kind})`, ({ quick: "words", one: "words", many: "photo", voice: "voice", photo: "photo-words", video: "video", prompt: "prompt", long: "photo-words" })[st] === info.kind, info.kind);
               check(`${L}: no page errors`, !errors.length, errors.join(" | "));
             }
             await context.close();
@@ -184,6 +193,51 @@ const tag = (w, h) => `${w}x${h}`;
             check(`${L} stopped: ` + e.message.split("\n")[0], false);
           }
         }
+
+  // ---- N · Round 11 (functional QA N2): the card's line counts the person's
+  // photos only — not a library picture used as the background ----
+  if (!OLD && (!ONLY || ONLY.includes("N")))
+    for (const lang of ["zh-CN", "en"]) {
+      try {
+        const { context, page: p, errors } = await open(browser, { lang, state: "bg" });
+        const line = await p.locator(".v9-today .hs-title small").first().innerText().catch(() => "");
+        check(`N ${lang.slice(0, 2)}: 1 page with 1 photo on 云海 → "${line}" (the background picture not counted)`, lang === "en" ? /1 page/.test(line) && /\b1 photo\b/.test(line) : /1 页/.test(line) && /1 张照片/.test(line), line);
+        check(`N ${lang.slice(0, 2)}: no page errors`, !errors.length, errors.join(" | "));
+        await context.close();
+      } catch (e) {
+        check(`N ${lang.slice(0, 2)} stopped: ` + e.message.split("\n")[0], false);
+      }
+    }
+
+  // ---- K · Round 11 (visual QA F3): with Captain on, Captain (the existing
+  // art, small) sits with the card, at its foot ----
+  if (!OLD && (!ONLY || ONLY.includes("K")))
+    for (const lang of ["zh-CN", "en"]) {
+      const L = `K ${lang.slice(0, 2)}`;
+      try {
+        const { context, page: p, errors } = await open(browser, { lang, state: "one" });
+        await p.evaluate(() => {
+          const s = JSON.parse(localStorage.getItem("little-days.v1"));
+          s.keeper = { ...(s.keeper || {}), enabled: true };
+          localStorage.setItem("little-days.v1", JSON.stringify(s));
+        });
+        await p.reload();
+        await p.waitForSelector(".hero");
+        await p.waitForTimeout(500);
+        const c = await p.evaluate(() => {
+          const card = document.querySelector(".v9-today .ts-card");
+          const cap = card?.querySelector(".ts-foot .ts-captain");
+          const r = cap?.getBoundingClientRect();
+          const cr = card?.getBoundingClientRect();
+          return { in: !!cap, w: r?.width || 0, h: r?.height || 0, inside: r && cr ? r.left >= cr.left && r.right <= cr.right && r.top >= cr.top && r.bottom <= cr.bottom : false, img: !!cap?.querySelector("img, svg") };
+        });
+        check(`${L}: Captain on: Captain is in the card's foot, small (≤ 48 pt), the existing art`, c.in && c.inside && c.w <= 48 && c.h <= 48 && c.img, JSON.stringify(c));
+        check(`${L}: no page errors`, !errors.length, errors.join(" | "));
+        await context.close();
+      } catch (e) {
+        check(`${L} stopped: ` + e.message.split("\n")[0], false);
+      }
+    }
 
   // ---- Q · the four quick ways ----
   if (!OLD && (!ONLY || ONLY.includes("Q")))

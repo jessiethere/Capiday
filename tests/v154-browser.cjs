@@ -33,7 +33,7 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
       await page.goto(base);
       await page.waitForSelector(".hero");
       const open = async () => {
-        await page.locator('[data-action="today-draw"]').tap();
+        await require("./signed-in.cjs").homeStart(page, "today-draw");
         await page.waitForSelector("#draw-dialog[open] .draw-canvas");
         await page.waitForTimeout(250);
       };

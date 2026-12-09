@@ -95,7 +95,7 @@ async function seed(page, fill) {
   await page.waitForSelector(".hero");
 }
 async function pickPhotos(page, names) {
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="today-photos"]').first().tap()]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), require("./signed-in.cjs").homeStart(page, "today-photos")]);
   await chooser.setFiles(photos(...names));
 }
 const sheetOpen = (page) => page.locator("#choose-dialog[open] .book-pick").count();
@@ -153,7 +153,7 @@ async function openBook(page, id) {
       check("C · 关掉后仍然什么都没写", !s.drafts[today] && dayOf(s, today).moments.length === 1);
       let picker = false;
       page.once("filechooser", () => (picker = true));
-      await page.locator('[data-action="today-photos"]').first().tap();
+      await require("./signed-in.cjs").homeStart(page, "today-photos");
       await page.waitForSelector("#choose-dialog[open] .book-pick");
       await page.waitForTimeout(300);
       check("C · 再点照片手帐：同样 2 张照片回来，不重新选照片", (await page.locator(".bp-photos img").count()) === 2 && !picker);
@@ -358,7 +358,7 @@ async function openBook(page, id) {
       await second.page.evaluate(() => document.querySelector("#form-dialog").close());
       await second.page.waitForTimeout(400);
       check("没有手帐：取消新建，照片还在（提示）", /2 张照片还在/.test(await second.page.locator("#toast").innerText()) && (await storyOpen(second.page)) === 0);
-      await second.page.locator('[data-action="today-photos"]').first().tap();
+      await require("./signed-in.cjs").homeStart(second.page, "today-photos");
       await second.page.waitForSelector("#form-dialog[open]");
       await second.page.locator('#form-dialog input[name="title"]').fill("新手帐C");
       await second.page.locator('#form-dialog button[type="submit"]').first().click();

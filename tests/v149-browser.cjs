@@ -36,7 +36,7 @@ const photo = (n) => `${__dirname}/../Packages/LittleDaysCore/Sources/LittleDays
     await page.waitForSelector(".hero");
 
     // 1. A story; the words sheet shows the real page live at its top.
-    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="today-photos"]').first().tap()]);
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), require("./signed-in.cjs").homeStart(page, "today-photos")]);
     await chooser.setFiles(["frost", "bouquet", "corner-cafe"].map(photo));
     await page.waitForSelector('[data-action="story-save"]');
     await page.locator('.qe-tools [data-action="story-text"]').tap();

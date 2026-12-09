@@ -112,7 +112,7 @@ function checkPage({ photos, texts }, where) {
       for (const c of CASES) {
         await page.locator('#navigation [data-page="home"]').tap().catch(() => {});
         await page.waitForSelector(".hero");
-        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="today-photos"]').first().tap()]);
+        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), require("./signed-in.cjs").homeStart(page, "today-photos")]);
         await chooser.setFiles(c.files);
         await page.waitForSelector('[data-action="story-save"]');
         if (c.title || c.caps || c.font) {

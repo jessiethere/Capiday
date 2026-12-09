@@ -10486,7 +10486,7 @@ dialog h2,
 .quick-continue {
   display: block;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px; /* Round 11 (visual QA F9): was 40 */
   margin-top: 8px;
   border: 0;
   background: none;
@@ -21639,7 +21639,7 @@ body.typing:not(.typing-dialog) .ctx-caption {
 .quick-also button {
   flex: 1;
   min-width: 0;
-  min-height: 40px;
+  min-height: 44px; /* Round 11 (visual QA F9): was 40 */
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -33625,6 +33625,43 @@ button[data-action="greeting-name"]::after {
   flex: 1 1 auto;
   min-width: 0;
 }
+/* Round 11 (QA-R10-2): the new journal's name in its import draft; a draft
+   that could not be kept says so; the sheet about an unfinished import. */
+.mem-draft-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: block;
+}
+.mem-draft-title input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--c-fffdf8, #fffdf8);
+  font: 600 16px var(--ui-sans);
+  color: var(--ink);
+}
+.mem-draft-unsaved {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--c-f6e9e4, #f6e9e4);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.mem-draft-sheet > p {
+  margin: 4px 0 14px;
+  line-height: 1.5;
+}
+.mem-draft-sheet > button + button {
+  margin-top: 8px;
+}
+.mem-draft-resume > .text-button {
+  min-height: 44px;
+}
 .mem-append-sum dd .text-button {
   flex: none;
   min-height: 36px;
@@ -34201,6 +34238,20 @@ button[data-action="greeting-name"]::after {
 .backdrop-picker .bg-panel[hidden] {
   display: none;
 }
+/* Round 11 (visual QA F1, P1): the picker never grows wider than the sheet.
+   Its rows scroll sideways inside a tab's panel; the panel (not a scroll box
+   itself) took the width of its widest row (436 – 724 pt), so the whole
+   sheet ran past a 375 / 390 screen on 纯色 / 渐变 / 图片 (most in English). */
+.backdrop-picker {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
+}
+.backdrop-picker > *,
+.backdrop-picker .bg-panel {
+  min-width: 0;
+  max-width: 100%;
+}
 .backdrop-picker .bg-tab-note {
   margin: 4px 2px 10px;
   font-size: 12px;
@@ -34407,4 +34458,14 @@ button[data-action="greeting-name"]::after {
   padding: 0 4px;
   font: 500 13px/1 var(--ui-sans);
   color: var(--sageDeep);
+}
+/* Round 11 (functional QA N1, P1): on a dark background (墨夜蓝 and the other
+   scenes marked dark) the question and its rule are light too; the words'
+   own dark ink is drawn light by canvas.mjs (inkOnDark), the stored colour unchanged. */
+.journal-canvas.dark-backdrop .canvas-prompt,
+.journal-canvas.dark-backdrop .canvas-prompt.is-reflect {
+  color: #d6cec0;
+}
+.journal-canvas.dark-backdrop .canvas-prompt-rule {
+  border-top-color: rgba(244, 239, 230, 0.35);
 }

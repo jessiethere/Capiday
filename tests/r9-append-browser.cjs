@@ -53,6 +53,22 @@ const fire = (page, action, data = {}) =>
 const raw = (page) => page.evaluate(() => localStorage.getItem("little-days.v1"));
 const stored = async (page) => JSON.parse(await raw(page));
 const importSession = (page) => page.evaluate(() => localStorage.getItem("little-days.memory-import"));
+// Round 11 (QA-R10-2, Founder 2026-12-08): the preview is kept as the import
+// draft (little-days-meta → kv → little-days.import-draft) until 加进 or 不导入了.
+const draftKV = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const r = indexedDB.open("little-days-meta", 1);
+        r.onsuccess = () => {
+          const q = r.result.transaction("kv").objectStore("kv").get("little-days.import-draft");
+          q.onsuccess = () => {
+            r.result.close();
+            resolve(typeof q.result === "string" ? JSON.parse(q.result) : null);
+          };
+        };
+      }),
+  );
 // Everything of the journal except the new pages: books and every page that
 // was there (keys sorted: a save may write a page's fields in another order).
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
@@ -173,7 +189,9 @@ async function toPreview(page, book, files) {
     check("N before 加进: no new or hidden book on the shelf", sPrev.books.length === s0.books.length && !sPrev.books.some((b) => b.memory?.appendTo));
     const media1 = await mediaIds(page);
     const imported = media1.filter((x) => !media0.includes(x));
-    check("N the imported files are listed for clean-up until 加进", imported.length >= trip.length && JSON.parse((await importSession(page)) || "{}").ids?.length >= imported.length, `${imported.length} files`);
+    // Round 11 (QA-R10-2): the files are kept by the draft (not the import session) until 加进.
+    const kept = await draftKV(page);
+    check("N the imported files are kept by the import draft until 加进", imported.length >= trip.length && imported.every((x) => (kept?.preview?.written || []).includes(x)) && !(await importSession(page)), `${imported.length} files`);
     await page.locator('[data-action="memory-append-confirm"]').tap();
     await page.waitForSelector("#phone.in-reader", { timeout: 15000 });
     await wait(page, 800);
@@ -246,18 +264,20 @@ async function toPreview(page, book, files) {
     check("C cancelled: the journal exactly as it was", fingerprint(s1) === fingerprint(s0) && allIds(s1).size === allIds(s0).size);
     check("C the imported files are gone, nothing else", media1.length === media0.length && media0.every((x) => media1.includes(x)), `${media0.length} → ${media1.length}`);
     check("C nothing left to clean up; back at the start", !(await importSession(page)) && (await page.locator(".mem-start").count()) === 1);
-    // ‹ in the preview asks too; 继续看 keeps the preview.
+    // Round 11 (QA-R10-2): ‹ keeps the preview as the draft (nothing
+    // written); 继续整理 brings it back; 不导入了 then removes it and its files.
     await toPreview(page, BOOKS.A, tripB);
     await page.locator('.mem-append [data-action="memory-close"]').tap();
-    await page.waitForSelector("#confirm-dialog[open]");
-    await page.locator("#confirm-cancel").tap();
-    await wait(page, 500);
-    check("C ‹ asks first; 继续看 keeps the preview", (await page.locator(".mem-append").count()) === 1);
-    await page.locator('.mem-append [data-action="memory-close"]').tap();
+    await wait(page, 600);
+    check("C ‹ keeps the draft (nothing written, its files kept)", fingerprint(await stored(page)) === fingerprint(s0) && (await draftKV(page))?.status === "editing" && (await mediaIds(page)).length > media0.length);
+    await H.openStudio(page);
+    await page.locator('.mem-draft-resume [data-action="memory-draft-open"]').tap();
+    await page.waitForSelector(".mem-append");
+    await page.locator('[data-action="memory-append-cancel"]').tap();
     await page.waitForSelector("#confirm-dialog[open]");
     await page.locator("#confirm-ok").tap();
     await wait(page, 1200);
-    check("C ‹ then 不要了: nothing written, files gone", fingerprint(await stored(page)) === fingerprint(s0) && (await mediaIds(page)).length === media0.length);
+    check("C 继续整理 then 不导入了: nothing written, files gone, no draft", fingerprint(await stored(page)) === fingerprint(s0) && (await mediaIds(page)).length === media0.length && !(await draftKV(page)));
     check("C no page errors", !errors.length, errors.join(" | "));
     await context.close();
   } catch (e) {
@@ -274,9 +294,15 @@ async function toPreview(page, book, files) {
     await page.waitForSelector(".hero");
     await wait(page, 2500);
     const s1 = await stored(page);
-    check("Q closed during the preview: the journal as it was; the imported files cleaned up at the start", fingerprint(s1) === fingerprint(s0) && (await mediaIds(page)).length === media0.length && !(await importSession(page)), `${media0.length} → ${(await mediaIds(page)).length}`);
+    // Round 11 (QA-R10-2): the preview is kept as the draft: nothing in the
+    // journal, its files kept (not tidied away), continued from 多日导入.
+    const kept = await draftKV(page);
+    check("Q closed during the preview: the journal as it was; the draft and its files kept for later", fingerprint(s1) === fingerprint(s0) && kept?.status === "editing" && (await mediaIds(page)).length > media0.length && !(await importSession(page)), `${media0.length} → ${(await mediaIds(page)).length}`);
     // Closed right after 加进 (the write is one step: all or nothing).
-    await toPreview(page, BOOKS.A, tripB);
+    await H.openStudio(page);
+    await page.locator('.mem-draft-resume [data-action="memory-draft-open"]').tap();
+    await page.waitForSelector(".mem-append");
+    await wait(page, 500);
     const n = await page.locator(".mem-append .mem-page-preview").count();
     await page.evaluate(() => document.querySelector('[data-action="memory-append-confirm"]').click());
     await page.reload();
@@ -287,7 +313,10 @@ async function toPreview(page, book, files) {
     const media2 = await mediaIds(page);
     const refs = [...new Set(JSON.stringify(fresh).match(/media:[a-f0-9-]{36}/g) || [])].map((r) => r.slice(6));
     check(`Q closed right after 加进: all ${n} pages or none, never part (${fresh.length})`, fresh.length === 0 || fresh.length === n, String(fresh.length));
-    check("Q …and the files match: every file a page uses is there; none left over", refs.every((r) => media2.includes(r)) && media2.length === media0.length + refs.length, `${media0.length} + ${refs.length} vs ${media2.length}`);
+    // Round 11: written → the draft finished at the start (no file left
+    // over); not written → still the draft, with its files.
+    const left = await draftKV(page);
+    check("Q …and the files match: every file a page uses is there; none left over (or the draft kept whole)", fresh.length ? refs.every((r) => media2.includes(r)) && media2.length === media0.length + refs.length && !left : left?.status === "editing" && left.preview.written.every((x) => media2.includes(x)), `${media0.length} + ${refs.length} vs ${media2.length} · draft ${left?.status}`);
     check("Q no page errors", !errors.length, errors.join(" | "));
     await context.close();
   } catch (e) {
@@ -342,7 +371,7 @@ async function toPreview(page, book, files) {
     await other.waitForSelector(".hero");
     await wait(other, 3000);
     const media2 = await mediaIds(page);
-    check(`T a second window starting does not tidy away the preview's files (${media1.length - media0.length} imported)`, media1.length > media0.length && media2.length === media1.length && !!(await importSession(page)), `${media0.length} → ${media1.length} → ${media2.length}`);
+    check(`T a second window starting does not tidy away the preview's files (${media1.length - media0.length} imported)`, media1.length > media0.length && media2.length === media1.length && Boolean((await importSession(page)) || (await draftKV(page))), `${media0.length} → ${media1.length} → ${media2.length}`);
     await other.close();
     await page.locator('[data-action="memory-append-confirm"]').tap();
     await page.waitForSelector("#phone.in-reader", { timeout: 15000 });
@@ -364,7 +393,8 @@ async function toPreview(page, book, files) {
     const media0 = await mediaIds(page);
     await toPreview(page, BOOKS.A, tripB);
     // What another window's tidy-up did before round 9: the imported files deleted.
-    const session = JSON.parse(await importSession(page));
+    // Round 11 (QA-R10-2): the files are listed in the draft now.
+    const session = { ids: (await draftKV(page)).preview.written };
     await page.evaluate(
       (ids) =>
         new Promise((resolve) => {
@@ -382,8 +412,14 @@ async function toPreview(page, book, files) {
     const s1 = await stored(page);
     const toast = await page.locator(".toast").innerText().catch(() => "");
     check("L files gone at 加进: nothing added, the journal exactly as it was", fingerprint(s1) === fingerprint(s0), diff(fingerprint(s0), fingerprint(s1)));
-    check("L …the person is told, and starts again", /不在这台设备上/.test(toast) && !(await page.locator(".mem-append").count()), toast);
-    check("L …nothing left over", (await mediaIds(page)).length === media0.length && !(await importSession(page)));
+    // Round 11 (QA-R10-2): the draft stays, the pages that lost a file are
+    // named (left out before confirming); 不导入了 then leaves nothing over.
+    check("L …the person is told which pages; 加进 waits", /不在这台设备上/.test(toast) && (await page.locator(".mem-draft-lost").count()) === 1 && (await page.locator('[data-action="memory-append-confirm"]').isDisabled()), toast);
+    await page.locator('[data-action="memory-append-cancel"]').tap();
+    await page.waitForSelector("#confirm-dialog[open]");
+    await page.locator("#confirm-ok").tap();
+    await wait(page, 1000);
+    check("L …不导入了: nothing left over", (await mediaIds(page)).length === media0.length && !(await importSession(page)) && !(await draftKV(page)));
     check("L no page errors", !errors.length, errors.join(" | "));
     await context.close();
   } catch (e) {

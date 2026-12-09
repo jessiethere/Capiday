@@ -43,6 +43,18 @@ const bookState = (page) =>
   });
 const readerKeys = (page) => page.evaluate(async () => (await import("./js/pages.mjs")) && null);
 
+const reopenReview = async (page) => {
+  await page.evaluate(() => {
+    const id = JSON.parse(localStorage.getItem("little-days.v1")).books.find((b) => b.memory)?.id;
+    const b = Object.assign(document.createElement("button"), { hidden: true });
+    b.dataset.action = "memory-resume";
+    b.dataset.book = id;
+    document.body.append(b);
+    b.click();
+    b.remove();
+  });
+  await page.waitForSelector(".mem-review");
+};
 (async () => {
   const trip = H.makeTrip("v207", { days: [["2026-11-24", 4], ["2026-11-25", 4], ["2026-11-26", 3]] });
   const browser = await chromium.launch({
@@ -140,11 +152,10 @@ const readerKeys = (page) => page.evaluate(async () => (await import("./js/pages
     await page.locator(".reader-close, [data-action='reader-close']").first().click().catch(() => {});
     await page.goto(base);
     await page.waitForSelector("#navigation");
-    // back to the review page of this (draft) book
+    // back to the review page of this book (Round 11, QA-R10-2: the book is
+    // saved once made — there is no draft book to 继续整理, so it is opened by id)
     await page.locator('#navigation [data-page="books"]').click();
-    await page.locator('.memory-pill[data-action="memory-new"]').tap();
-    await page.locator('[data-action="memory-resume"]').first().tap();
-    await page.waitForSelector(".mem-review");
+    await reopenReview(page);
 
     // M · a short line for one moment
     await page.locator(".mem-page").nth(sp.length + 1).tap();
@@ -247,9 +258,7 @@ const readerKeys = (page) => page.evaluate(async () => (await import("./js/pages
 
     // K · 9:16 → 4:5: paginated again, complete
     await page.locator('#navigation [data-page="books"]').click();
-    await page.locator('.memory-pill[data-action="memory-new"]').tap();
-    await page.locator('[data-action="memory-resume"]').first().tap();
-    await page.waitForSelector(".mem-review");
+    await reopenReview(page);
     await page.locator('[data-action="memory-ratio"][data-ratio="4:5"]').tap();
     await wait(page, 600);
     st = await bookState(page);

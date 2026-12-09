@@ -759,7 +759,11 @@ export function boundText(layer, page) {
     const photo = (page?.layers || []).find((l) => l.id === layer.captionOf);
     return String(photo?.caption || "").trim();
   }
-  let text = String((layer.bind === "time" ? source.time : source.title) || "").trim();
+  // Round 11 (QA-R10D-4): a page's words keep the indent of their first line
+  // (the person's own spaces); only blank lines before and spaces after go.
+  // (Trimmed, the indent was gone from the page, and editing it saved it so.)
+  let text = layer.bind === "time" ? String(source.time || "").trim() : String(source.title || "").replace(/^(?:[ \t\u3000]*\n)+/, "").replace(/\s+$/, "");
+  if (!text.trim()) text = "";
   if (layer.prefix === "time" && source.time && text) text = `${source.time} ${text}`;
   if (layer.bind === "title" && !text && layer.prefix === "time") text = source.time || "";
   if (layer.excerpt && text.length > layer.excerpt) text = `${text.slice(0, layer.excerpt - 1)}…`;
@@ -1105,7 +1109,10 @@ export function sentencePieces(text) {
       next = chars[i + 1];
     const end = /[。！？!?；;…\n]/.test(c) || (c === "." && (next === undefined || /\s/.test(next)));
     if (!end || (next && /[”’」』）)"'。！？!?…]/.test(next))) continue;
-    while (chars[i + 1] && /[ \t\u3000]/.test(chars[i + 1])) cur += chars[++i];
+    // Round 11 (QA-R10D-4): the spaces after a line break are the next
+    // line's indent, typed by the person: they start the next piece (so a
+    // page that starts there starts with them, and they are measured there).
+    if (c !== "\n") while (chars[i + 1] && /[ \t\u3000]/.test(chars[i + 1])) cur += chars[++i];
     out.push(cur);
     cur = "";
   }
@@ -1204,4 +1211,20 @@ export function suggestTextSplit(input, styleId = "editorial", maxPages = 8) {
   }
   if (texts.join("") !== text) return null;
   return { parts, texts };
+}
+
+// Round 11 (functional QA N1, P1): on a dark background (a scene or solid
+// colour marked tone "dark", e.g. 墨夜蓝) words in the App's dark inks were
+// drawn dark on dark (1.24 : 1). As drawn only — the stored colour is never
+// changed: a dark ink shows light, a muted one light-muted; light and bright
+// colours stay as they are.
+export function inkOnDark(color) {
+  const hex = /^#([0-9a-f]{6})$/i.exec(String(color || ""));
+  if (!hex) return "#F4EFE6";
+  const lin = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const [r, g, b] = [0, 2, 4].map((i) => lin(parseInt(hex[1].slice(i, i + 2), 16) / 255));
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  if (lum < 0.08) return "#F4EFE6";
+  if (lum < 0.3) return "#D6CEC0";
+  return color;
 }

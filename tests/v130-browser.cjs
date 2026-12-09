@@ -43,7 +43,7 @@ const SETS = [
           if (names.length === 5 && !words && run.lang === "en") continue; // keep the run short
           await page.locator('#navigation [data-page="home"]').tap().catch(() => {});
           await page.waitForSelector(".hero");
-          const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="today-photos"]').first().tap()]);
+          const [chooser] = await Promise.all([page.waitForEvent("filechooser"), require("./signed-in.cjs").homeStart(page, "today-photos")]);
           const t0 = Date.now();
           await chooser.setFiles(names.map((n) => path.join(lib, `LD-photo-${n}.jpg`)));
           await page.waitForSelector('[data-action="story-save"]');

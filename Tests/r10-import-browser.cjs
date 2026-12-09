@@ -129,6 +129,18 @@ async function open(browser, { lang = "zh-CN", width = 390, height = 844 } = {})
   await page.waitForSelector(".hero");
   return { context, page, errors };
 }
+async function draftKV(page) {
+  return page.evaluate(() => new Promise((resolve) => {
+    const r = indexedDB.open("little-days-meta");
+    r.onsuccess = () => {
+      const q = r.result.transaction("kv").objectStore("kv").get("little-days.import-draft");
+      q.onsuccess = () => {
+        r.result.close();
+        resolve(typeof q.result === "string" ? JSON.parse(q.result) : null); // stored as JSON text
+      };
+    };
+  }));
+}
 async function toMode(page) {
   await page.locator('#navigation [data-page="home"]').click().catch(() => fire(page, "nav", { page: "home" }));
   await page.waitForSelector(".memory-hero .mh-go");
@@ -196,7 +208,15 @@ const confirmBtn = (page) => page.locator('[data-action="memory-append-confirm"]
     await toMode(page);
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('.mem-mode-option[data-action="memory-pick"]').tap()]);
     await chooser.setFiles(trip);
-    await page.waitForSelector(".mem-review", { timeout: 120000 });
+    // Round 11 (QA-R10-2): the import draft first; nothing is written until 创建这本手帐.
+    await page.waitForSelector(".mem-new", { timeout: 120000 });
+    await H.answerUndated(page);
+    {
+      const sA = await stored(page);
+      const dA = await draftKV(page);
+      check("A the preview first: nothing written yet", fingerprint(sA) === fingerprint(s0) && dA?.mode === "new", JSON.stringify({ same: fingerprint(sA) === fingerprint(s0), books: sA.books.length - s0.books.length, entries: sA.entries.length - s0.entries.length, mode: dA?.mode, status: dA?.status }));
+    }
+    await H.confirmNewBook(page);
     await H.dismissStoryInvite(page);
     const books = await H.readBooks(page);
     const book = books.at(-1);
@@ -211,12 +231,11 @@ const confirmBtn = (page) => page.locator('[data-action="memory-append-confirm"]
     await toMode(page);
     const [ch2] = await Promise.all([page.waitForEvent("filechooser"), page.locator('.mem-mode-option[data-action="memory-pick"]').tap()]);
     await ch2.setFiles(tripB);
-    await page.waitForSelector(".mem-review", { timeout: 120000 });
-    await H.dismissStoryInvite(page);
-    await page.locator('.mem-review [data-action="memory-close"]').tap();
+    await page.waitForSelector(".mem-new", { timeout: 120000 });
+    await page.locator('.mem-new [data-action="memory-close"]').tap();
     await wait(page, 600);
     await toMode(page);
-    check("M an unfinished import is offered: 继续没做完的新手帐", /继续没做完的新手帐/.test(await page.locator(".mem-start").innerText()) && (await page.locator('.mem-resume [data-action="memory-resume"]').count()) === 1);
+    check("M an unfinished import is offered: 上次没完成的导入 · 继续整理", /上次没完成的导入/.test(await page.locator(".mem-start").innerText()) && (await page.locator('.mem-draft-resume [data-action="memory-draft-open"]').count()) === 1);
     check("A no page errors", !errors.length, errors.join(" | "));
     await context.close();
   } catch (e) {
@@ -225,17 +244,18 @@ const confirmBtn = (page) => page.locator('[data-action="memory-append-confirm"]
 
   // ---- N · 创建新手帐 with items that have no capture date (QA-R10-1, P1) ----
   // They were put on today with one tap. Now the same question as 导入已有手帐
-  // comes first, before anything is written.
+  // comes first, before anything is written. Round 11 (QA-R10-2): it is in
+  // the import draft (.mem-new), above 创建这本手帐.
   const toDates = async (page, files) => {
     await toMode(page);
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('.mem-mode-option[data-action="memory-pick"]').tap()]);
     await chooser.setFiles(files);
-    await page.waitForSelector(".mem-dates, .mem-review", { timeout: 120000 });
+    await page.waitForSelector(".mem-new", { timeout: 120000 });
     await wait(page, 400);
   };
-  const goBtn = (page) => page.locator('[data-action="memory-dates-go"]');
+  const goBtn = (page) => page.locator('.mem-new [data-action="memory-append-confirm"]');
   const newBook = async (page) => {
-    await page.waitForSelector(".mem-review", { timeout: 30000 });
+    await page.waitForSelector(".mem-review:not(.mem-append)", { timeout: 30000 });
     await H.dismissStoryInvite(page);
     return (await H.readBooks(page)).at(-1);
   };
@@ -244,20 +264,22 @@ const confirmBtn = (page) => page.locator('[data-action="memory-append-confirm"]
     const s0 = await stored(page);
     const media0 = await mediaIds(page);
     await toDates(page, tripU);
-    check("N 创建新手帐 + 2 undated: the question comes first (not the book)", (await page.locator(".mem-dates").count()) === 1 && !(await page.locator(".mem-review:not(.mem-dates)").count()));
-    const group = await page.locator(".mem-dates .mem-append-undated").innerText();
+    check("N 创建新手帐 + 2 undated: the question comes first (not the book)", (await page.locator(".mem-new .mem-append-undated").count()) === 1 && !(await page.locator(".mem-review:not(.mem-append)").count()));
+    const group = await page.locator(".mem-new .mem-append-undated").innerText();
     check("N 2 项没有拍摄日期 · 不会自动把它们放到今天 · 放在 11月24日 offered", /2 项没有拍摄日期/.test(group) && /不会自动把它们放到今天/.test(group) && /11月24日/.test(group), group);
     check("N 继续 waits for a choice", (await goBtn(page).isDisabled()) && /先给没有日期的 2 项选日期/.test(await goBtn(page).innerText()));
     check("N nothing written yet (no book, no pages)", fingerprint(await stored(page)) === fingerprint(s0));
     // Closed here: nothing kept, the files removed.
-    await page.locator('[data-action="memory-dates-cancel"]').tap();
+    await page.locator('.mem-new [data-action="memory-append-cancel"]').tap();
+    await page.waitForSelector("#confirm-dialog[open]");
+    await page.locator("#confirm-ok").tap();
     await wait(page, 800);
     check("N 取消: nothing kept, every file removed, no import session", fingerprint(await stored(page)) === fingerprint(s0) && JSON.stringify((await mediaIds(page)).sort()) === JSON.stringify([...media0].sort()) && !(await importSession(page)));
     // 和前后的照片同一天 → the book.
     await toDates(page, tripU);
-    await page.locator('.mem-dates [data-action="memory-undated"][data-how="near"]').tap();
+    await page.locator('.mem-new [data-action="memory-append-undated"][data-how="near"]').tap();
     await wait(page, 400);
-    check("N chosen: 已放在 11月24日, 继续 ready", /已放在 11月24日/.test(await page.locator(".mem-dates .mem-append-undated").innerText()) && !(await goBtn(page).isDisabled()));
+    check("N chosen: 已放在 11月24日, 继续 ready", /已放在 11月24日/.test(await page.locator(".mem-new .mem-append-undated").innerText()) && !(await goBtn(page).isDisabled()));
     await goBtn(page).tap();
     const book = await newBook(page);
     const dates = [...new Set(book.pages.map((p) => p.date))];
@@ -277,11 +299,11 @@ const confirmBtn = (page) => page.locator('[data-action="memory-append-confirm"]
     const media0 = await mediaIds(page);
     // Only undated items: no 和前后, no 这次不导入 (nothing would be left); a day after today is refused.
     await toDates(page, tripOnlyU);
-    check("N only undated: no 和前后 offer, no 这次不导入, 继续 waits", !(await page.locator('.mem-dates [data-how="near"]').count()) && !(await page.locator('.mem-dates [data-how="skip"]').count()) && (await goBtn(page).isDisabled()));
-    await page.locator(".mem-dates [data-dates-date]").fill("2027-05-01"); // fill sends change too
+    check("N only undated: no 和前后 offer, no 这次不导入, 继续 waits", !(await page.locator('.mem-new [data-how="near"]').count()) && !(await page.locator('.mem-new [data-how="skip"]').count()) && (await goBtn(page).isDisabled()));
+    await page.locator(".mem-new [data-append-undated-date]").fill("2027-05-01"); // fill sends change too
     await wait(page, 500);
     check("N a day after today is not taken (QA-R10-5)", (await goBtn(page).isDisabled()) && /不能选今天以后的日期/.test(await page.locator(".toast").innerText().catch(() => "")));
-    await page.locator(".mem-dates [data-dates-date]").fill("2026-11-10"); // fill sends change too
+    await page.locator(".mem-new [data-append-undated-date]").fill("2026-11-10"); // fill sends change too
     await wait(page, 500);
     await goBtn(page).tap();
     const book = await newBook(page);
@@ -290,7 +312,7 @@ const confirmBtn = (page) => page.locator('[data-action="memory-append-confirm"]
     await wait(page, 600);
     // 这次不导入: only the dated ones; the left-out files are removed.
     await toDates(page, tripU);
-    await page.locator('.mem-dates [data-action="memory-undated"][data-how="skip"]').tap();
+    await page.locator('.mem-new [data-action="memory-append-undated"][data-how="skip"]').tap();
     await wait(page, 300);
     await goBtn(page).tap();
     const b2 = await newBook(page);
@@ -520,9 +542,12 @@ const confirmBtn = (page) => page.locator('[data-action="memory-append-confirm"]
     await page.reload();
     await page.waitForSelector(".hero");
     await wait(page, 1500);
-    check("F after a restart nothing of it is there", fingerprint(await stored(page)) === fingerprint(s0) && allIds(await stored(page)).size === ids0.size);
-    // Again, without the failure: the pages once.
-    await toPreview(page, BOOKS.A, trip);
+    check("F after a restart nothing of it is in the journal", fingerprint(await stored(page)) === fingerprint(s0) && allIds(await stored(page)).size === ids0.size);
+    // Round 11 (QA-R10-2): the preview is kept as the import draft; 继续整理, then again without the failure: the pages once.
+    check("F …the preview is kept as the draft (editing)", (await draftKV(page))?.status === "editing");
+    await toMode(page);
+    await page.locator('.mem-draft-resume [data-action="memory-draft-open"]').tap();
+    await page.waitForSelector(".mem-append", { timeout: 30000 });
     await confirmBtn(page).tap();
     await page.waitForSelector("#phone.in-reader", { timeout: 15000 });
     await wait(page, 800);
@@ -546,8 +571,20 @@ const confirmBtn = (page) => page.locator('[data-action="memory-append-confirm"]
     await page.waitForSelector(".hero");
     await wait(page, 2000);
     check("K reloaded during the preview: nothing written", fingerprint(await stored(page)) === fingerprint(s0));
+    // Round 11 (QA-R10-2): the preview is the import draft — kept with its files
+    // (the choice made too); 不导入了 then removes them.
+    const kept = await draftKV(page);
     const media1 = await mediaIds(page);
-    check("K …the imported files are cleaned up at the start", media1.length === media0.length && !(await importSession(page)), `${media0.length} → ${media1.length}`);
+    check("K …the draft and its files are kept for later (the date choice too)", kept?.status === "editing" && kept.preview?.choices?.undated?.how === "near" && media1.length > media0.length && !(await importSession(page)), `${media0.length} → ${media1.length}`);
+    await toMode(page);
+    await page.locator('.mem-draft-resume [data-action="memory-draft-open"]').tap();
+    await page.waitForSelector(".mem-append", { timeout: 30000 });
+    await page.locator('[data-action="memory-append-cancel"]').tap();
+    await page.waitForSelector("#confirm-dialog[open]");
+    await page.locator("#confirm-ok").tap();
+    await wait(page, 1200);
+    const media2 = await mediaIds(page);
+    check("K 不导入了: the files gone, no draft, the journal as it was", media2.length === media0.length && !(await draftKV(page)) && fingerprint(await stored(page)) === fingerprint(s0), `${media0.length} → ${media2.length}`);
     check("K no page errors", !errors.length, errors.join(" | "));
     await context.close();
   } catch (e) {

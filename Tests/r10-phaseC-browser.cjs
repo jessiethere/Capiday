@@ -172,6 +172,8 @@ const shown = (page) =>
       wordsText: wordsEl?.innerText ?? "",
       align: cs?.textAlign || "",
       pt: cs ? (parseFloat(cs.fontSize) * 320) / P.width : 0,
+      px: cs ? parseFloat(cs.fontSize) : 0,
+      photo: box(canvas.querySelector(".photo-layer:not(.drawing-layer)")),
       date: box(canvas.querySelector('.layer-text[data-bind="date"]')?.closest(".text-layer")),
       time: Boolean(canvas.querySelector('.layer-text[data-bind="time"]')),
       deco: canvas.querySelectorAll(".art-layer").length,
@@ -810,9 +812,158 @@ async function splitAnswer(browser) {
     // above 94 % with no date.
     if (s.player) check(`${L}: the player keeps clear of the date and the paper's edge (VQA-R10-D1)`, s.date ? s.player.bottom <= s.date.top - 2.5 : s.player.bottom <= 94, JSON.stringify({ p: s.player, d: s.date }));
     check(`${L}: in the reader the words stay clear of the player and the date`, s.ink && (!s.player || s.ink.bottom <= s.player.top + 0.4) && (!s.date || s.ink.bottom <= s.date.top + 0.4), JSON.stringify({ ink: s.ink, p: s.player, d: s.date }));
+    // Round 11 (Founder 2026-12-08): the thresholds, measured in the reader.
+    //  · one main photo at least 65 % of the content's width (84 % of the page)
+    //  · the words about 16 pt or more as shown (never 14)
+    //  · two pages: the question, the photo and the player on the first only;
+    //    the second not just a line (about even: ≥ 30 % of the words); no
+    //    page with only a date; the same paper
+    const name = `S-${ratio.replace(":", "x")}-${k}${hideDate ? "-nodate" : ""}`;
+    await shot(page, `${name}-p1`);
+    // (1:1 with the question, the player and the date: the room left for the
+    // photo with even one line of the answer is ~30 % of the page's height,
+    // so a 4:3 photo reaches ~40 % of the width (48 % with the date hidden);
+    // Build 19 gave it 30.5 / 38.5 %. Measured and reported to the Founder;
+    // checked here as "at least what that room allows".)
+    const photoW = s.photo ? s.photo.right - s.photo.left : 0;
+    const want = ratio === "1:1" ? (hideDate ? 47 : 39.5) : 0.65 * 84 - 0.6;
+    check(`${L}: the photo as large as the threshold asks (${photoW.toFixed(1)} % of the page; 4:5 / 9:16 ≥ 54.6 = 65 % of the content's width; 1:1 with a player: what the room allows)`, photoW >= want, JSON.stringify(s.photo));
+    const sizes = [s.px];
+    if (made.length > 1) {
+      await turn(page, 1);
+      const s2 = await shown(page);
+      await shot(page, `${name}-p2`);
+      sizes.push(s2?.px || 0);
+      const len = (x) => [...String(x || "").replace(/\s+/g, "")].length;
+      const all = made.map((m) => len(m.title)).reduce((a, b) => a + b, 0);
+      check(`${L}: page 2 carries on the answer only (no question, no photo, no player) and holds a fair part of it (${len(made.at(-1).title)} of ${all} ≥ 30 %), not one line`, s2 && !s2.q && !s2.player && !s2.photo && len(made.at(-1).title) >= 0.3 * all, JSON.stringify({ q: s2?.q, p: s2?.player, ph: s2?.photo, parts: made.map((m) => len(m.title)) }));
+      check(`${L}: no page with only a date (every page has words)`, made.every((m) => String(m.title || "").trim()), JSON.stringify(made.map((m) => m.title)));
+      check(`${L}: the pages share their paper and look`, made.every((m) => (m.backdrop || "") === (made[0].backdrop || "") && (m.template || "") === (made[0].template || "")), JSON.stringify(made.map((m) => [m.backdrop, m.template])));
+    }
+    check(`${L}: the words ≥ 16 px as shown in the reader on every page (${sizes.map((x) => x.toFixed(1)).join(" / ")})`, sizes.every((x) => x >= 16 - 0.05), sizes.join(","));
+    console.log(`  · ${L}: ${made.length} page(s); photo ${s.photo ? (s.photo.right - s.photo.left).toFixed(1) : "–"} % wide; words ${sizes.map((x) => x.toFixed(1) + " px").join(" / ")}; parts ${made.map((m) => [...m.title].length).join(" + ")}`);
     check(`${L}: no page errors or system dialogs`, !errors.length, errors.join(" | "));
     await context.close();
   }
+}
+
+// ---------- T · Round 11: the intermittent 9:16 page-export timeout ----------
+// (Founder 2026-12-08: stays Open; diagnostics and a repro test.) 9:16 pages
+// from plain to heavy (words; one full-size photo; four photos + a voice note
+// + words; on 原创纸品) are each exported as a picture again and again, also
+// with the CPU slowed 6×; every export's stages are read from the App's own
+// diagnostics (window.__exportDiag). Also: a double tap makes one file; a
+// failed export can be tried again; the journal is byte for byte the same.
+async function heavyPage(page, { words = "", photos = [], voice = false }) {
+  await home(page);
+  const before = moments(await store(page)).map((m) => m.id);
+  await page.locator('[data-action="today-write"]').first().click();
+  await page.waitForSelector("#jot-text");
+  if (await page.locator("#choose-dialog[open]").count()) await page.locator('#choose-dialog[open] [data-action="jot-choice-new"]').click();
+  if (words) await page.locator("#jot-text").fill(words);
+  if (photos.length) {
+    const files = [];
+    for (const [i, p] of photos.entries()) files.push({ name: `synthetic-${i}.png`, mimeType: "image/png", buffer: Buffer.from(await picture(page, ...p)) });
+    const chooser = page.waitForEvent("filechooser", { timeout: 6000 }).catch(() => null);
+    await page.locator('[data-action="jot-photo"]').click();
+    await wait(page);
+    const lib = page.locator("#choose-dialog[open] button", { hasText: /相册|Library|照片|Photos/ });
+    if (await lib.count()) await lib.first().click();
+    const fc = await chooser;
+    await fc.setFiles(files);
+    await page.waitForFunction((n) => document.querySelectorAll(".jot-photos:not(.jot-video) .jot-thumb").length >= n, photos.length, { timeout: 15000 });
+    await wait(page, 400);
+    if (await page.locator("#choose-dialog[open]").count()) await page.keyboard.press("Escape");
+  }
+  if (voice) await recordVoice(page);
+  await page.locator('[data-action="jot-save"]').click();
+  await wait(page, 600);
+  if (await page.locator('#choose-dialog[open] [data-action="book-pick"]').count()) await page.locator('#choose-dialog[open] [data-action="book-pick"]').first().click();
+  await page.waitForSelector("#phone.in-reader", { timeout: 15000 });
+  await wait(page, 1200);
+  return moments(await store(page)).filter((m) => !before.includes(m.id));
+}
+const diagRuns = (page) => page.evaluate(() => (window.__exportDiag || []).map(({ kind, ratio, pictures, texts, fonts, stages, stage, ok, err, failedIn, size, bytes }) => ({ kind, ratio, pictures, texts, fonts, stages, stage, ok, err, failedIn, size, bytes })));
+async function exportOnce(page, limit = 60000) {
+  const t0 = Date.now();
+  const d = await Promise.all([page.waitForEvent("download", { timeout: limit }), fire(page, "page-export", { kind: "png" })]).then(([d]) => d).catch(() => null);
+  const ms = Date.now() - t0;
+  await page.waitForFunction(() => !document.querySelector("#toast.show") || true, null, { timeout: 2000 }).catch(() => {});
+  return { ok: Boolean(d), ms, name: d ? d.suggestedFilename() : "" };
+}
+async function exportTimeout(browser) {
+  const L = "T 9:16 zh";
+  const { context, page, errors } = await open(browser, { ratio: "9:16", lang: "zh-CN" });
+  const cases = [
+    ["words", { words: "合成：今天下班走回家，路过面包店买了一个可颂。" }],
+    ["one-photo", { words: "合成：一张照片。", photos: [[1080, 1920, "#5D7A8C"]] }],
+    ["four+voice", { words: "合成：四张照片和一段声音，还有几句话。", photos: [[1080, 1920, "#5D7A8C"], [1920, 1080, "#8AA07A"], [1200, 1200, "#C9A27E"], [900, 1600, "#7E8CA0"]], voice: true }],
+  ];
+  const made = {};
+  for (const [name, c] of cases) made[name] = (await heavyPage(page, c))[0];
+  // 原创纸品 on a copy of the heavy page's day: set its paper directly (the picker is tested elsewhere)
+  const before = JSON.stringify(await store(page));
+  const runs = [];
+  const go = async (name, n, label) => {
+    const s = await store(page);
+    const e = s.entries.find((x) => (x.moments || []).some((m) => m.id === made[name].id));
+    await home(page);
+    await fire(page, "reader-open", { book: "daily", key: `${e.date}|${made[name].id}` });
+    await page.waitForSelector("#phone.in-reader", { timeout: 15000 });
+    await wait(page, 900);
+    for (let i = 0; i < n; i++) {
+      const r = await exportOnce(page);
+      runs.push({ name, label, ...r });
+      await wait(page, 300);
+    }
+  };
+  for (const [name] of cases) await go(name, 4, "normal");
+  // 6× slower CPU (an older phone): the heavy page three times
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  await go("four+voice", 3, "cpu6x");
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  const diag = await diagRuns(page);
+  const slow = runs.filter((r) => !r.ok || r.ms > 20000);
+  console.log("  · exports:", runs.map((r) => `${r.name}/${r.label} ${r.ok ? "" : "FAILED "}${(r.ms / 1000).toFixed(1)}s`).join(", "));
+  console.log("  · stages (ms):", JSON.stringify(diag.map((d) => [d.pictures, d.stage, d.ok, d.stages, d.size, d.fonts])));
+  if (process.env.DIAG_OUT) fs.writeFileSync(process.env.DIAG_OUT, JSON.stringify({ runs, diag }, null, 1));
+  check(`${L}: ${runs.length} picture exports of 9:16 pages (plain to four photos + voice, also at 6× slower CPU) each made one file within 20 s`, !slow.length, JSON.stringify(slow));
+  check(`${L}: every export's stages are recorded (ready → files → draw → blank → encode → deliver → done)`, diag.length >= Math.min(20, runs.length) && diag.every((d) => d.ok && ["ready", "files", "draw", "blank", "encode", "deliver"].every((k) => typeof d.stages[k] === "number")), JSON.stringify(diag.slice(-3)));
+  // a double tap: one file, the second tap is turned away while the first runs
+  const downloads = [];
+  const onDl = (d) => downloads.push(d.suggestedFilename());
+  page.on("download", onDl);
+  await page.evaluate(() => {
+    for (let i = 0; i < 2; i++) {
+      const b = document.createElement("button");
+      b.dataset.action = "page-export";
+      b.dataset.kind = "png";
+      document.body.append(b);
+      b.click();
+      b.remove();
+    }
+  });
+  await wait(page, 8000);
+  page.off("download", onDl);
+  const last2 = (await diagRuns(page)).slice(-2);
+  check(`${L}: a double tap makes one file (the second tap is turned away while the first is drawn)`, downloads.length === 1 && last2.some((d) => d.stage === "busy"), JSON.stringify({ downloads, last2: last2.map((d) => d.stage) }));
+  // a failure (the encoder gives nothing back once), then trying again
+  await page.evaluate(() => {
+    const own = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (cb, ...rest) {
+      HTMLCanvasElement.prototype.toBlob = own;
+      setTimeout(() => cb(null), 10);
+    };
+  });
+  const failed = await exportOnce(page, 8000);
+  const afterFail = (await diagRuns(page)).at(-1);
+  const again = await exportOnce(page);
+  check(`${L}: a failed export says so (stage recorded: ${afterFail?.failedIn}) and trying again makes the file`, !failed.ok && afterFail && !afterFail.ok && afterFail.failedIn === "encode" && again.ok, JSON.stringify({ failed, afterFail, again }));
+  const after = JSON.stringify(await store(page));
+  check(`${L}: the journal is byte for byte the same after every export, the failed one and the double tap`, after === before);
+  check(`${L}: no page errors or system dialogs`, !errors.length, errors.join(" | "));
+  await context.close();
 }
 
 // ---------- W · CAP-228: about 9 pt is warned about, and allowed ----------
@@ -938,6 +1089,7 @@ async function build18(browser) {
     if (!ONLY || ONLY.includes("W")) await ninePoint(browser);
     if (!ONLY || ONLY.includes("B")) await build18(browser);
     if (!ONLY || ONLY.includes("S")) await splitAnswer(browser);
+    if (!ONLY || ONLY.includes("T")) await exportTimeout(browser);
   } catch (error) {
     failures.push("crash: " + error.message);
     console.log("✗ crash: " + (error.stack || error.message));

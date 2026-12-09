@@ -78,16 +78,39 @@ async function openStudio(page) {
 // (.mem-dates): `undated` answers it — "near" (the day of the photos around
 // them, when offered), a "yyyy-mm-dd" day, or "skip"; "ask" leaves the
 // question open for the test. Default: "near", else the given fallback day.
-async function pickFiles(page, files, { wait = true, timeout = 120000, invite = "dismiss", undated = "near", undatedDay = "2026-11-01" } = {}) {
+// Round 11 (QA-R10-2): 创建新手帐 first shows the import draft (.mem-append.mem-new;
+// nothing is in the journal yet); `confirm` (default) taps 创建这本手帐 and waits
+// for the new journal's page. confirm: false leaves the draft open.
+async function pickFiles(page, files, { wait = true, timeout = 120000, invite = "dismiss", undated = "near", undatedDay = "2026-11-01", confirm = true } = {}) {
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="memory-pick"]').tap()]);
   await chooser.setFiles(files);
   if (!wait) return;
   await page.waitForSelector(".mem-review", { timeout });
   if (undated !== "ask") await answerUndated(page, { undated, undatedDay, timeout });
+  if (!(await page.locator(".mem-append.mem-new").count())) {
+    if (invite === "dismiss") await dismissStoryInvite(page);
+    return;
+  }
+  if (!confirm || undated === "ask") return;
+  await confirmNewBook(page, { timeout });
   if (invite === "dismiss") await dismissStoryInvite(page);
 }
-// The question about items with no capture date, when it is there.
+// 创建这本手帐 on the draft: the new journal's own page opens.
+async function confirmNewBook(page, { timeout = 120000 } = {}) {
+  await page.locator('.mem-new [data-action="memory-append-confirm"]').tap();
+  await page.waitForSelector(".mem-review:not(.mem-append)", { timeout });
+}
+// The question about items with no capture date, when it is there (in the
+// draft since Round 11; .mem-dates before).
 async function answerUndated(page, { undated = "near", undatedDay = "2026-11-01", timeout = 120000 } = {}) {
+  if (await page.locator(".mem-new .mem-append-undated:not(.is-set)").count()) {
+    const near = page.locator('.mem-new [data-action="memory-append-undated"][data-how="near"]');
+    if (undated === "skip") await page.locator('.mem-new [data-action="memory-append-undated"][data-how="skip"]').tap();
+    else if (undated === "near" && (await near.count())) await near.tap();
+    else await page.locator(".mem-new [data-append-undated-date]").fill(/^\d{4}-\d{2}-\d{2}$/.test(undated) ? undated : undatedDay);
+    await page.waitForSelector(".mem-new .mem-append-undated.is-set", { timeout });
+    return true;
+  }
   if (!(await page.locator(".mem-dates").count())) return false;
   const near = page.locator('.mem-dates [data-action="memory-undated"][data-how="near"]');
   if (undated === "skip") await page.locator('.mem-dates [data-action="memory-undated"][data-how="skip"]').tap();
@@ -104,4 +127,4 @@ async function dismissStoryInvite(page) {
     await page.waitForSelector("#choose-dialog[open] .story-invite", { state: "detached", timeout: 4000 }).catch(() => {});
   }
 }
-module.exports = { makeTrip, readBooks, mediaCount, openStudio, pickFiles, dismissStoryInvite, answerUndated };
+module.exports = { makeTrip, readBooks, mediaCount, openStudio, pickFiles, dismissStoryInvite, answerUndated, confirmNewBook };

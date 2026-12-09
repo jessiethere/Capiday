@@ -68,7 +68,8 @@ const check = (name, ok, detail = "") => {
       const opener = JSON.parse(book.pages[0].json).layers.filter((l) => l.kind === "photo" && l.mediaRef && !l.gen && !l.deco);
       check("A 第一页是这一天的开篇（一张大图；手机页横图开篇时两张上下叠放）", opener.length === 1 || (book.memory.ratio === "9:16" && opener.length === 2 && opener[0].aspect > 1.1 && Math.abs(opener[0].x - opener[1].x) < 1), opener.map((l) => l.aspect?.toFixed(2)).join(","));
       check("A 默认书名、日期、封面照片都有，不用填表", book.title === "十一月的回忆" && book.description === "2026年11月20日" && /^media:/.test(book.coverImage || ""), JSON.stringify([book.title, book.description]));
-      check("A 回忆书是一本普通手帐（在 books 里，页面就是普通页面）", book.memory.state === "draft" && book.pages.every((p) => p.date === "2026-11-20"));
+      // Round 11 (QA-R10-2): the book is made only on 创建这本手帐, as a saved journal.
+      check("A 回忆书是一本普通手帐（在 books 里，页面就是普通页面）", book.memory.state === "saved" && book.pages.every((p) => p.date === "2026-11-20"));
       check("A 页面自动排好版（没有手动排版）", book.pages.every((p) => !p.edited) && (await page.locator(".mem-page").count()) === book.pages.length);
       const stats = await page.locator(".mem-stats").innerText();
       check("A 预览：1 天 · 20 张照片 · N 页", stats.includes("1 天") && stats.includes("20 张照片") && stats.includes(`${book.pages.length} 页`), stats);
@@ -139,11 +140,11 @@ const check = (name, ok, detail = "") => {
       await H.pickFiles(page, week, { timeout: 180000, undated: "ask", invite: "keep" });
       const ms = Date.now() - t0;
       // Round 10 (QA-R10-1): the 3 with no time are asked about before the book is made.
-      const asked = await page.locator(".mem-dates").innerText().catch(() => "");
-      check("B 没有拍摄时间的 3 张：先问（不放到今天、不猜），选之前做不了书", /3 项没有拍摄日期/.test(asked) && (await page.locator('[data-action="memory-dates-go"]').isDisabled()), asked.slice(0, 60));
-      await page.locator(".mem-dates [data-dates-date]").fill("2026-11-04");
-      await page.locator('[data-action="memory-dates-go"]').tap();
-      await page.waitForSelector(".mem-review:not(.mem-dates)", { timeout: 60000 });
+      // Round 11 (QA-R10-2): the question is in the draft, above 创建这本手帐.
+      const asked = await page.locator(".mem-new .mem-append-undated").innerText().catch(() => "");
+      check("B 没有拍摄时间的 3 张：先问（不放到今天、不猜），选之前做不了书", /3 项没有拍摄日期/.test(asked) && (await page.locator('.mem-new [data-action="memory-append-confirm"]').isDisabled()), asked.slice(0, 60));
+      await H.answerUndated(page, { undated: "2026-11-04" });
+      await H.confirmNewBook(page, { timeout: 60000 });
       await H.dismissStoryInvite(page);
       const frames = await page.evaluate(() => window.__frames);
       const [book] = await H.readBooks(page);
@@ -214,7 +215,8 @@ const check = (name, ok, detail = "") => {
       check("J English start: Multi-day Import · Where would you like to add your memories? · Create a New Journal", start.includes("Multi-day Import") && start.includes("Where would you like to add your memories?") && start.includes("Create a New Journal") && !/[一-鿿]/.test(start), start.slice(0, 80));
       await H.pickFiles(page, one);
       const review = await page.locator(".mem-review").innerText();
-      check("J English review: November Memories · 1 day · 20 photos · Done — keep this book, no Chinese", (await page.locator("[data-memory-title]").inputValue()) === "November Memories" && review.includes("1 day · 20 photos") && review.includes("Done — keep this book") && !/[一-鿿]/.test(review), review.slice(0, 160));
+      // Round 11 (QA-R10-2): made on Create This Journal, the book is saved — its review says Done.
+      check("J English review: November Memories · 1 day · 20 photos · Done, no Chinese", (await page.locator("[data-memory-title]").inputValue()) === "November Memories" && review.includes("1 day · 20 photos") && (await page.locator('.mem-foot [data-action="memory-save"]').innerText()).trim() === "Done" && !/[一-鿿]/.test(review), review.slice(0, 160));
       check("J · no page errors", errors.length === 0, errors.join(" | "));
       await context.close();
     }

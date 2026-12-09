@@ -176,32 +176,25 @@ const go = (page, action, data = {}) =>
       await page.waitForTimeout(500);
       const kept = await page.evaluate((id) => JSON.parse(localStorage.getItem("little-days.v1")).entries.find((e) => e.date === "2026-11-20").moments.filter((m) => m.bookId === id).length, book.id);
       check("H 在编辑器里打开那天再离开（自动保存）：回忆书的页面都还在", kept === book.pages.length, `${kept} / ${book.pages.length}`);
-      // G · discard this draft book.
-      if (!(await page.locator(".mem-review").count())) await go(page, "memory-resume", { book: book.id });
-      await page.waitForSelector(".mem-review");
-      await page.locator('[data-action="memory-discard"]').tap();
+      // G · Round 11 (QA-R10-2): the book is made only on 创建这本手帐; before
+      // that, 不导入了 on the import draft leaves the journal as it was.
+      const journal = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem("little-days.v1")); return JSON.stringify([s.books, s.entries, s.drafts]); });
+      const draftKV = () => page.evaluate(() => new Promise((resolve) => { const r = indexedDB.open("little-days-meta"); r.onsuccess = () => { const q = r.result.transaction("kv").objectStore("kv").get("little-days.import-draft"); q.onsuccess = () => { r.result.close(); resolve(typeof q.result === "string" ? JSON.parse(q.result) : null); }; }; }));
+      const j0 = await journal();
+      const m0 = await H.mediaCount(page);
+      await H.openStudio(page);
+      await H.pickFiles(page, mixed, { confirm: false });
+      check("G 预览（草稿）时还没有做出书：书、日子、草稿都没变；导入的文件先留着", (await journal()) === j0 && (await H.mediaCount(page)) > m0 && !!(await draftKV()));
+      await page.locator('.mem-new [data-action="memory-append-cancel"]').tap();
       await page.waitForSelector("#confirm-dialog[open]");
-      check("G 不要这本：先确认，说清楚会删掉多少页和导入的照片", /\d+ 页/.test(await page.locator("#confirm-message").innerText()));
+      check("G 不导入了：先确认，说清楚手帐不会有任何改动", /手帐不会有任何改动/.test(await page.locator("#confirm-message").innerText()));
       await page.locator("#confirm-ok").click();
       await page.waitForSelector(".mem-start");
       await page.waitForTimeout(400);
       const gone = await page.evaluate(() => JSON.parse(localStorage.getItem("little-days.v1")));
-      const day2 = gone.entries.find((e) => e.date === "2026-11-20");
-      check("G 书和它的页面都删掉了", !gone.books.some((b) => b.memory) && !gone.entries.some((e) => (e.moments || []).some((m) => m.bookId === book.id)));
-      check("G 我自己原来的页面和草稿原样保留", day2 && day2.moments.length === 1 && day2.moments[0].id === "m-mine" && gone.drafts["2026-11-20"].moments.some((m) => m.id === "m-draft"));
-      const afterMedia = await H.mediaCount(page);
-      check("G 为这本书导入的照片文件也删掉了（没有孤立文件）", afterMedia === baseline, `${baseline} → ${afterMedia}`);
-      // G · a book whose days were new: those days go too.
-      await H.pickFiles(page, mixed);
-      const [b2] = await H.readBooks(page);
-      await page.locator('[data-action="memory-discard"]').tap();
-      await page.waitForSelector("#confirm-dialog[open]");
-      await page.locator("#confirm-ok").click();
-      await page.waitForSelector(".mem-start");
-      await page.waitForTimeout(400);
-      const left = await page.evaluate(() => JSON.parse(localStorage.getItem("little-days.v1")).entries.filter((e) => ["2026-11-23", "2026-11-24"].includes(e.date)).length);
-      check("G 为这本书新建的日子一起去掉（不留空白日子）", b2.memory.newDays.length === 2 && left === 0, `${left}`);
-      check("G 视频文件和封面帧也删掉了", (await H.mediaCount(page)) === baseline);
+      check("G 书架、我自己的页面和草稿原样保留（上面那本也还在）", (await journal()) === j0 && gone.books.some((b) => b.id === book.id));
+      check("G 不留空白日子（11-23、11-24 没有出现）", !gone.entries.some((e) => ["2026-11-23", "2026-11-24"].includes(e.date)));
+      check("G 为这次导入的照片、视频和封面帧都删掉了，草稿也没了", (await H.mediaCount(page)) === m0 && !(await draftKV()), `${m0} → ${await H.mediaCount(page)}`);
       check("G/H · 没有页面错误或系统弹窗", errors.length === 0, errors.join(" | "));
       await context.close();
     }
@@ -209,23 +202,28 @@ const go = (page, action, data = {}) =>
     {
       const { context, page, errors } = await fresh();
       await H.openStudio(page);
-      await H.pickFiles(page, small);
-      const [book] = await H.readBooks(page);
-      await page.locator('.mem-review [data-action="memory-close"]').tap();
+      // Round 11 (QA-R10-2): leaving the preview keeps it as the import draft
+      // (on this device; no book yet); 继续整理 brings it back.
+      await H.pickFiles(page, small, { confirm: false });
+      const title0 = await page.locator("[data-draft-title]").inputValue();
+      await page.locator('.mem-new [data-action="memory-close"]').tap();
       await page.waitForTimeout(300);
-      check("I 离开预览：书留在书架上（草稿），有一句说明", (await page.locator("#toast").innerText()).includes("留在书架上") && (await H.readBooks(page))[0].memory.state === "draft");
+      check("I 离开预览：存成这台设备上的草稿（还没有书），有一句说明", (await page.locator("#toast").innerText()).includes("多日导入") && (await H.readBooks(page)).length === 0);
       await page.locator('.memory-pill[data-action="memory-new"]').tap();
       await page.waitForSelector(".mem-start");
-      const resume = page.locator(`.mem-resume [data-book="${book.id}"]`);
-      check("I 回忆工坊开始页：可以「继续整理」这本", (await resume.count()) === 1);
+      const resume = page.locator('.mem-draft-resume [data-action="memory-draft-open"]');
+      check("I 多日导入开始页：可以「继续整理」上次的导入", (await resume.count()) === 1);
       await resume.tap();
-      await page.waitForSelector(".mem-review");
-      check("I 继续整理：回到同一本的预览", (await page.locator("[data-memory-title]").inputValue()) === book.title);
-      // The title can be changed.
-      await page.locator("[data-memory-title]").fill("湖边的周末");
-      await page.locator("[data-memory-title]").blur();
+      await page.waitForSelector(".mem-new");
+      check("I 继续整理：回到同一次导入的预览", (await page.locator("[data-draft-title]").inputValue()) === title0 && !!title0);
+      // The title can be changed before the book is made.
+      await page.locator("[data-draft-title]").fill("湖边的周末");
+      await page.locator("[data-draft-title]").blur();
       await page.waitForTimeout(300);
-      check("I 书名可以直接改", (await H.readBooks(page))[0].title === "湖边的周末");
+      await H.confirmNewBook(page);
+      await H.dismissStoryInvite(page);
+      const [book] = await H.readBooks(page);
+      check("I 书名可以直接改", book?.title === "湖边的周末" && (await page.locator("[data-memory-title]").inputValue()) === "湖边的周末");
       // The look of the whole book.
       await page.locator('.mem-styles [data-style="cozy"]').tap();
       await page.waitForTimeout(400);

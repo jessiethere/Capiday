@@ -65,7 +65,7 @@ const photoFile = (n) => path.join(lib, `LD-photo-${n}.jpg`);
       const started = Date.now();
 
       // ================================================= Flow B
-      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="today-photos"]').first().tap()]);
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), require("./signed-in.cjs").homeStart(page, "today-photos")]);
       await chooser.setFiles([photoFile("latte-art"), photoFile("corner-cafe")]);
       await page.waitForSelector('[data-action="story-save"]');
       // The bottom: three tools and Save; 自定义 at the top right.
@@ -220,7 +220,7 @@ const photoFile = (n) => path.join(lib, `LD-photo-${n}.jpg`);
       passed.push(`${run.lang} ${run.w} Flow C: after save and a reload each line is with its own photo (by the photo, not its place), the title, style and font kept; the reader shows both new photos (whole flow by script: ${seconds.toFixed(1)} s)`);
 
       // ================================================= a page arranged by hand
-      const [chooser2] = await Promise.all([page.waitForEvent("filechooser"), page.locator('#navigation [data-page="home"]').tap().then(() => page.waitForSelector(".hero")).then(() => page.locator('[data-action="today-photos"]').first().tap())]);
+      const [chooser2] = await Promise.all([page.waitForEvent("filechooser"), page.locator('#navigation [data-page="home"]').tap().then(() => page.waitForSelector(".hero")).then(() => require("./signed-in.cjs").homeStart(page, "today-photos"))]);
       await chooser2.setFiles([photoFile("beach-day"), photoFile("balloons")]);
       await page.waitForSelector('[data-action="story-save"]');
       await SS.storyStudio(page);

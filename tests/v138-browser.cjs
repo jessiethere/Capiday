@@ -58,7 +58,7 @@ const wordsBox = (page, scope) => page.evaluate((scope) => {
         await page.waitForSelector(".hero");
       };
       const startWith = async (files) => {
-        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="today-photos"]').first().tap()]);
+        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), require("./signed-in.cjs").homeStart(page, "today-photos")]);
         await chooser.setFiles(files);
         await page.waitForSelector('[data-action="story-save"]');
       };

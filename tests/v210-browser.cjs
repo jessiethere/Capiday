@@ -209,7 +209,10 @@ async function settledBox(locator, timeout = 5000) {
     // V10.106: the picked Live Photos → Live or still (keep Live, the first choice).
     await page.waitForSelector("#choose-dialog[open] .live-ask");
     await page.locator('#choose-dialog [data-lc="go"]').tap();
-    await page.waitForSelector(".mem-review", { timeout: 60000 });
+    // Round 11 (QA-R10-2): the import draft first, then 创建这本手帐.
+    await page.waitForSelector(".mem-new", { timeout: 60000 });
+    await H.answerUndated(page);
+    await H.confirmNewBook(page, { timeout: 60000 });
     await H.dismissStoryInvite(page);
     await wait(page, 300);
     let s = await journal();

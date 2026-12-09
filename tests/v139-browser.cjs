@@ -99,7 +99,8 @@ const ACCOUNT = JSON.stringify({ version: 1, method: "local", name: "", avatar: 
       assert.ok(j, "the journal was saved");
       assert.equal(j.entries.filter((e) => e.isDemo).length, 0, `${where}: no sample pages in the new journal`);
       assert.equal(j.habits.length, 0, `${where}: no sample habits`);
-      const order = await page.evaluate(() => { const invite = document.querySelector(".keeper-invite"); const cta = document.querySelector('[data-action="today-photos"]'); return invite ? invite.getBoundingClientRect().top > cta.getBoundingClientRect().bottom : null; });
+      // Round 11 (EXP-HOME-STORY): after the first page Home's photo card is today's card (.v9-today).
+      const order = await page.evaluate(() => { const invite = document.querySelector(".keeper-invite"); const cta = document.querySelector('[data-action="today-photos"]') || document.querySelector(".v9-today"); return invite ? invite.getBoundingClientRect().top > cta.getBoundingClientRect().bottom : null; });
       assert.equal(order, true, `${where}: after the first page the Keeper invitation shows, under the photo card`);
       if (shots) await page.screenshot({ path: `${shots}/v139-${run.locale}-after-first.png` });
       // B5: with Labs on, Growth is back (nothing was removed).

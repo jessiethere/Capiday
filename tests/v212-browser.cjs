@@ -321,6 +321,8 @@ function makeLives(dir) {
       await page.locator(".live-ask .la-go").tap();
       await page.waitForSelector(".mem-review", { timeout: 60000 });
       await H.answerUndated(page); // Round 10 (QA-R10-1): undated items are asked about first
+      // Round 11 (QA-R10-2): the import draft first, then 创建这本手帐.
+      if (await page.locator(".mem-new").count()) await H.confirmNewBook(page, { timeout: 60000 });
       await H.dismissStoryInvite(page);
       await page.waitForTimeout(300);
       const s = await journal(page);

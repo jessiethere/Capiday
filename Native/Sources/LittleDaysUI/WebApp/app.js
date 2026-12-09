@@ -1082,9 +1082,13 @@ function storyCardHTML(entry, { recent = false } = {}) {
   const pool = [lead.refs[0], ...others.map((x) => x.refs[0]), ...lead.refs.slice(1), ...others.flatMap((x) => x.refs.slice(1))].filter(Boolean);
   const question = String(lead.page.prompt?.text || "").trim();
   // A long line written with no title is the page's words, not its title.
-  const longTitle = !String(lead.page.title || "").trim() && graphemeList(lead.title).length > 30;
+  // Round 11 (visual QA F2): so are a quick page's or a 今日灵感 answer's
+  // words (kept in its title), and any line with line breaks or over 30
+  // characters: shown as words (up to 5 lines, the person's line breaks
+  // kept), not as a bold two-line heading that cut them at ~30 characters.
+  const longTitle = Boolean(lead.page.promptSpot || lead.page.prompt) || /\n/.test(lead.title || "") || graphemeList(lead.title || "").length > 30;
   const titleText = longTitle ? "" : lead.title;
-  const wordsText = longTitle ? lead.title : lead.rawWords;
+  const wordsText = longTitle ? [lead.title, lead.rawWords].filter((x) => String(x || "").trim()).join("\n") : lead.rawWords;
   const visual = lead.refs.length > 0;
   const kind = question ? "prompt" : lead.videos.length && !lead.words && !titleText && lead.refs.length <= lead.videos.length ? "video" : visual && (lead.audios.length || lead.videos.length) && (titleText || wordsText) ? "mixed" : visual ? (titleText || wordsText ? "photo-words" : "photo") : !titleText && !wordsText && lead.audios.length ? "voice" : "words";
   const shown = pool.slice(0, 3);
@@ -1144,7 +1148,10 @@ function dayStatsLine(entry) {
   for (const { entry: e, moment } of pages) {
     const p = moment || e;
     if (!moment && e.photo) photos.add(e.photo);
-    if (p.backdrop && /^(media:|photo:|data:image)/.test(p.backdrop)) photos.add(p.backdrop);
+    // A picture of the person's own as the background counts; a library
+    // picture ("photo:<id>", e.g. 云海) is paper, not their photo (functional
+    // QA N2, Round 11).
+    if (p.backdrop && /^(media:|data:image)/.test(p.backdrop)) photos.add(p.backdrop);
     for (const layer of p.layers || []) if (layer.kind === "photo" && layer.mediaRef && !layer.drawing && !layer.gen) photos.add(layer.mediaRef);
     for (const clip of p.media || []) {
       if (clip.kind === "audio" || /^audio\//.test(clip.mime || "")) audio++;
@@ -4719,27 +4726,75 @@ async function readerPageCanvas(item, pages, brand = brandPref()) {
   const firstOfDay = at <= 0 || pages[at - 1].date !== date;
   return renderJournalBranded(pageData, { ...exportOptionsFor(!moment, date, "", firstOfDay), skipVideo: true, videoPoster: true, scale: 2, brand });
 }
+// Round 11 (Founder 2026-12-08: the intermittent 9:16 export timeout stays
+// open, with diagnostics): each page export notes how long each stage took
+// (media ready → files checked → drawn → checked not blank → encoded →
+// handed over), the page's shape, how many pictures and words it draws and
+// whether the fonts had loaded — numbers only, no words, names or media.
+// The last 20 stay in memory (exportDiag; the tests read them), and the
+// local event log (never uploaded) keeps the total time and, on a failure,
+// the stage it stopped in.
+const exportDiag = [];
+window.__exportDiag = exportDiag;
+function exportDiagStart(kind, pageData) {
+  const layers = pageData?.layers || [];
+  const run = { kind, ratio: Ratio.ratioKey(pageData || {}), pictures: layers.filter((l) => l.kind === "photo" || l.kind === "video").length, texts: layers.filter((l) => l.kind === "text").length, fonts: document.fonts?.status || "", t0: performance.now(), stages: {}, stage: "ready", ok: false };
+  let at = run.t0;
+  run.step = (next) => {
+    const now = performance.now();
+    run.stages[run.stage] = Math.round(now - at);
+    at = now;
+    run.stage = next;
+  };
+  exportDiag.push(run);
+  if (exportDiag.length > 20) exportDiag.shift();
+  return run;
+}
 async function exportReaderPage(kind) {
-  await media.ready; // V10.114: every photo read before anything is drawn into a file
+  const pages0 = readerPages();
+  const diag = exportDiagStart(kind, (pages0[flipIndex - 1]?.moment || pages0[flipIndex - 1]?.entry) ?? null);
+  // V10.114: every photo read before anything is drawn into a file.
+  // Round 11 (9:16 export timeout diagnostics): the photo store opening is
+  // waited for at most 15 s — a tap that waited for ever looked like a
+  // button that did nothing; now it says it did not work (and can be tried
+  // again). Nothing is written either way.
+  const ready = await Promise.race([Promise.resolve(media.ready).then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), 15000))]);
+  if (!ready) {
+    diag.err = "notready";
+    diag.failedIn = "ready";
+    diag.step("failed");
+    logEvent("page_export_failed", { kind, err: "notready", stage: "ready", ms: performance.now() - diag.t0 });
+    return toast(t("pageExport.failed"));
+  }
   const pages = readerPages();
   const item = pages[flipIndex - 1];
-  if (!item || busyMedia) return;
+  if (!item || busyMedia) {
+    diag.stage = busyMedia ? "busy" : "nopage";
+    // Round 11: a tap while another file is being made says so (it was silent).
+    if (busyMedia) toast(t("pageExport.busy"));
+    return;
+  }
   if ($("#choose-dialog").open) $("#choose-dialog").close();
   const { date, entry, moment } = item;
   const pageData = moment || entry;
   busyMedia = true;
   toast(t("pageExport.making"));
   try {
+    diag.step("files");
     const only = moment ? { ...entry, layers: [], media: [], photo: "", backdrop: "", moments: [moment] } : { ...entry, moments: [] };
     const refs = [...mediaReferences({ entries: [], books: [], checks: [], drafts: { [date]: only } })];
     const missing = refs.length ? await media.missing(refs).catch(() => refs) : [];
     if (missing.length) throw Object.assign(new Error("missing"), { code: "missing" });
+    diag.step("draw");
     const canvas = await readerPageCanvas(item, pages);
+    diag.step("blank");
+    diag.size = `${canvas.width}x${canvas.height}`;
     if (window.__brandTest) window.__brandTest.export = canvas; // tests only (set by the test page)
     if (canvasLooksBlank(canvas)) throw Object.assign(new Error("blank"), { code: "blank" });
     const book = state().books.find((b) => b.id === (pageData.bookId || entry.bookId));
     const sameDay = pages.filter((p) => p.date === date);
     const base = shareName(`${date}${sameDay.length > 1 ? "-" + (sameDay.indexOf(item) + 1) : ""}`);
+    diag.step("encode");
     let file;
     if (kind === "pdf") {
       const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
@@ -4751,12 +4806,16 @@ async function exportReaderPage(kind) {
       if (!png || png.size < 2000) throw Object.assign(new Error("blank"), { code: "blank" });
       file = new File([png], `${base}.png`, { type: "image/png" });
     }
+    diag.step("deliver");
+    diag.bytes = file.size;
     // V10.82: in the iPhone app 存成图片 goes straight into the Photos app
     // (LittleDaysPhotoSaver.swift) — the same PNG, no share sheet. 分享这一页
     // keeps the share sheet. "已保存到照片" only once iOS has said it saved.
     if (kind === "png" && nativePhotoSave()) {
       const answer = await saveToPhotos(file);
-      logEvent("page_export", { kind, way: answer.ok ? "photos" : `photos-${answer.reason}` });
+      diag.step("done");
+      diag.ok = answer.ok;
+      logEvent("page_export", { kind, way: answer.ok ? "photos" : `photos-${answer.reason}`, ms: performance.now() - diag.t0 });
       if (answer.ok) toast(t("pageExport.savedPhotos"));
       else if (answer.reason === "denied") photosDenied();
       else toast(answer.reason === "restricted" ? t("pageExport.photosRestricted") : t("pageExport.photosFailed", { why: answer.detail ? ` (${answer.detail})` : "" }));
@@ -4784,10 +4843,15 @@ async function exportReaderPage(kind) {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     }
-    logEvent("page_export", { kind, way: how });
+    diag.step("done");
+    diag.ok = true;
+    logEvent("page_export", { kind, way: how, ms: performance.now() - diag.t0 });
     if (how !== "cancelled") toast(t(how === "shared" ? "pageExport.shared" : kind === "pdf" ? "pageExport.savedPdf" : "pageExport.saved"));
   } catch (error) {
-    logEvent("page_export_failed", { kind, err: error?.code || "draw" });
+    diag.err = error?.code || "draw";
+    diag.failedIn = diag.stage;
+    diag.step("failed");
+    logEvent("page_export_failed", { kind, err: error?.code || "draw", stage: diag.failedIn, ms: performance.now() - diag.t0 });
     toast(t(error?.code === "missing" ? "pageExport.missing" : "pageExport.failed"));
   } finally {
     busyMedia = false;
@@ -6988,10 +7052,12 @@ function backdropHTML(page, action = "backdrop", { papers = "" } = {}) {
     image: [photoMood.length ? `<h4>${t("backdrop.photos")}</h4><div class="backdrop-row">${photoMood.map((photo) => option(`photo:${photo.id}`, thumb(`photo:${photo.id}`), sceneName(photo))).join("")}</div>` : "", collection("pattern"), ...others].join(""),
   };
   const tabs = BG_TABS.filter((k) => panels[k]);
-  // The tab of the page's background. With none: the tab last chosen here;
-  // else, in the Studio (where the paper styles are), 基础纸张 — the page's
-  // own paper is what it has; elsewhere 原创纸品.
-  const chosen = current && tabs.includes(bgTabOf(current)) ? bgTabOf(current) : tabs.includes(bgTabChoice) ? bgTabChoice : papers ? "paper" : tabs[0];
+  // The tab of the page's background. With none: in the Studio (where the
+  // paper styles are) 基础纸张 — the page's own paper is what it has (functional
+  // QA 8b, Round 11: after an Original was chosen on another page, a plain
+  // 极简 page opened on 原创纸品, the tab last chosen); elsewhere the tab last
+  // chosen here, else 原创纸品.
+  const chosen = current && tabs.includes(bgTabOf(current)) ? bgTabOf(current) : papers && tabs.includes("paper") ? "paper" : tabs.includes(bgTabChoice) ? bgTabChoice : tabs[0];
   const tabBar = `<div class="bg-tabs" role="tablist" aria-label="${esc(t("backdrop.title"))}">${tabs.map((k) => `<button class="bg-tab" role="tab" id="bg-tab-${k}" data-action="bg-tab" data-tab="${k}" aria-selected="${k === chosen}" aria-controls="bg-panel-${k}">${t("bgtab." + k)}</button>`).join("")}</div>`;
   const body = tabs.map((k) => `<div class="bg-panel bg-panel-${k}" id="bg-panel-${k}" role="tabpanel" data-bg-panel="${k}" aria-labelledby="bg-tab-${k}"${k === chosen ? "" : " hidden"}>${panels[k]}</div>`).join("");
   return `<section class="backdrop-picker"><div class="scene-head"><b>${t("backdrop.title")}</b><small>${t("backdrop.note")}</small></div>${tabBar}${body}</section>`;
@@ -7263,7 +7329,7 @@ function renderQuickRecord() {
       : "";
   $("#choose-dialog").innerHTML = `<div class="choose-sheet quick-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${quick.date === dateKey() ? t("quick.title") : t("quick.titleDate", { date: friendlyDate(quick.date) })}</h2><div class="quick-ways" role="group" aria-label="${t("quick.title")}">${QUICK_WAYS.map(way).join("")}</div>${quickAlsoHTML()}${photos}${QUICK_ALSO.includes(quick.way) ? `<p class="quick-also-say">${t("quick.say." + quick.way)}</p>` : ""}${library}<h3>${t("quick.book")}</h3><div class="quick-books">${state()
     .books.map((book) => `<button data-action="quick-book" data-book="${esc(book.id)}" class="${quick.book === book.id ? "selected" : ""}" aria-pressed="${quick.book === book.id}">${coverHTML(book, ctx())}<span>${esc(book.title)}</span></button>`)
-    .join("")}</div><button class="primary full-width quick-start" data-action="${QUICK_ALSO.includes(quick.way) ? "quick-more" : "quick-start"}" data-more="${QUICK_ALSO.includes(quick.way) ? quick.way : ""}">${QUICK_ALSO.includes(quick.way) ? t("quick.start." + quick.way) : t(quick.way === "photo" && quick.photo === "mine" ? "quick.start.pick" : quick.way === "photo" && quick.photo === "pick" ? (quick.lib ? "quick.start.lib" : "quick.start.libPick") : "quick.start." + quick.way)}</button>${quick.way === "photo" && quick.photo === "mine" && nativePhotoLibrary() ? `<button class="quick-files" data-action="quick-files">${t("quick.files")}</button>` : ""}${pages ? `<button class="quick-continue" data-action="quick-continue">${quick.date === dateKey() ? t("quick.continue", { count: pages }) : t("quick.continueDay", { count: pages, date: shortDate(quick.date) })} ›</button>` : ""}<button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
+    .join("")}</div><button class="primary full-width quick-start" data-action="${QUICK_ALSO.includes(quick.way) ? "quick-more" : "quick-start"}" data-more="${QUICK_ALSO.includes(quick.way) ? quick.way : ""}">${QUICK_ALSO.includes(quick.way) ? t("quick.start." + quick.way) : t(quick.way === "photo" && quick.photo === "mine" ? "quick.start.pick" : quick.way === "photo" && quick.photo === "pick" ? (quick.lib ? "quick.start.lib" : "quick.start.libPick") : "quick.start." + quick.way)}</button>${quick.way === "photo" && quick.photo === "mine" && nativePhotoLibrary() ? `<button class="quick-files" data-action="quick-files">${t("quick.files")}</button>` : ""}${pages ? `<button class="quick-continue" data-action="quick-continue">${quick.date === dateKey() ? tn("quick.continue", { count: pages }) : tn("quick.continueDay", { count: pages, date: shortDate(quick.date) })} ›</button>` : ""}<button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
 }
 // Every record is a new page of today, in the chosen journal.
 // `scoped` (V10.77): opened from a book (书架 写一页 / 书本页 记录新的一页 —
@@ -9787,7 +9853,10 @@ function layoutReflectionPage(m) {
   const focusVoice = Boolean(voice && !visuals.length && voiceFocusPage({ ...m, title: text }));
   // Round 11 (VQA-R10-5, Founder: the player looked small on a voice-only
   // page): larger on every shape, most on 9:16 (was 1.55 / 1.35 / 1.2).
-  const voiceScale = focusVoice ? (tall ? 1.85 : aspect > 0.95 ? 1.25 : 1.45) : 1;
+  // Round 11 (CAP-299, Founder 2026-12-08: keep improving its proportions):
+  // 4:5 and square one step more (were 1.45 / 1.25: the time read ~11 px on
+  // a square page); its width on the page stays 84 %.
+  const voiceScale = focusVoice ? (tall ? 1.85 : aspect > 0.95 ? 1.45 : 1.6) : 1;
   // Round 11 (VQA-R10-D1): the room kept for the player is the height it is
   // drawn at (measured: 0.148 of the page's width for the card, 0.152 × its
   // scale for the voice-only player), so the one-page try no longer pushes it
@@ -9811,6 +9880,13 @@ function layoutReflectionPage(m) {
   // Round 10 (phase D, VQA-R10-1): one more step (a fifth of the room) before
   // a few lines go on to a page of their own.
   const shareSteps = look === "photo" ? [0.6, 0.5, 0.4, 0.33, 0.26] : look === "words" ? [0.26, 0.2] : [0.4, 0.33, 0.26, 0.2];
+  // Round 11 (Founder 2026-12-08, VQA-R10-1): see below (one main picture).
+  const oneMain = visuals.length === 1 && look !== "words";
+  const contentW = Math.min(84, paperSafe ? paperSafe.r - paperSafe.l : 100);
+  const oneAspect = oneMain ? Math.min(1.9, Math.max(0.75, reflectVisualShape(visuals[0], m, aspect).aspect)) : 1;
+  const leastOne = oneMain ? pct((0.65 * contentW) / 100 / oneAspect) : 0;
+  let leastMedia = paperSafe ? 10 : 18;
+  if (!words && oneMain) leastMedia = Math.max(leastMedia, Math.min(leastOne, avail - voiceH - (voice ? gapM : 0)));
   if (words) {
     // Round 10 (phase D, VQA-R10-1): words that go on to another page, or
     // carry on from one, are one answer: every part at the long answer's
@@ -9827,7 +9903,23 @@ function layoutReflectionPage(m) {
     // Round 11 (VQA-R10-D1): the pictures never go under their least height
     // (below), so the words' room counts that height, not a smaller share
     // they would not really give up.
-    const leastMedia = paperSafe ? 10 : 18;
+    // Round 11 (Founder 2026-12-08, VQA-R10-1): one main photo (or video) is
+    // shown at least 65 % of the content's width (its own shape kept; very
+    // tall or very wide pictures counted as 3:4 / 1.9:1), and the words that
+    // then do not fit go on to the next page (the two pages then evened out:
+    // balanceLastPage) — the answer keeps at least its first line here, and
+    // the player stays. (Keeping room for the whole answer first left the
+    // photo at 30 – 42 % of the page and still cut the answer in two.)
+    // A short answer (a line or two, not already one part of an answer cut
+    // between pages) stays whole beside its photo: a sentence read across a
+    // page turn costs more than a slightly smaller photo (reading comfort
+    // comes before the photo's size in the Founder's order). Found by the
+    // Originals suite: 「合成：公园散步，拍了一张，也录了一段鸟叫。」 under a
+    // portrait photo and a voice note went 17 + 4 characters over two pages.
+    const lineH = pct((sizes.at(-1) / 320) * REFLECT.aLine);
+    const wholeH = split ? 0 : pct(reflectWordsWidths(text, sizes.at(-1), mw, font, weight, REFLECT.aLine));
+    const keepLines = wholeH && wholeH / lineH <= 2.2 ? wholeH : lineH;
+    leastMedia = Math.max(leastMedia, Math.min(leastOne, avail - gapV - voiceH - gapM - keepLines));
     const roomWith = (share) => avail - gapV - voiceH - (visuals.length ? Math.max(avail * share, leastMedia) + gapM : 0);
     const pick = (room, list = sizes) => list.find((s) => {
       const h = pct(reflectWordsWidths(text, s, mw, font, weight, REFLECT.aLine));
@@ -9850,7 +9942,10 @@ function layoutReflectionPage(m) {
     // little smaller there (to 12, the size a 9:16 page's words may reach)
     // before they would run onto the paper's art. Other papers: as before.
     const below = [];
-    if (paperSafe) for (let x = Math.min(sizes.at(-1), smaller.at(-1) ?? 99) - 1; x >= JOT_PHONE_MIN; x--) below.push(x);
+    // Round 11 (Founder 2026-12-08): never below 14 (about 16 pt in the
+    // reader on a 375 – 430 phone; 14 pt as shown is never the aim): words
+    // that do not fit then go on to the next page.
+    if (paperSafe) for (let x = Math.min(sizes.at(-1), smaller.at(-1) ?? 99) - 1; x >= READ_MIN; x--) below.push(x);
     let belowTried = false;
     for (const share of shareSteps) {
       if (size || !visuals.length) break;
@@ -9866,7 +9961,13 @@ function layoutReflectionPage(m) {
       // (each smaller share: the larger of the small sizes that then fits)
     }
     if (!size && below.length && !belowTried) size = pick(room, below);
-    size ??= sizes.at(-1);
+    // Round 11: words that fit at no size: on a paper, at the smallest size
+    // tried (READ_MIN, so as little as possible runs on and 接到下一页 has
+    // the words to carry); elsewhere the answer's own smallest size. (With
+    // the floor raised from 12 to 14 a long answer on 1:1 autumn paper fell
+    // back to its largest small size, ran into the date, and 接到下一页 found
+    // nothing to carry: "cannot split".)
+    size ??= below.length ? below.at(-1) : sizes.at(-1);
     // Round 10 (phase C): a short line keeps to one line when one of its
     // sizes allows it ("合成：好开心！" had "心！" alone on a second line at
     // the largest size). Phase D (VQA-R10-6 / 8, CAP-276): 今日灵感 answers
@@ -9897,7 +9998,7 @@ function layoutReflectionPage(m) {
     // Round 11 · Capiday Originals: on a paper with a smaller safe area the
     // pictures may go smaller than usual (to 10 %) rather than push the
     // player or the words down onto the date.
-    const least = paperSafe ? 10 : 18;
+    const least = leastMedia;
     const high = look === "words" ? Math.min(Math.max(least, room), Math.max(least, avail * 0.34)) : Math.max(least, room);
     ({ boxes, height: mediaH } = reflectMediaRows(visuals.map((l) => reflectVisualShape(l, m, aspect).aspect), high, wide, aspect));
   }
@@ -9985,6 +10086,9 @@ function reflectLookOf(m) {
 // it (the same day and journal, in order), cut between sentences — never cut
 // off. The first page keeps the photos, the voice note and the question.
 const JOT_PHONE_MIN = 12; // a 9:16 page's words may get this small before they continue
+// Round 11 (Founder 2026-12-08): the least design size of words in the shared
+// quick / 今日灵感 layout (about 16 pt as shown in the reader).
+const READ_MIN = 14;
 function jotTitleLayer(m) {
   return (m.layers || []).find((l) => l.kind === "text" && l.bind === "title" && String(l.text || "").trim());
 }
@@ -10031,6 +10135,33 @@ function jotPhoneTexts(j, opts) {
     texts.push(cur);
   }
   if (k < pieces.length) texts[texts.length - 1] += pieces.slice(k).join("");
+  else balanceLastPage(texts, (words) => jotWordsFit(buildJotMoment({ ...j, text: words, photos: [], video: null, voice: null, prompt: null }, opts)));
+  return texts;
+}
+// Round 11 (Founder 2026-12-08, VQA-R10-1 / D1): the last page of words
+// never holds only its last line or two while the page before it is full
+// ("Tomorrow, slowly again." alone on a page): sentences move over from the
+// end of the page before until the two are about even. The page before keeps
+// at least its first sentence (and its photos, player and question: only its
+// words get fewer); every word is kept, in order; no page is added.
+function balanceLastPage(texts, fitsLast) {
+  const n = texts.length;
+  if (n < 2) return texts;
+  const len = (x) => [...String(x).replace(/\s+/g, "")].length;
+  let prev = texts[n - 2],
+    last = texts[n - 1];
+  const pieces = sentencePieces(prev);
+  while (pieces.length > 1) {
+    const total = len(prev) + len(last);
+    if (!total || len(last) >= total * 0.35) break;
+    const nextLast = pieces.at(-1) + last;
+    if (len(nextLast) > total * 0.65 || !fitsLast(nextLast)) break;
+    pieces.pop();
+    prev = pieces.join("");
+    last = nextLast;
+  }
+  texts[n - 2] = prev;
+  texts[n - 1] = last;
   return texts;
 }
 function jotMoments(j = jot, opts = {}) {
@@ -10120,10 +10251,15 @@ function takeJoins(texts) {
   for (let i = 1; i < texts.length; i++) {
     const tail = /\s*$/.exec(texts[i - 1])[0];
     const lead = /^\s*/.exec(texts[i])[0];
-    if (!(tail + lead).includes("\n")) continue;
+    const gap = tail + lead;
+    const nl = gap.lastIndexOf("\n");
+    if (nl < 0) continue;
+    // Round 11 (QA-R10D-4): the join ends at the last line break; the spaces
+    // after it (the next paragraph's indent, the person's own) stay at the
+    // start of the next page's words. The pages still read back exactly.
     texts[i - 1] = texts[i - 1].slice(0, texts[i - 1].length - tail.length);
-    texts[i] = texts[i].slice(lead.length);
-    joins[i] = tail + lead;
+    texts[i] = gap.slice(nl + 1) + texts[i].slice(lead.length);
+    joins[i] = gap.slice(0, nl + 1);
   }
   return joins;
 }
@@ -10535,14 +10671,20 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
     const p = activeMomentId ? findMoment(entry, activeMomentId) : entry;
     if (!p) return;
     const marks = Array.isArray(p[marksKey]) ? p[marksKey] : [];
-    const rest = text.slice(cut).replace(/^[ \t]*\n?/, "");
-    const dropped = text.length - rest.length; // characters removed before the rest (the cut + a leading break)
-    // V10.114: what stood between the two halves (a line break or nothing), so
-    // that words moving back and forth later keep their paragraphs.
-    // QA r4 (CAP-156): a break just before the cut counts too — it was
-    // trimmed off this page and lost, joining two paragraphs into one.
-    const join = /\n/.test((/\s*$/.exec(text.slice(0, cut))?.[0] || "") + text.slice(cut, dropped)) ? "\n" : "";
-    p[key] = text.slice(0, cut).replace(/\s+$/, "");
+    // Round 11 (QA-R10D-4): the white space where the words are cut (the
+    // spaces at the end of this page and at the start of the next) is kept
+    // exactly: up to the last line break it joins the pages (wordsJoin); the
+    // spaces after that break (the next line's indent, the person's own) stay
+    // at the start of the next page's words. Before, half-width spaces after
+    // the cut were dropped (an indent lost for good) and the join kept only a
+    // line break (spaces between two words cut apart were lost from it).
+    const kept = text.slice(0, cut).replace(/\s+$/, "");
+    const gap = text.slice(kept.length, cut) + (/^\s*/.exec(text.slice(cut))?.[0] || "");
+    const nl = gap.lastIndexOf("\n");
+    const join = nl >= 0 ? gap.slice(0, nl + 1) : gap;
+    const rest = text.slice(kept.length + join.length);
+    const dropped = text.length - rest.length; // characters before the rest (this page's words + the join)
+    p[key] = kept;
     Rich.storeMarks(p, marksKey, marks.filter((m) => m.start < p[key].length).map((m) => ({ ...m, end: Math.min(m.end, p[key].length) })), p[key].length);
     // QA r3 (CAP-082): a page that only carries on the words (made by 接到下一页)
     // is laid out again for the words it keeps; it was placed for more.
@@ -12321,7 +12463,7 @@ function openCardResult(files, sel) {
   cardResult = { files, urls: files.map((f) => URL.createObjectURL(f)), sel };
   const canPhotos = nativePhotoSave() && (files[0].type === "image/png" || window.capidayFiles?.saveJPEG);
   const dialog = $("#choose-dialog");
-  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet cs-result"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${t("cs.cardsReady", { count: files.length })}</b><button class="kp-x" data-action="cs-done" aria-label="${t("close")}">×</button></div><div class="cs-cards">${cardResult.urls.map((u, i) => `<img src="${u}" alt="${esc(t("cs.cardN", { n: i + 1 }))}">`).join("")}</div>${canPhotos ? `<button class="primary full-width" data-action="cs-save-photos">${t("cs.savePhotos")}</button>` : ""}<button class="${canPhotos ? "secondary" : "primary"} full-width" data-action="cs-share-cards">${t("cs.shareCards")}</button><button class="text-button" data-action="cs-back">${t("cs.back")}</button><p class="share-note">${t("cs.cardsNote")}</p></div>`;
+  dialog.innerHTML = `<div class="choose-sheet kp reader-sheet cs-result"><div class="choose-grabber" aria-hidden="true"></div><div class="kp-title"><span></span><b>${tn("cs.cardsReady", { count: files.length })}</b><button class="kp-x" data-action="cs-done" aria-label="${t("close")}">×</button></div><div class="cs-cards">${cardResult.urls.map((u, i) => `<img src="${u}" alt="${esc(t("cs.cardN", { n: i + 1 }))}">`).join("")}</div>${canPhotos ? `<button class="primary full-width" data-action="cs-save-photos">${t("cs.savePhotos")}</button>` : ""}<button class="${canPhotos ? "secondary" : "primary"} full-width" data-action="cs-share-cards">${t("cs.shareCards")}</button><button class="text-button" data-action="cs-back">${t("cs.back")}</button><p class="share-note">${t("cs.cardsNote")}</p></div>`;
   if (!dialog.open) dialog.showModal();
 }
 async function shareFiles(files, title) {
@@ -12621,7 +12763,8 @@ async function shareBook(bookId, { only = null, opts = null, part = null } = {})
     logEvent("book_share", { pages: pages.length, kind: how });
     if (how === "cancelled") return;
     // Round 6 (QA-D N1): the last message keeps saying which pictures could not be read.
-    toast(t(how === "shared" ? "bookShare.shared" : "bookShare.saved", { count: pages.length }) + (skipped ? ` ${t("bookShare.skipped", { count: skipped })}` : "") + (missingPics ? ` ${t("bookShare.missingPics", { count: missingPics })}` : ""));
+    // Round 11 (functional QA 5c): the result counts the cover too, as the button and the file do.
+    toast(t(how === "shared" ? "bookShare.shared" : "bookShare.saved", { count: images.length }) + (skipped ? ` ${t("bookShare.skipped", { count: skipped })}` : "") + (missingPics ? ` ${t("bookShare.missingPics", { count: missingPics })}` : ""));
   } catch (error) {
     if (error?.code === "cancelled") toast(t("export.cancelled"));
     else {
@@ -15274,6 +15417,36 @@ async function action(target) {
   }
   if (actionName === "memory-append-dup" && memoryStudio?.step === "append") return rechooseAppend({ dup: target.dataset.how === "import" ? "import" : "skip" });
   if (actionName === "memory-append-confirm") return commitAppend();
+  // Round 11 (QA-R10-2) · the import draft kept on this device.
+  if (actionName === "memory-draft-open") {
+    if ($("#choose-dialog").open) $("#choose-dialog").close();
+    return openImportDraft();
+  }
+  if (actionName === "memory-draft-delete" && importDraft && !appendSaving) {
+    if ($("#choose-dialog").open) $("#choose-dialog").close();
+    const rec = importDraft;
+    if (!(await askConfirm(t("ms.draftDeleteAsk"), { ok: t("ms.draftDelete"), cancel: t("ms.appendKeep"), danger: true }))) return;
+    if (importDraft !== rec) return;
+    await dropImportDraft(rec.id, rec.preview);
+    memoryAppendTo = "";
+    memoryStudio = { step: "start" };
+    logEvent("memory_append_cancel", { pages: rec.preview.pages.length, mode: rec.mode, from: "draft" });
+    if (page === "memory") render();
+    return toast(t("ms.draftDeleted"));
+  }
+  if (actionName === "memory-draft-bad-delete" && importDraftBad) {
+    if ($("#choose-dialog").open) $("#choose-dialog").close();
+    if (!(await askConfirm(t("ms.draftBad"), { ok: t("ms.draftBadDelete"), danger: true }))) return;
+    await removeImportDraft();
+    logEvent("import_draft_removed", { why: "unreadable" });
+    if (page === "memory") render();
+    return toast(t("ms.draftDeleted"));
+  }
+  if (actionName === "memory-append-droplost" && memoryStudio?.step === "append") {
+    const pv = memoryStudio.preview;
+    const drop = new Set([...(pv.choices.drop || []), ...(pv.lost || [])]);
+    return rechooseAppend({ drop: [...drop] });
+  }
   if (actionName === "memory-append-cancel") {
     if (await cancelAppend()) {
       render();
@@ -15302,8 +15475,19 @@ async function action(target) {
     }
     if (memoryStudio?.step === "picking") return;
     if (memoryStudio?.step === "append") {
-      if (!(await cancelAppend())) return;
-      toast(t("ms.appendCancelled"));
+      // Round 11 (QA-R10-2): a draft that is kept stays for later; one that
+      // could not be kept is asked about as before.
+      if (memoryStudio.unsaved) {
+        if (!(await cancelAppend())) return;
+        toast(t("ms.appendCancelled"));
+      } else {
+        if (appendSaving) return;
+        holdImportLock(false);
+        memoryStudio = null;
+        toast(t("ms.draftKept"));
+        navigate(["home", "calendar", "community"].includes(memoryFrom) ? memoryFrom : "books");
+        return;
+      }
     }
     if (memoryStudio?.step === "dates") {
       await cancelDates();
@@ -17091,6 +17275,18 @@ document.addEventListener("change", (event) => {
   });
   render();
 });
+// Round 11 (QA-R10-2): the new journal's name, in its draft.
+document.addEventListener("change", (event) => {
+  if (!event.target.matches?.("[data-draft-title]") || memoryStudio?.step !== "append" || !memoryStudio.preview?.book) return;
+  const pv = memoryStudio.preview;
+  const title = event.target.value.trim().slice(0, 40);
+  if (!title) return (event.target.value = pv.book.title);
+  pv.book.title = title;
+  pv.book.titleSet = true;
+  pv.targetTitle = title;
+  render();
+  keepDraftChange();
+});
 document.addEventListener("change", (event) => {
   if (!event.target.matches?.("[data-memory-title]") || !memoryStudio?.bookId) return;
   const title = event.target.value.trim();
@@ -17829,7 +18025,9 @@ async function settleBeforeRestore() {
     flushDraft();
   } catch {}
   // Round 9 (CAP-E029): pages waiting to be added belong to the journal being replaced.
-  if (memoryStudio?.step === "append") await cancelAppend({ ask: false });
+  // Round 11 (QA-R10-2): an import draft is kept (it is not part of the
+  // journal); after the restore it is checked again (its journal, its files).
+  if (memoryStudio?.step === "append" && memoryStudio.unsaved) await saveImportDraft("editing");
   if (memoryStudio?.step === "dates") await cancelDates();
   if (editor && draftDirty) return false; // the edit could not be put into the journal
   return Boolean(await store.stored());
@@ -22018,7 +22216,11 @@ async function start() {
       const avatarRef = social().profile?.avatarPhoto || "";
       if (avatarRef.startsWith("media:")) await media.acquire([avatarRef.slice(6)], "app");
       await migrateLegacyPhotos(store, media);
+      // Round 11 (QA-R10-2): the import draft first (its files are kept, and
+      // one left half-confirmed or half-discarded is finished), then
       // V10.97: files of a memory-book import the app was closed in the middle of.
+      await readImportDraft().catch(() => {});
+      await settleImportDraft().catch(() => {});
       await cleanupMemoryImport().catch(() => {});
       // V10.105: 最近删除 keeps things 30 days; older ones go now (the app does
       // not run in the background, so this happens when it starts).
@@ -22355,11 +22557,95 @@ function holdImportLock(hold) {
     importLock = null;
   }
 }
+// ---------- Round 11 (QA-R10-2) · 多日导入草稿 ----------
+// docs/IMPORT_DRAFTS.md (Founder approved 2026-12-08). An import waits as ONE
+// draft record, key IMPORT_DRAFT_KEY in the `kv` table of little-days-meta
+// (written only with putVerified, never write(); no database version
+// change, no new store). It is not part of the journal (little-days.v1):
+// not on the shelf, the calendar, Home, recordedDays or in any backup — it
+// stays on this device. Only 确认导入 / 创建这本手帐 writes it into the
+// journal, in one store.update; then its unused files go and the record is
+// removed. status: editing → committing → (gone), or discarding → (gone);
+// a start finds a committing / discarding record and finishes it (§9).
+const IMPORT_DRAFT_KEY = "little-days.import-draft";
+let importDraft = null; // the record as last read back
+let importDraftBad = false; // a record is there that could not be read: kept, never overwritten
+// Every file a draft (or the import preview open now) may still use.
+function importDraftFiles(rec) {
+  const ids = new Set();
+  if (!rec?.preview) return ids;
+  for (const mediaId of rec.preview.written || []) if (mediaId) ids.add(mediaId);
+  for (const x of JSON.stringify(rec.preview).matchAll(/media:([A-Za-z0-9_-]+)/g)) ids.add(x[1]);
+  return ids;
+}
+async function readImportDraft() {
+  importDraft = null;
+  importDraftBad = false;
+  if (!metaStore) return null;
+  let raw = null;
+  try {
+    raw = await metaStore.read(IMPORT_DRAFT_KEY);
+  } catch {
+    importDraftBad = true;
+    return null;
+  }
+  if (raw == null) return null;
+  try {
+    const rec = JSON.parse(raw);
+    if (!rec || rec.format !== 1 || !rec.id || !rec.preview || !Array.isArray(rec.preview.pages) || !Array.isArray(rec.preview.items)) throw new Error("shape");
+    importDraft = rec;
+  } catch {
+    importDraftBad = true;
+    logEvent("import_draft_unreadable", {});
+  }
+  return importDraft;
+}
+// The preview open now, kept as the draft (read back before it counts). A
+// record of another import is never overwritten.
+async function saveImportDraft(status = "editing") {
+  const m = memoryStudio;
+  if (m?.step !== "append" || !m.preview) return false;
+  if (!metaStore || importDraftBad || (importDraft && importDraft.id !== m.draftId)) {
+    m.unsaved = true;
+    return false;
+  }
+  const now = new Date().toISOString();
+  const rec = { format: 1, id: m.draftId, createdAt: m.draftAt || now, updatedAt: now, status, mode: m.preview.book ? "new" : "append", targetId: m.preview.targetId, skipped: m.skipped || {}, preview: m.preview };
+  try {
+    const raw = JSON.stringify(rec);
+    // Nothing else is there (a draft another start of the app kept, unread).
+    if (!importDraft && (await metaStore.read(IMPORT_DRAFT_KEY)) != null) throw Object.assign(new Error("taken"), { code: "taken" });
+    await metaStore.putVerified(IMPORT_DRAFT_KEY, raw);
+    importDraft = JSON.parse(raw);
+    m.unsaved = false;
+    return true;
+  } catch (error) {
+    m.unsaved = true;
+    logEvent("import_draft_unsaved", { stage: status, err: error?.code || error?.name || "write" });
+    return false;
+  }
+}
+async function removeImportDraft() {
+  if (!metaStore) return false;
+  try {
+    await metaStore.remove(IMPORT_DRAFT_KEY);
+    importDraft = null;
+    importDraftBad = false;
+    return true;
+  } catch {
+    return false;
+  }
+}
 // Files nothing uses any more (checked against the whole journal first).
-async function removeUnusedMedia(ids) {
+// `except`: the id of the import draft being confirmed or thrown away — its
+// files are no longer kept for it (any a page uses still stay).
+async function removeUnusedMedia(ids, { except = "" } = {}) {
   const used = mediaReferences(state());
   // V10.109: files a 写一句 draft names (on this device, not in the journal) stay.
   for (const mediaId of JotDrafts.draftMediaIds([...jotDrafts(), ...(jot ? [jot] : [])])) used.add(mediaId);
+  // Round 11 (QA-R10-2): so do the import draft's (and the preview's open now).
+  const open = memoryStudio?.step === "append" && memoryStudio.preview ? { id: memoryStudio.draftId || "open", preview: memoryStudio.preview } : null;
+  for (const rec of [importDraft, open]) if (rec && rec.id !== except) for (const mediaId of importDraftFiles(rec)) used.add(mediaId);
   const gone = [...new Set(ids)].filter((mediaId) => mediaId && !used.has(mediaId));
   if (gone.length) await media.remove(gone);
   return gone.length;
@@ -22527,6 +22813,8 @@ function posterOnGesture() {
 document.addEventListener("touchend", posterOnGesture, { capture: true, passive: true });
 document.addEventListener("click", posterOnGesture, true);
 async function cleanupMemoryImport() {
+  // Round 11 (QA-R10-2): a draft that cannot be read may own these files.
+  if (importDraftBad) return logEvent("memory_import_kept", { why: "draft" });
   // Round 9 (QA-R9-2): another window is importing — its files stay.
   if (navigator.locks?.request) {
     const free = await navigator.locks.request(IMPORT_LOCK, { ifAvailable: true }, async (lock) => Boolean(lock)).catch(() => true);
@@ -22543,6 +22831,8 @@ async function cleanupMemoryImport() {
 }
 async function pickMemoryMedia() {
   if (!memoryStudio) return;
+  // Round 11 (QA-R10-2): one unfinished import at a time.
+  if ((importDraft && importDraft.status === "editing") || importDraftBad) return askAboutImportDraft();
   if (nativePhotoLibrary()) {
     const pickId = `mem-${Date.now()}-${++pickSeq}`;
     memoryStudio = { step: "picking", pickId, copied: 0, total: 0 };
@@ -22759,28 +23049,25 @@ async function importMemory(sources, { missing = 0 } = {}) {
       render();
       return toast(t("ms.nothing"));
     }
-    if (memoryAppendTo && state().books.some((b) => b.id === memoryAppendTo)) {
-      // 加进已有手帐: the pages wait in memory; the files stay listed in the
-      // import session until they are part of the journal (or not wanted).
-      memoryStudio = { step: "append", preview: buildAppendPreview(items, memoryAppendTo, written), skipped: job.skipped };
-      memoryAppendTo = "";
-      logEvent("memory_append_preview", { pages: memoryStudio.preview.pages.length, videos: items.filter((i) => i.kind === "video").length });
-      render();
-      $("#app-scroll").scrollTop = 0;
-      return;
-    }
+    // Round 11 (QA-R10-2): both ways (加进已有手帐 and 创建新手帐) end in the
+    // same preview, kept as the import draft on this device (not in the
+    // journal, not in a backup): nothing is in the journal until it is
+    // confirmed. Photos or videos with no capture date are asked about in it
+    // (never put on today or a guessed day: QA-R10-1). The import session's
+    // list of files is cleared only once the draft is stored and read back;
+    // a draft that cannot be stored stays on screen, and says so.
+    const into = memoryAppendTo && state().books.some((b) => b.id === memoryAppendTo) ? memoryAppendTo : "";
     memoryAppendTo = "";
-    // Round 10 (QA-R10-1): photos or videos with no capture date are never
-    // put on today (or a guessed day) without asking: the person chooses
-    // first, before the book is made (nothing is written until then).
-    if (items.some((i) => !isDatedItem(i))) {
-      memoryStudio = { step: "dates", items, written: [...written], skipped: job.skipped, near: nearDayOf(items), choice: null };
-      logEvent("memory_dates_ask", { undated: items.filter((i) => !isDatedItem(i)).length });
-      render();
-      $("#app-scroll").scrollTop = 0;
-      return;
+    const shell = into ? null : memoryBookShell(items);
+    memoryStudio = { step: "append", preview: buildAppendPreview(items, into || shell.id, written, {}, shell), skipped: job.skipped, draftId: id(), draftAt: new Date().toISOString() };
+    if (await saveImportDraft("editing")) {
+      writeImportSession(null);
+      holdImportLock(true);
     }
-    finishNewMemoryBook(items, job.skipped);
+    logEvent(into ? "memory_append_preview" : "memory_new_preview", { pages: memoryStudio.preview.pages.length, videos: items.filter((i) => i.kind === "video").length, undated: items.filter((i) => !isDatedItem(i)).length, kept: !memoryStudio.unsaved });
+    render();
+    $("#app-scroll").scrollTop = 0;
+    return;
   } catch (error) {
     // Something failed before the book was made: nothing of it stays.
     await removeUnusedMedia(written).catch(() => {});
@@ -22912,6 +23199,29 @@ function memoryMoment(entry, items, { bookId, date, first, variant, style, ratio
   layoutStoryPage(m, false, date);
   return m;
 }
+// Round 11 (QA-R10-2): the new book of an import draft — only in the draft
+// until 创建这本手帐 (its dates, subtitle and cover follow the pages then).
+function memoryBookShell(items) {
+  const dated = items.filter(isDatedItem);
+  const plan = dated.length ? Mem.planDays(dated, dateKey()) : null;
+  const from = plan?.days[0]?.date || dateKey(),
+    to = plan?.days.at(-1)?.date || from;
+  return {
+    id: id(),
+    title: Mem.defaultTitle(from, to, languageCode() === "en" ? "en" : "zh"),
+    description: "",
+    category: t("ms.category"),
+    color: "sage",
+    cover: "🏔️",
+    coverTemplate: "magazine-minimal",
+    coverFont: "hei",
+    coverFontChosen: true,
+    coverImage: "",
+    visibility: "private",
+    fields: [],
+    memory: { from, to, state: "saved", style: "editorial", ratio: PHONE_RATIO, createdAt: new Date().toISOString(), newDays: [] },
+  };
+}
 // The book and its pages, in one write. Returns the new book's id.
 function buildMemoryBook(items) {
   const plan = Mem.planDays(items, dateKey());
@@ -23002,12 +23312,15 @@ const bookName = (title) => (languageCode() === "en" ? `“${title}”` : `《${
 // Items already in the journal are left out unless 仍然导入; items with no
 // capture date wait for a date the person chooses (or 这次不导入) — they are
 // never put on today, and 确认导入 waits for that choice.
-function buildAppendPreview(items, targetId, written = [], choices = {}) {
-  const target = state().books.find((b) => b.id === targetId);
-  const ratio = Ratio.bookRatioKey(target);
+// Round 11 (QA-R10-2): 创建新手帐 makes the same preview for a book that is
+// not in the journal yet (`book`, its id chosen now): nothing is written
+// until 创建这本手帐.
+function buildAppendPreview(items, targetId, written = [], choices = {}, book = null) {
+  const target = book || state().books.find((b) => b.id === targetId);
+  const ratio = book ? book.memory?.ratio || PHONE_RATIO : Ratio.bookRatioKey(target);
   const phone = ratio === PHONE_RATIO;
   const style = target?.memory?.style || "editorial";
-  const keys = journalMediaKeys(targetId);
+  const keys = book ? new Set() : journalMediaKeys(targetId);
   const dup = items.filter((i) => alreadyIn(i, keys));
   const dupHow = choices.dup === "import" ? "import" : "skip";
   const rest = dupHow === "import" ? items : items.filter((i) => !dup.includes(i));
@@ -23072,6 +23385,7 @@ function buildAppendPreview(items, targetId, written = [], choices = {}) {
   return {
     targetId,
     targetTitle: target?.title || "",
+    ...(book ? { book } : {}),
     items,
     written: [...written],
     choices: { dup: dupHow, undated: und, lines: { ...lines }, drop: [...drop] },
@@ -23086,44 +23400,72 @@ function buildAppendPreview(items, targetId, written = [], choices = {}) {
     ready: !(undated.length && !und) && kept.length > 0,
   };
 }
-// 加进: one write. The journal must still be there; a page already in it (a
-// second tap) is not added again. Only new pages are added — the journal's
-// other pages, cover, title, shape and settings stay as they were.
+// Round 11 (QA-R10-2) · 确认导入 / 创建这本手帐: one write
+// (docs/IMPORT_DRAFTS.md §6). The draft is marked `committing` first (a
+// start that finds it so looks in the journal and finishes or goes back); a
+// journal must still be there (加进); a page already in it (a second tap, or
+// a write that went through before the app closed) is never added again, nor
+// the new book twice. Only the new pages (and, for a new journal, the book)
+// are added — an existing journal's other pages, cover, title, shape and
+// settings stay as they were. The draft goes only after the journal is
+// stored; then the files no page uses (left out, already there) go.
+const pageInJournal = (s, p) => (s.entries || []).some((e) => e.date === p.date && (e.moments || []).some((x) => x.id === p.moment?.id));
 async function commitAppend() {
-  const pv = memoryStudio?.step === "append" ? memoryStudio.preview : null;
-  if (!pv || appendSaving || !pv.ready) return;
-  if (!state().books.some((b) => b.id === pv.targetId)) return render(); // the page says it is gone
+  const m = memoryStudio?.step === "append" ? memoryStudio : null;
+  const pv = m?.preview;
+  if (!pv || appendSaving || !pv.ready || pv.lost?.length) return;
+  const isNew = Boolean(pv.book);
+  if (!isNew && !state().books.some((b) => b.id === pv.targetId)) return render(); // the page says it is gone
   appendSaving = true;
   render();
   // Round 9 (QA-R9-2): every photo and video the new pages use is still on
-  // this device — otherwise nothing is added (pages would show 照片读取不到).
+  // this device. Round 11: otherwise nothing is added and the draft stays —
+  // the pages that lost a file are named, to leave out before confirming.
   const refs = [...new Set([...JSON.stringify(pv.pages).matchAll(/media:([A-Za-z0-9_-]+)/g)].map((x) => x[1]))];
   const lost = refs.length ? await media.missing(refs).catch(() => []) : [];
   if (lost.length) {
     appendSaving = false;
-    logEvent("memory_append_lost", { files: lost.length });
-    if (memoryStudio?.preview === pv) memoryStudio = { step: "start" };
-    await removeUnusedMedia(pv.written || []).catch(() => {});
-    writeImportSession(null);
+    const gone = new Set(lost.map((x) => `media:${x}`));
+    pv.lost = pv.pages.filter((p) => (JSON.stringify(p.moment).match(/media:[A-Za-z0-9_-]+/g) || []).some((r) => gone.has(r))).map((p) => p.key);
+    logEvent("memory_append_lost", { files: lost.length, pages: pv.lost.length });
     render();
-    return toast(t("ms.appendLost"));
+    return toast(countT("ms.draftLost", pv.lost.length));
   }
+  // (A draft that cannot be marked is still confirmed: a second write is
+  // never doubled — the book and every page are known by their ids.)
+  await saveImportDraft("committing");
+  const dates = [...new Set(pv.pages.map((p) => p.date))];
   let added = 0;
+  let stored = false;
   try {
     flushDraft();
-    const dates = [...new Set(pv.pages.map((p) => p.date))];
     for (const d of dates) quietStampDays.add(d);
     let gone = false;
     store.update((s) => {
-      const target = s.books.find((b) => b.id === pv.targetId);
+      let target = s.books.find((b) => b.id === pv.targetId);
+      if (!target && isNew) {
+        const book = structuredClone(pv.book);
+        const own = Boolean(book.titleSet);
+        delete book.titleSet; // nothing new is stored in the journal
+        const from = pv.from || book.memory.from,
+          to = pv.to || book.memory.to;
+        book.memory = { ...book.memory, from, to, state: "saved", newDays: [] };
+        if (!own) book.title = Mem.defaultTitle(from, to, languageCode() === "en" ? "en" : "zh");
+        book.description ||= Mem.dateRange(from, to, locale());
+        book.coverImage ||= Mem.coverPick([{ items: pv.included || [] }])?.ref || "";
+        s.books.push(book);
+        target = s.books[s.books.length - 1];
+      }
       if (!target) return void (gone = true);
       for (const { date, moment } of pv.pages) {
         let entry = s.entries.find((e) => e.date === date && !e.isDemo);
         if (!entry) {
           // A sample day on that date makes way (as when writing on it).
           s.entries = s.entries.filter((e) => !(e.date === date && e.isDemo));
-          entry = blankEntry(date, pv.targetId);
+          entry = blankEntry(date, isNew ? defaultBookId() : pv.targetId);
           s.entries.push(entry);
+          // A day made only for a new journal goes with it if it is discarded.
+          if (isNew && target.memory && !target.memory.newDays.includes(date)) target.memory.newDays.push(date);
         }
         entry.moments ||= [];
         if (entry.moments.some((x) => x.id === moment.id)) continue;
@@ -23146,31 +23488,48 @@ async function commitAppend() {
     });
     if (gone) {
       appendSaving = false;
+      await saveImportDraft("editing");
       return render();
     }
-    if (!(await store.stored())) throw new Error("not stored");
+    stored = Boolean(await store.stored());
   } catch (error) {
-    // Nothing of it is in the journal unless the write went through; the
-    // preview stays, to try again.
-    appendSaving = false;
     console.warn("Append failed", error?.name || error?.message);
-    if (!state().books.find((b) => b.id === pv.targetId) || !pv.pages.some((p) => state().entries.some((e) => e.date === p.date && (e.moments || []).some((x) => x.id === p.moment.id)))) {
+  }
+  if (!stored) {
+    appendSaving = false;
+    // Not written at all: the draft is as it was, to try again.
+    if (!pv.pages.every((p) => pageInJournal(state(), p))) {
+      await saveImportDraft("editing");
+      logEvent("memory_append_failed", { stage: "write" });
       render();
       return toast(t("ms.appendFailed"));
     }
+    // In the journal on screen but not known to be stored: the draft stays
+    // (committing); the next start looks again and never adds a page twice.
+    logEvent("memory_append_failed", { stage: "stored" });
+    memoryStudio = { step: "start" };
+    holdImportLock(false);
+    render();
+    return toast(t("ms.draftCheckLater"));
   }
   // Round 10: the files of items left out (already in the journal, or with
-  // no date) go now; every other one is part of a page. (Closed before this:
-  // the next start cleans up the same way.)
-  await removeUnusedMedia(pv.written).catch(() => {});
+  // no date) go now; every other one is part of a page. Then the draft.
+  // (Closed before this: the next start finishes the same way.)
+  await removeUnusedMedia(pv.written, { except: m.draftId }).catch(() => {});
+  if (importDraft?.id === m.draftId && !(await removeImportDraft())) logEvent("import_draft_left", {});
+  if (importDraft?.id === m.draftId) importDraft = null;
   // The files are part of pages now: nothing to clean up after a restart.
   writeImportSession(null);
   appendSaving = false;
+  reloadEditorFor(dates);
+  if (isNew) {
+    logEvent("memory_made", { photos: pv.included.filter((i) => i.kind === "photo").length, live: pv.included.filter((i) => i.live).length, videos: pv.included.filter((i) => i.kind === "video").length, pages: added, ...(m.skipped || {}) });
+    return showNewMemoryBook(pv.targetId, m.skipped);
+  }
   const seen = appendedThisSession.get(pv.targetId) || new Set();
   for (const i of pv.included) if (i.fileKey) seen.add(`file|${i.fileKey}`);
   appendedThisSession.set(pv.targetId, seen);
   const title = state().books.find((b) => b.id === pv.targetId)?.title || pv.targetTitle;
-  reloadEditorFor(pv.pages.map((p) => p.date));
   logEvent("memory_append_done", { pages: pv.pages.length, added, custom: state().books.find((b) => b.id === pv.targetId)?.pageOrder === "custom" });
   memoryStudio = null;
   const first = pv.pages[0];
@@ -23179,18 +23538,115 @@ async function commitAppend() {
   selectedBook = pv.targetId;
   navigate("books");
 }
-// 不要了: the imported files go (nothing else was written).
-async function cancelAppend({ ask = true } = {}) {
-  const pv = memoryStudio?.step === "append" ? memoryStudio.preview : null;
-  if (!pv || appendSaving) return false;
-  const title = state().books.find((b) => b.id === pv.targetId)?.title || pv.targetTitle;
-  if (ask && !(await askConfirm(t("ms.appendCancelAsk", { title }), { ok: t("ms.appendCancelOk"), cancel: t("ms.appendKeep"), danger: true }))) return false;
-  if (memoryStudio?.preview !== pv) return false;
-  memoryStudio = { step: "start" };
-  await removeUnusedMedia(pv.written).catch(() => {});
+// The new journal, just made: its own page (title, cover, shape, look, each
+// page), and once, lightly, the question about the story behind it.
+function showNewMemoryBook(bookId, skipped = {}) {
+  memoryStudio = { step: "review", bookId, skipped, undated: 0, invite: true };
+  page = "memory";
+  render();
+  $("#app-scroll").scrollTop = 0;
+  toast(t("ms.newMade"));
+  setTimeout(() => {
+    if (memoryStudio?.step === "review" && memoryStudio.bookId === bookId && memoryStudio.invite && page === "memory") {
+      memoryStudio.invite = false;
+      openStoryInvite(bookId);
+    }
+  }, 450);
+}
+// 不导入了 / 不要了: the draft and the files imported for it go (the journal
+// was never touched). Marked `discarding` first: a start that finds it so
+// finishes the job.
+async function dropImportDraft(draftId, pv) {
+  if (importDraft?.id === draftId) {
+    try {
+      await metaStore.putVerified(IMPORT_DRAFT_KEY, JSON.stringify({ ...importDraft, status: "discarding", updatedAt: new Date().toISOString() }));
+    } catch {}
+  }
+  if (memoryStudio?.draftId === draftId) memoryStudio = { step: "start" };
+  await removeUnusedMedia(pv?.written || [], { except: draftId }).catch(() => {});
+  if (importDraft?.id === draftId) await removeImportDraft();
   writeImportSession(null);
-  logEvent("memory_append_cancel", { pages: pv.pages.length });
+}
+async function cancelAppend({ ask = true } = {}) {
+  const m = memoryStudio?.step === "append" ? memoryStudio : null;
+  const pv = m?.preview;
+  if (!pv || appendSaving) return false;
+  const title = pv.book ? pv.book.title : state().books.find((b) => b.id === pv.targetId)?.title || pv.targetTitle;
+  if (ask && !(await askConfirm(t(pv.book ? "ms.newCancelAsk" : "ms.appendCancelAsk", { title }), { ok: t("ms.appendCancelOk"), cancel: t("ms.appendKeep"), danger: true }))) return false;
+  if (memoryStudio?.preview !== pv) return false;
+  await dropImportDraft(m.draftId, pv);
+  memoryStudio = { step: "start" };
+  logEvent("memory_append_cancel", { pages: pv.pages.length, mode: pv.book ? "new" : "append" });
   return true;
+}
+// At the start (after the journal is open, before the import session's
+// files are tidied away): a draft left committing or discarding is finished.
+async function settleImportDraft() {
+  const rec = importDraft;
+  if (!rec) return;
+  const pv = rec.preview;
+  if (rec.status === "discarding") {
+    await dropImportDraft(rec.id, pv);
+    return logEvent("import_draft_settled", { way: "discarded" });
+  }
+  const s = state();
+  const n = pv.pages.filter((p) => pageInJournal(s, p)).length;
+  const bookIn = !pv.book || s.books.some((b) => b.id === pv.targetId);
+  if (pv.pages.length && n === pv.pages.length && bookIn) {
+    await removeUnusedMedia(pv.written || [], { except: rec.id }).catch(() => {});
+    await removeImportDraft();
+    return logEvent("import_draft_settled", { way: "done" });
+  }
+  if (rec.status !== "editing") {
+    // Not (or not all) in the journal: back to the draft, to confirm again
+    // (a page already there is not added twice).
+    const back = { ...rec, status: "editing", updatedAt: new Date().toISOString() };
+    try {
+      await metaStore.putVerified(IMPORT_DRAFT_KEY, JSON.stringify(back));
+      importDraft = back;
+    } catch {}
+    logEvent("import_draft_settled", { way: n ? "partial" : "back" });
+  }
+}
+// 继续整理: the draft opens where it was; its files are looked for again (a
+// backup restored, another window) before anything can be confirmed.
+async function openImportDraft() {
+  const rec = importDraft;
+  if (!rec || rec.status !== "editing") return;
+  if (memoryStudio?.step === "append" && memoryStudio.draftId === rec.id) {
+    page = "memory";
+    return render();
+  }
+  memoryStudio = { step: "append", preview: rec.preview, skipped: rec.skipped || {}, draftId: rec.id, draftAt: rec.createdAt };
+  holdImportLock(true);
+  page = "memory";
+  render();
+  $("#app-scroll").scrollTop = 0;
+  logEvent("import_draft_open", { mode: rec.mode, pages: rec.preview.pages.length });
+  const pv = rec.preview;
+  const refs = [...new Set([...JSON.stringify(pv.pages).matchAll(/media:([A-Za-z0-9_-]+)/g)].map((x) => x[1]))];
+  const lost = refs.length ? await media.missing(refs).catch(() => []) : [];
+  if (lost.length && memoryStudio?.preview === pv) {
+    const gone = new Set(lost.map((x) => `media:${x}`));
+    pv.lost = pv.pages.filter((p) => (JSON.stringify(p.moment).match(/media:[A-Za-z0-9_-]+/g) || []).some((r) => gone.has(r))).map((p) => p.key);
+    render();
+  }
+}
+// A new import while one is unfinished: one at a time — continue it, or
+// discard it first (never replaced without asking).
+function askAboutImportDraft() {
+  const rec = importDraft;
+  const what = rec ? draftSummary(rec) : "";
+  const body = importDraftBad
+    ? `<p>${esc(t("ms.draftBad"))}</p><button class="secondary full-width danger-text" data-action="memory-draft-bad-delete">${t("ms.draftBadDelete")}</button>`
+    : `<p>${esc(t("ms.draftExists", { what }))}</p><button class="primary full-width" data-action="memory-draft-open">${t("ms.draftContinue")}</button><button class="secondary full-width danger-text" data-action="memory-draft-delete">${t("ms.draftDelete")}</button>`;
+  $("#choose-dialog").innerHTML = `<div class="choose-sheet mem-sheet mem-draft-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${t("ms.draftResume")}</h2>${body}<button class="text-button" data-action="choose-close">${t("cancel")}</button></div>`;
+  if (!$("#choose-dialog").open) $("#choose-dialog").showModal();
+}
+function draftSummary(rec) {
+  const pv = rec.preview;
+  const title = pv.book ? pv.book.title : state().books.find((b) => b.id === pv.targetId)?.title || pv.targetTitle;
+  return t(pv.book ? "ms.draftResumeNew" : "ms.draftResumeInto", { title, count: pv.pages.length });
 }
 // Round 11 (QA-R10-4): the 补一句 sheet of a new journal's page, for a page
 // of the 导入已有手帐 preview (in memory: the line and the choice to leave the
@@ -23216,18 +23672,38 @@ function retargetAppend(bookId) {
   if (!pv || !state().books.some((b) => b.id === bookId)) return;
   memoryStudio.preview = buildAppendPreview(pv.items, bookId, pv.written, { undated: pv.choices?.undated || null });
   render();
+  keepDraftChange();
+}
+// Round 11 (QA-R10-2): every change in the preview is kept in the draft
+// (read back); one that cannot be says so, and stays on screen to retry.
+async function keepDraftChange() {
+  if (memoryStudio?.step !== "append") return;
+  const was = memoryStudio.unsaved;
+  if (await saveImportDraft("editing")) {
+    if (was) {
+      writeImportSession(null);
+      holdImportLock(true);
+      render();
+    }
+  } else {
+    toast(t("ms.draftSaveFailed"));
+    render();
+  }
 }
 // Round 10: a choice in the preview (the undated items' day, the items already
 // in the journal) makes the preview again — still in memory only.
 function rechooseAppend(change) {
   const pv = memoryStudio?.step === "append" ? memoryStudio.preview : null;
   if (!pv || appendSaving) return;
-  memoryStudio.preview = buildAppendPreview(pv.items, pv.targetId, pv.written, { ...pv.choices, ...change });
+  memoryStudio.preview = buildAppendPreview(pv.items, pv.targetId, pv.written, { ...pv.choices, ...change }, pv.book || null);
   render();
+  keepDraftChange();
 }
 function memoryAppendHTML(m, back) {
   const pv = m.preview;
-  const target = state().books.find((b) => b.id === pv.targetId);
+  // Round 11 (QA-R10-2): 创建新手帐 shows the same preview for its book (in the draft only).
+  const isNew = Boolean(pv.book);
+  const target = isNew ? pv.book : state().books.find((b) => b.id === pv.targetId);
   const title = target?.title || pv.targetTitle;
   const days = [];
   for (const p of pv.pages) {
@@ -23246,7 +23722,8 @@ function memoryAppendHTML(m, back) {
     (pv.dropped?.length ? `<section class="mem-day mem-append-out"><header><b>${esc(countT("ms.appendOutHead", pv.dropped.length))}</b><small>${t("ms.appendOutWhy")}</small></header><div class="mem-pages">${pv.dropped.map((p) => pageButton(p, true)).join("")}</div></section>` : "");
   const goneHTML = target ? "" : `<div class="mem-append-gone" role="alert"><p>${esc(t("ms.appendGone", { title }))}</p><button class="secondary" data-action="memory-append-other">${t("ms.appendOther")}</button></div>`;
   // Round 10: where, which days, how many new pages — before anything is written.
-  const sum = `<dl class="mem-append-sum"><div><dt>${t("ms.sumTarget")}</dt><dd><b>${esc(bookName(title))}</b>${target ? `<button class="text-button" data-action="memory-append-other">${t("ms.sumChange")}</button>` : ""}</dd></div><div><dt>${t("ms.sumRange")}</dt><dd>${range ? esc(range) : t("ms.sumNone")}</dd></div><div><dt>${t("ms.sumPages")}</dt><dd><b>${esc(stampCount("ms.nPages", pv.pages.length))}</b></dd></div></dl>`;
+  const targetDD = isNew ? `<label class="mem-draft-title"><input data-draft-title maxlength="40" value="${esc(title)}" aria-label="${esc(t("ms.bookTitle"))}"${appendSaving ? " disabled" : ""}></label>` : `<b>${esc(bookName(title))}</b>${target ? `<button class="text-button" data-action="memory-append-other">${t("ms.sumChange")}</button>` : ""}`;
+  const sum = `<dl class="mem-append-sum"><div><dt>${t(isNew ? "ms.sumNew" : "ms.sumTarget")}</dt><dd>${targetDD}</dd></div><div><dt>${t("ms.sumRange")}</dt><dd>${range ? esc(range) : t("ms.sumNone")}</dd></div><div><dt>${t("ms.sumPages")}</dt><dd><b>${esc(stampCount("ms.nPages", pv.pages.length))}</b></dd></div></dl>`;
   const itemThumb = (i) => {
     const src = safePhoto(i.kind === "video" ? i.poster || "" : i.ref);
     return `<span class="mem-append-item">${src ? `<img src="${esc(src)}" alt="" loading="lazy" draggable="false">` : `<span class="mem-thumb-none" aria-hidden="true"></span>`}${i.kind === "video" ? `<i class="mem-badge" aria-hidden="true">▶</i>` : ""}</span>`;
@@ -23258,14 +23735,19 @@ function memoryAppendHTML(m, back) {
     ? `<section class="mem-append-group mem-append-undated${und ? " is-set" : ""}" aria-labelledby="mau-h"><header><b id="mau-h">${esc(countT("ms.undatedHead", nU))}</b><small>${t("ms.undatedWhy")}</small></header>${strip(pv.undated)}${
         und
           ? `<p class="mem-append-chosen" role="status">${esc(und === "skip" ? t("ms.undatedOff") : t("ms.undatedOn", { date: memoryDayLabel(und.date) }))}<button class="text-button" data-action="memory-append-undated" data-how="reset">${t("ms.undatedRedo")}</button></p>`
-          : `<div class="mem-append-choices">${pv.near ? `<button class="secondary" data-action="memory-append-undated" data-how="near">${esc(t("ms.undatedNear", { date: memoryDayLabel(pv.near) }))}</button>` : ""}<label class="mem-append-date"><span>${t("ms.undatedPick")}</span><input type="date" data-append-undated-date max="${dateKey()}" aria-label="${esc(t("ms.undatedPick"))}"></label><button class="text-button" data-action="memory-append-undated" data-how="skip">${t("ms.undatedSkip")}</button></div>`
+          : `<div class="mem-append-choices">${pv.near ? `<button class="secondary" data-action="memory-append-undated" data-how="near">${esc(t("ms.undatedNear", { date: memoryDayLabel(pv.near) }))}</button>` : ""}<label class="mem-append-date"><span>${t("ms.undatedPick")}</span><input type="date" data-append-undated-date max="${dateKey()}" aria-label="${esc(t("ms.undatedPick"))}"></label>${!pv.book || pv.items.length > pv.undated.length ? `<button class="text-button" data-action="memory-append-undated" data-how="skip">${t("ms.undatedSkip")}</button>` : ""}</div>`
       }</section>`
     : "";
   const nD = pv.dup.length;
   const dupHTML = nD ? `<section class="mem-append-group mem-append-dup" aria-labelledby="mad-h"><header><b id="mad-h">${esc(countT("ms.dupHead", nD, { title }))}</b><small>${t("ms.dupWhy")}</small></header>${strip(pv.dup)}<div class="mem-append-choices" role="group" aria-labelledby="mad-h"><button class="secondary" data-action="memory-append-dup" data-how="skip" aria-pressed="${pv.choices.dup !== "import"}">${t("ms.dupSkip")}</button><button class="secondary" data-action="memory-append-dup" data-how="import" aria-pressed="${pv.choices.dup === "import"}">${t("ms.dupImport")}</button></div></section>` : "";
-  const label = appendSaving ? t("ms.appendSaving") : nU && !und ? countT("ms.undatedFirst", nU) : !pv.pages.length ? t("ms.nothingLeft") : t("ms.appendConfirm");
-  const blocked = appendSaving || !target || !pv.ready;
-  return `<section class="memory-studio mem-review mem-append"><header class="mem-bar">${back}<h1>${esc(t("ms.appendTitle", { title }))}</h1><span></span></header><div class="mem-append-head"><p>${esc(t("ms.appendLead", { title }))}</p>${sum}<p class="s2-hint">${t("ms.appendOrder" + order)}</p><p class="s2-hint">${t("ms.appendVolatile")}</p></div>${goneHTML}${undHTML}${dupHTML}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}${dayHTML}<div class="mem-foot"><button class="text-button danger-text" data-action="memory-append-cancel">${t("ms.appendCancel")}</button><button class="primary" data-action="memory-append-confirm"${blocked ? " disabled" : ""}${appendSaving ? ' aria-busy="true"' : ""}>${esc(label)}</button></div></section>`;
+  const nLost = (pv.lost || []).length;
+  const label = appendSaving ? t(isNew ? "ms.newSaving" : "ms.appendSaving") : nU && !und ? countT("ms.undatedFirst", nU) : !pv.pages.length ? t("ms.nothingLeft") : t(isNew ? "ms.newConfirm" : "ms.appendConfirm");
+  const blocked = appendSaving || !target || !pv.ready || nLost > 0;
+  // Round 11 (QA-R10-2): where the draft is kept (this device, not a backup);
+  // a draft that could not be kept says so; pages whose files are gone.
+  const keepNote = m.unsaved ? `<p class="mem-draft-unsaved" role="alert">${t("ms.draftUnsaved")}</p>` : `<p class="s2-hint mem-draft-local">${t("ms.draftLocal")}</p>`;
+  const lostHTML = nLost ? `<div class="mem-append-gone mem-draft-lost" role="alert"><p>${esc(countT("ms.draftLost", nLost))}</p><button class="secondary" data-action="memory-append-droplost">${t("ms.draftLostDrop")}</button></div>` : "";
+  return `<section class="memory-studio mem-review mem-append${isNew ? " mem-new" : ""}"><header class="mem-bar">${back}<h1>${esc(t(isNew ? "ms.newTitle" : "ms.appendTitle", { title }))}</h1><span></span></header><div class="mem-append-head"><p>${esc(t(isNew ? "ms.newLead" : "ms.appendLead", { title }))}</p>${sum}${isNew ? "" : `<p class="s2-hint">${t("ms.appendOrder" + order)}</p>`}${keepNote}</div>${goneHTML}${lostHTML}${undHTML}${dupHTML}${notes.length ? `<p class="mem-notes">${notes.map(esc).join("<br>")}</p>` : ""}${dayHTML}<div class="mem-foot"><button class="text-button danger-text" data-action="memory-append-cancel">${t("ms.appendCancel")}</button><button class="primary" data-action="memory-append-confirm"${blocked ? " disabled" : ""}${appendSaving ? ' aria-busy="true"' : ""}>${esc(label)}</button></div></section>`;
 }
 // The day open in the editor (not on screen now) is read again, so its next
 // save keeps the new pages.
@@ -24042,7 +24524,9 @@ function splitWordsByFit(text, fit) {
     }
     texts.push(cur);
   }
-  return k < pieces.length ? null : texts;
+  if (k < pieces.length) return null;
+  // Round 11 (VQA-R10-1 / D1): the last page about even with the one before.
+  return balanceLastPage(texts, (w) => fit(texts.length - 1, w));
 }
 // A text layer's box / a picture's box, in % of the page (x, y are centres).
 function layerBox(l, m) {
@@ -24136,6 +24620,30 @@ function paginateForShape(m, shape, date, before) {
   });
   return { pages, texts };
 }
+// Round 11 (QA-R10D-1): a 写一句 / 随手写 page (no question) made before
+// round 10. No field says so; it is known by what such a page always had and
+// later pages do not (no promptSpot, no question, no capture date, not
+// imported, no body, the words bound to its title, the editorial look's first
+// variant) and by never having been laid out anew for a shape (ratioRelaid:
+// such a page goes back exactly as before). A page wrongly taken for one is
+// fitted as a whole instead of laid out anew: nothing is lost, and 撤销 or
+// the old shape gives it back.
+function legacyQuickPage(m) {
+  return Boolean(
+    m &&
+      m.layoutTemplate === "scrapbook" &&
+      !m.layoutEdited &&
+      !m.prompt &&
+      !m.promptSpot &&
+      !m.captureDate &&
+      !m.importedAt &&
+      !m.ratioRelaid &&
+      !String(m.body || "").trim() &&
+      m.layoutStyle === "editorial" &&
+      !Number(m.layoutVariant) &&
+      (m.layers || []).some((l) => l.kind === "text" && l.bind === "title"),
+  );
+}
 function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false, force = [], relay = [] } = {}) {
   const bs = { ...(book.bookStyle || {}), ...Object.fromEntries(["paper", "frame", "font", "deco", "folio"].map((k) => [k, draft[k]])) };
   for (const k of Object.keys(bs)) if (!bs[k]) delete bs[k];
@@ -24154,7 +24662,16 @@ function styleOnePage(m, book, draft, date, { unify = false, decoCustom = false,
   const wantAuto = relay.includes(m.id);
   let paged = null;
   try {
-    const auto = m.layoutTemplate === "scrapbook" && !m.layoutEdited;
+    // Round 11 (QA-R10D-1, Founder 2026-12-08: proportional refit, no new
+    // field, never turned into the new layout on its own): a quick page made
+    // before round 10 (Build 18 or earlier: no promptSpot) going to or from
+    // 9:16 is fitted into the new shape as a whole, like a page made by hand
+    // (its sizes, places, stickers and date kept; the CAP-228 tiers warn when
+    // its words would be small or cut; 撤销 and going back restore it). Laid
+    // out anew it became a 9:16 photo page (small title at the top left, no
+    // date, no stickers).
+    const oldQuick = Boolean(shape && Ratio.ratioKey(m) !== shape && (shape === PHONE_RATIO || Ratio.ratioKey(m) === PHONE_RATIO) && legacyQuickPage(m));
+    const auto = m.layoutTemplate === "scrapbook" && !m.layoutEdited && !oldQuick;
     // Round 9 (QA-R9-1): the page as it came, in case laying it out anew for
     // the new shape would put words past the paper.
     const asCame = shape && Ratio.ratioKey(m) !== shape ? structuredClone(m) : null;
@@ -24924,7 +25441,13 @@ function memoryPage() {
   // Round 10 · 多日导入: 导入到哪里？ — two choices before any photo is
   // picked (a new journal, or one you have); unfinished imports to go back to.
   const drafts = memoryBooks().filter((b) => b.memory.state !== "saved");
-  const resume = drafts.length ? `<div class="mem-resume"><span class="small-label">${t("ms.resume")}</span>${drafts.map((b) => `<button class="secondary" data-action="memory-resume" data-book="${esc(b.id)}">${esc(b.title)}<small>${esc(b.description || "")}</small></button>`).join("")}<p class="s2-hint">${t("ms.resumeNote")}</p></div>` : "";
+  // Round 11 (QA-R10-2): the import draft kept on this device comes first.
+  const draftCard = importDraftBad
+    ? `<div class="mem-resume mem-draft-resume" role="status"><span class="small-label">${t("ms.draftResume")}</span><p class="s2-hint">${t("ms.draftBad")}</p><button class="text-button danger-text" data-action="memory-draft-bad-delete">${t("ms.draftBadDelete")}</button></div>`
+    : importDraft?.status === "editing" && !(memoryStudio?.step === "append")
+      ? `<div class="mem-resume mem-draft-resume"><span class="small-label">${t("ms.draftResume")}</span><button class="secondary" data-action="memory-draft-open">${esc(draftSummary(importDraft))}<small>${esc(t("ms.draftContinue"))} ›</small></button><button class="text-button danger-text" data-action="memory-draft-delete">${t("ms.draftDelete")}</button><p class="s2-hint">${t("ms.draftLocal")}</p></div>`
+      : "";
+  const resume = draftCard + (drafts.length ? `<div class="mem-resume"><span class="small-label">${t("ms.resume")}</span>${drafts.map((b) => `<button class="secondary" data-action="memory-resume" data-book="${esc(b.id)}">${esc(b.title)}<small>${esc(b.description || "")}</small></button>`).join("")}<p class="s2-hint">${t("ms.resumeNote")}</p></div>` : "");
   const into = m.into && state().books.find((b) => b.id === m.into);
   if (into)
     return `<section class="memory-studio mem-start mem-into"><header class="mem-bar">${back}<h1>${t("ms.title")}</h1><span></span></header><div class="mem-mode"><span class="mem-into-cover" aria-hidden="true">${coverHTML(into, ctx())}</span><h2>${esc(t("ms.intoTitle", { title: into.title }))}</h2><p class="mem-mode-line">${t("ms.intoHint")}</p><button class="primary full-width" data-action="memory-into-pick">${t("ms.pick")}</button><button class="text-button" data-action="memory-into-clear">${t("ms.intoOther")}</button><p class="s2-hint">${t("ms.privacy")}</p></div>${resume}</section>`;

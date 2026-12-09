@@ -4,6 +4,40 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.128",
+    date: "2026-12-08",
+    zh: {
+      title: "分页更聪明，空格和缩进都保留",
+      items: [
+        "文字接到下一页时（自动分页或点「接到下一页」），你打的缩进、空格、空行一个都不会少，新的一页也从缩进开始。",
+        "今日灵感 / 随手写放不下时，照片优先保持够大，多出来的字接到下一页，两页的字数更平均，不会只剩最后一句。",
+        "以前版本做的快速记录页，整本改成 9:16 时整页等比放进去，字号、时间、贴纸都保留；可以撤销，改回原比例完全还原。",
+        "纯语音页在 4:5 和方形页上的播放器更大；导出的图片里录音卡用麦克风图标，不再像能点的播放键。",
+        "「背景与纸张」在小屏幕和英文界面下不会再超出屏幕。",
+        "首页卡片里，随手写和今日灵感的文字按原来的换行显示，最多 5 行。",
+        "导出这一页时如果上一个文件还在做，会提示稍等；导出失败可以直接再试。",
+        "从相册导入做新手帐时，先在预览里看一遍、改书名，点「创建这本手帐」才真正建好；中途离开会存成草稿，下次在「多日导入」里继续或删除。草稿只存在这台手机上，不在备份里。",
+        "深色纸张（如墨夜蓝）上的深色文字会自动变浅，导出的图片也一样。",
+        "「背景与纸张」打开时停在这一页正在用的那一类；整本书 PDF 完成的提示写对页数。",
+      ],
+    },
+    en: {
+      title: "Smarter page breaks that keep your spaces",
+      items: [
+        "When words carry on to the next page (on their own or with Continue on next page), every indent, space and blank line you typed is kept, and the new page starts with its indent.",
+        "When a prompt answer or quick note doesn't fit, the photo stays large and the extra words go on to the next page, shared more evenly, never just the last sentence.",
+        "Quick pages made in earlier versions keep their look when a journal changes to 9:16: the whole page is scaled in, with its size, time line and stickers. Undo or the old shape gives it back exactly.",
+        "On 4:5 and square voice-only pages the player is larger; in exported pictures the voice card shows a microphone, not a play button.",
+        "Background & paper no longer runs past the screen on small phones or in English.",
+        "On Home, quick notes and prompt answers keep their line breaks, up to 5 lines.",
+        "Exporting a page while the last file is still being made now says so, and a failed export can simply be tried again.",
+        "A new journal from imported photos is made only when you tap Create This Journal after looking over the preview and its title; leave midway and it is kept as a draft to continue or delete in Multi-day Import. The draft stays on this phone and is not in backups.",
+        "Dark words on dark papers (such as Ink blue) turn light, in exported pictures too.",
+        "Background & paper opens on the group the page uses now; the whole-book PDF message counts its pages correctly.",
+      ],
+    },
+  },
+  {
     version: "10.127",
     date: "2026-12-08",
     zh: {

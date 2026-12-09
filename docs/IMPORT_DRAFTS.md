@@ -1,6 +1,6 @@
 # QA-R10-2 · 多日导入草稿（Multi-day Import Drafts）· 架构说明
 
-**状态：架构审查稿 · 未实现 · 等待 Founder 批准**
+**状态：Founder 已批准方案 B 和第 10 节八项（2026-12-08）· 已实现（V10.128）· Developer Tested（只有浏览器）· 等独立 QA 和真机**（批准只覆盖 `kv` 表的 `little-days.import-draft` 一条记录；超出范围的存储变更要停下来另写说明）
 
 - 日期：2026-12-08（第 11 轮期间写，只有文档，没有改代码）。
 - 相关：`BUG_BACKLOG.md` QA-R10-2（新手帐草稿确认前写进存储）、QA-R10-3（删掉草稿书后 `recordedDays` 还留着那几天）、QA-R10-4（导入已有手帐的预览不能调整）；`docs/APPEND_TO_BOOK_PLAN.md` 第 8 节（内存预览）、9.6（三个选项 A / B / C）、9.7 第 3 条。
@@ -196,3 +196,17 @@ iPhone 上这些都在 WKWebView 的默认数据存储里（`LittleDaysWebShellV
 8. 降级到构建 19 时草稿看不见、文件占空间——可以接受吗。
 
 批准前不写代码、不加键。
+
+## 11. 实现记录（V10.128，2026-12-08）
+
+按第 10 节的批准实现，没有超出范围：
+
+- 存储：`little-days-meta` 的 `kv` 表一条 `little-days.import-draft`，`MetaStore.putVerified`（写后读回）/ `read` / `remove`；没有升数据库版本、没有新表、手帐 JSON 和备份格式不变。记录：`{ format: 1, id, createdAt, updatedAt, status: "editing" | "committing" | "discarding", mode: "new" | "append", targetId, skipped, preview }`。读不出来或格式不对时不删除、不覆盖，开始页只给「删掉这份草稿」。
+- 「创建新手帐」：选完照片先看预览（可改书名、回答没有日期的项、让某页不导入），点「创建这本手帐」才一次写进手帐（`commitAppend`，新书和页面在同一次 `store.update` 里）；之后才进入原来的整理页。旧的「先建书再整理」步骤只留给构建 ≤ 19 留下的草稿书（不迁移，书架和「继续整理」照旧，「不要这本」照旧）。
+- 一次一份：有草稿时再点导入，先问「继续整理」或「不要了」，不覆盖。
+- 离开预览：草稿留在本机，提示「这次导入存在这台设备上了」；存不进去（空间不够）时页面上写明，离开前要确认或取消。
+- 提交：先标 `committing`，写手帐；成功后才删草稿、清没用上的文件。写失败回到 `editing`；`stored()` 不确定时草稿留着，下次启动核对（第 9 节）。
+- 清理：`removeUnusedMedia` 不删草稿和打开中的预览用到的文件；记录读不出来时整次清理跳过。
+- 恢复备份：先把没存的草稿存好、保留；恢复后重新核对目标手帐和文件，目标不在就回到选择，文件不在就标出那几页（「这几页不导入」）。
+- 测试：`Tests/r11-import-draft-browser.cjs`（N / A / K / Q / F / R / D 段，D 段要 `OLD_URL` 指向构建 19）；旧的导入测试（`r9-append`、`r10-import`、`v201`、`v202`、`v207`、`v210`、`v212`）改成新流程。**只有 Chromium 结果**，20 ↔ 19 的往返是两个浏览器源之间搬运同样的存储，不是真机升级 / 降级。
+

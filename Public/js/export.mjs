@@ -1,6 +1,6 @@
 import { MASK_SHAPES, shapePath } from "./shapes.mjs";
 import { captionFit } from "./story-style.mjs";
-import { boundText, boundMarks, isFolio } from "./scrapbook-layout.mjs";
+import { boundText, boundMarks, isFolio, inkOnDark } from "./scrapbook-layout.mjs";
 import { cropView } from "./crop.mjs";
 import { runsOf } from "./rich-text.mjs";
 import { FILM, fitRect, sameShape, signCard } from "./creative.mjs";
@@ -890,7 +890,7 @@ export async function renderJournalCanvas(editor, options = {}) {
         : font;
       const size = (layer.fontSize || 16) * 3.375;
       ctx.font = `${layer.weight || 400} ${size}px ${family}`;
-      ctx.fillStyle = layer.color || "#2F2A26";
+      ctx.fillStyle = darkBackdrop && !layer.chip ? inkOnDark(layer.color) : layer.color || "#2F2A26";
       // The box is the layer's own width (as on screen), aligned inside it.
       const align = ["left", "center", "right"].includes(layer.align) ? layer.align : "left";
       const width = layer.w != null ? (Math.max(10, Math.min(100, Number(layer.w))) / 100) * 1080 : 700;
@@ -1335,16 +1335,29 @@ function drawAudioTicket(ctx, layer, clip, font, page = null) {
   if (!ctx.roundRect) ctx.rect(-w / 2, -h / 2, w, h);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = "#7D8D6D";
+  // Round 11 (CAP-299, Founder: a static bar must not suggest the picture
+  // plays): a quiet microphone on a pale disc — no play triangle, nothing
+  // that looks like a button.
+  const cx = -w / 2 + 75;
+  ctx.fillStyle = "#ECE4D5";
   ctx.beginPath();
-  ctx.arc(-w / 2 + 75, 0, 42, 0, Math.PI * 2);
+  ctx.arc(cx, 0, 42, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#FFFDF8";
+  ctx.strokeStyle = "#8A9A7A";
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(-w / 2 + 62, -20);
-  ctx.lineTo(-w / 2 + 96, 0);
-  ctx.lineTo(-w / 2 + 62, 20);
-  ctx.fill();
+  ctx.roundRect?.(cx - 9, -24, 18, 30, 9);
+  if (!ctx.roundRect) ctx.rect(cx - 9, -24, 18, 30);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, -4, 17, 0.1 * Math.PI, 0.9 * Math.PI);
+  ctx.moveTo(cx, 13);
+  ctx.lineTo(cx, 22);
+  ctx.moveTo(cx - 9, 23);
+  ctx.lineTo(cx + 9, 23);
+  ctx.stroke();
+  ctx.lineCap = "butt";
   const left = -w / 2 + 140,
     right = w / 2 - 40;
   ctx.textBaseline = "middle";

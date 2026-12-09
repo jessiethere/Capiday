@@ -285,8 +285,14 @@ async function exportFromSheet(page, kind = "png") {
     if (EVIDENCE) await page.screenshot({ path: path.join(EVIDENCE, `unstable-${Date.now()}.png`) });
     return JSON.stringify({ boxes: boxes.map((b) => b && [b.x, b.y, b.width, b.height].map(Math.round)), info });
   };
+  // Round 11 (9:16 export timeout, open): a file that never comes says at
+  // which stage the export stopped (window.__exportDiag, local only).
   const [download] = await Promise.all([
-    page.waitForEvent("download", { timeout: 60000 }),
+    page.waitForEvent("download", { timeout: 60000 }).catch(async (error) => {
+      const diag = await page.evaluate(() => JSON.stringify(window.__exportDiag || null)).catch(() => "?");
+      const said = await page.locator("#toast").innerText().catch(() => "");
+      throw new Error(`${error.message.split("\n")[0]} · export diagnostics: ${diag} · toast: ${said}`);
+    }),
     button.click({ timeout: 30000 }).catch(async (error) => {
       throw new Error(`${error.message.split("\n")[0]} · button movement: ${await moving()}`);
     }),
@@ -696,6 +702,49 @@ async function backup(browser) {
   await context.close();
 }
 
+// ---------------------------------------------------------------- N
+// Functional QA N1 (P1, Round 11): on 墨夜蓝 (a solid colour marked dark) the
+// words were drawn in the dark ink (1.24 : 1). Now the App's dark inks show
+// light on a dark background — in the reader and in the exported picture;
+// the stored colours stay as they were.
+async function darkInk(browser) {
+  const L = "N";
+  const contrast = (a, b) => {
+    const lum = ([r, g, b]) => [r, g, b].map((c) => c / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+    return (x + 0.05) / (y + 0.05);
+  };
+  const j = journal("9:16");
+  const pg = { id: "n1", time: "09:00", title: "合成：深色背景上的一句话，要看得清楚。", body: "", tags: [], mood: "", bookId: "daily", media: [], font: "serif", template: "minimal", backdrop: "scene:solid-ink", layoutTemplate: "scrapbook", pageRatio: "9:16", promptSpot: null,
+    layers: [{ id: "n1-t", kind: "text", bind: "title", text: "", x: 50, y: 45, w: 80, scale: 1, rotation: 0, fontSize: 20, color: "#2F2A26", align: "center" }, { id: "n1-d", kind: "text", bind: "date", text: "", x: 50, y: 92, w: 70, scale: 1, rotation: 0, fontSize: 10, color: "#6F675D", align: "center" }] };
+  j.entries.push({ id: "n-d", date: today(), title: "", body: "", photo: "", mood: "", tags: [], bookId: "daily", moments: [pg], layers: [], media: [] });
+  const { context, page, errors } = await open(browser, { ratio: "9:16", data: JSON.stringify(j) });
+  await readerAt(page, "n1");
+  const seen = await page.evaluate(() => {
+    const el = [...document.querySelectorAll(".reader-page .journal-canvas .layer-text[data-bind='title']")].find((e) => e.getBoundingClientRect().width > 0);
+    if (!el) return null;
+    const rgb = (s) => (s.match(/\d+/g) || []).slice(0, 3).map(Number);
+    return { ink: rgb(getComputedStyle(el).color), dark: Boolean(el.closest(".dark-backdrop")) };
+  });
+  const bg = [0x2e, 0x3a, 0x50];
+  check(`${L}: on 墨夜蓝 the words read in the reader (contrast ≥ 4.5 : 1)`, seen && contrast(seen.ink, bg) >= 4.5, JSON.stringify(seen));
+  await brandSheet(page);
+  const png = await exportFromSheet(page, "png");
+  const light = await page.evaluate(() => {
+    const c = window.__brandTest.export;
+    const g = c.getContext("2d");
+    const d = g.getImageData(0, Math.round(c.height * 0.4), c.width, Math.round(c.height * 0.1)).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2] > 180) n++;
+    return n;
+  });
+  check(`${L}: …and in the exported picture (${light} light pixels where the words are; file ${png.name})`, light > 500, String(light));
+  const s = JSON.parse(await page.evaluate(() => localStorage.getItem("little-days.v1")));
+  check(`${L}: the stored colour is unchanged`, s.entries[0].moments[0].layers[0].color === "#2F2A26");
+  check(`${L}: no page errors`, !errors.length, errors.join(" | "));
+  await context.close();
+}
+
 // ---------------------------------------------------------------- O
 async function oldApp(browser) {
   const L = "O";
@@ -777,6 +826,64 @@ async function shareMarks(browser) {
   }
 }
 
+// W · Round 11 (visual QA F1, P1): the 背景与纸张 sheet never grows wider
+// than the screen, on every tab, at 375 / 390 / 430, in Chinese and English
+// (纯色 / 渐变 / 图片 stretched it to 454 – 742 pt; the back arrow and the
+// title went off the left edge in English).
+async function pickerWidth(browser, lang) {
+  const { context, page, errors } = await open(browser, { ratio: "9:16", lang });
+  const [m] = await jot(page, { words: /^en/.test(lang) ? "Synthetic: one line." : "合成：一句话。" });
+  for (const w of [375, 390, 430]) {
+    await page.setViewportSize({ width: w, height: 812 });
+    await page.reload();
+    await page.waitForSelector(".hero");
+    await studio(page, m.id);
+    // the way a person opens it: 更多 → 背景与纸张 (the Studio's tool sheet)
+    await fire(page, "tool", { tool: "paper" });
+    await page.waitForSelector(".backdrop-picker .bg-tabs", { state: "visible", timeout: 10000 });
+    await wait(page, 400);
+    const tabs = await page.locator(".backdrop-picker .bg-tab").filter({ visible: true }).count();
+    const bad = [];
+    for (let i = 0; i < tabs; i++) {
+      await page.locator(".backdrop-picker .bg-tab").filter({ visible: true }).nth(i).click();
+      await wait(page, 500);
+      const r = await page.evaluate(() => {
+        const W = innerWidth;
+        const pick = [...document.querySelectorAll(".backdrop-picker")].find((x) => x.getClientRects().length);
+        const pk = pick.getBoundingClientRect();
+        // every box around the picker: none scrolled sideways, none wider than the screen
+        const around = [];
+        for (let a = pick; a && a !== document.documentElement; a = a.parentElement) {
+          const ab = a.getBoundingClientRect();
+          if (a.scrollLeft > 0 || ab.left < -0.5 || ab.right > W + 0.5) around.push(`${a.tagName}.${a.className.toString().slice(0, 24)} [${Math.round(ab.left)}..${Math.round(ab.right)}] sl=${a.scrollLeft}`);
+        }
+        // anything in it drawn past the screen's edge that no sideways-scrolling box inside the screen clips
+        const over = [...pick.querySelectorAll("*")].filter((e) => {
+          const b = e.getBoundingClientRect();
+          if (!b.width || !b.height || (b.right <= W + 0.5 && b.left >= -0.5)) return false;
+          for (let a = e.parentElement; a; a = a.parentElement) {
+            if (getComputedStyle(a).overflowX !== "visible") {
+              const ab = a.getBoundingClientRect();
+              if (ab.right <= W + 0.5 && ab.left >= -0.5) return false;
+            }
+            if (a === pick) break;
+          }
+          return true;
+        });
+        const tab = pick.querySelector('.bg-tab[aria-selected="true"]');
+        return { W, pick: [Math.round(pk.left), Math.round(pk.right)], around, over: over.slice(0, 4).map((e) => e.className.toString().slice(0, 30)), tab: tab?.innerText.trim(), docW: document.documentElement.scrollWidth };
+      });
+      if (process.env.DEBUG_W) console.log("   ", w, JSON.stringify(r));
+      if (r.pick[0] < -0.5 || r.pick[1] > r.W + 0.5 || r.around.length || r.over.length || r.docW > r.W) bad.push(JSON.stringify(r));
+    }
+    await fire(page, "tool-close");
+    check(`W ${lang} ${w}: 更多 → 背景与纸张 stays inside the screen on all ${tabs} tabs (nothing scrolled sideways, nothing cut at the edge)`, tabs === 5 && !bad.length, bad.join(" | "));
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+  check(`W ${lang}: no page errors`, !errors.length, errors.join(" | "));
+  await context.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   if (EVIDENCE) fs.mkdirSync(EVIDENCE, { recursive: true });
@@ -784,11 +891,14 @@ async function shareMarks(browser) {
     const run = async (k, f) => (!ONLY || ONLY.split(",").includes(k)) && (await f());
     await run("A", () => picker(browser, "zh-CN"));
     await run("A", () => picker(browser, "en"));
+    await run("W", () => pickerWidth(browser, "zh-CN"));
+    await run("W", () => pickerWidth(browser, "en"));
     for (const r of RATIOS) await run("R", () => renders(browser, r, process.env.LANG_UI || "zh-CN"));
     await run("E", () => edited(browser));
     await run("K", () => oldPages(browser));
     await run("B", () => backup(browser));
     await run("O", () => oldApp(browser));
+    await run("N", () => darkInk(browser));
     await run("X", () => shareMarks(browser));
   } catch (error) {
     failures.push("crash: " + error.message);

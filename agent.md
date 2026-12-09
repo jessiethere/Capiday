@@ -105,6 +105,33 @@
 
 ## 更新日志
 
+### 2026-12-08 — V10.128 第 11 轮 D – E 阶段：多日导入草稿（QA-R10-2）、短回答不再拆开、深色纸文字、功能 QA 修复
+
+- **需求**：Founder 2026-12-08 对第 11 轮 A – C 的九项决定（经主会话转来）：QA-R10-2 按 `docs/IMPORT_DRAFTS.md` 方案 B 实现（`kv` 表一条记录、不升版本、不进备份、确认后才写进手帐、一次一份、恢复保留、旧草稿书不迁移、不自动过期、接受构建 19 降级看不见）；VQA-R10-1 按「照片 ≥ 65%、正文约 16 pt、放不下就分页」做一页 / 两页对照；9:16 导出超时保持 Open 并加诊断；Originals 视觉 QA 的 P1 计入 Release Gate；之后 Feature Freeze → 冻结副本独立 QA 和全量回归 → 构建 20（Internal TestFlight，不提交 App Store）。
+- **文件**：
+  - `Public/app.js`：导入草稿（`IMPORT_DRAFT_KEY`、`readImportDraft` / `saveImportDraft` / `removeImportDraft` / `settleImportDraft` / `openImportDraft` / `askAboutImportDraft` / `dropImportDraft` / `commitAppend` 新书路径、`memoryBookShell`、`buildAppendPreview(…, book)`、`removeUnusedMedia({ except })` 保护草稿文件、开始页草稿卡、预览里的书名和「本机」说明）；`layoutReflectionPage` 短回答整段保留、最小字号兜底；`dayStatsLine` 不把图库背景图算照片；`backdropHTML` 工作室里没有背景的页停在「基础纸张」；PDF 完成提示页数；没有日期的项全都没有日期时不给「这次不导入」；
+  - `Public/js/scrapbook-layout.mjs`（`inkOnDark`）、`Public/js/canvas.mjs`、`Public/js/export.mjs`（深色纸上的字）；`Public/styles.css`（草稿界面、深色纸上的问题和横线）；`Public/js/whats-new.mjs`（V10.128）；
+  - `i18n.json`：`ms.new*`、`ms.draft*`、`cs.cardsReady1`，改 `ms.resumeNote`、`cs.cardsNote`；
+  - 测试：新 `Tests/r11-import-draft-browser.cjs`（含构建 19 草稿书）、`Tests/r11-indent-browser.cjs`（QA-R10D-4）、`Tests/r11-oldquick-browser.cjs`（QA-R10D-1）；`Tests/signed-in.cjs` 加 `homeStart`，v126 / v129 / v130 / v133 / v135 / v138 / v139 / v145 / v149 / v154 / v183 / v60 改成先点首页现在有的入口；改 `Tests/memory-helpers.cjs`（`confirmNewBook`、草稿里的日期问题）、`r9-append`、`r10-import`、`v201`、`v202`、`v207`、`v210`、`v212`（新流程）、`r11-originals`（N 段深色纸、导出超时打印诊断）、`r11-home`（N 段）；
+  - 文档：`docs/IMPORT_DRAFTS.md`（已实现、第 11 节）、`docs/STORAGE_ARCHITECTURE.md` §5.3（按批准改）、`docs/QUICK_RECORD_LAYOUT.md` §8、`docs/DESIGN_SYSTEM.md`（排版优先级、深色纸文字）、`docs/R11_FOUNDER_DECISIONS.md`、`BUG_BACKLOG.md`（D – E 表、CAP-301）。
+- **功能**：见 BUG_BACKLOG「第 11 轮 · D – E 阶段」表。
+- **决策与原因**：
+  - 草稿只用批准的一条 `kv` 记录；提交前标 `committing`，成功后才删草稿和没用上的文件；任何读不出来的情况都不删不覆盖；
+  - 构建 ≤ 19 的草稿书不迁移、不加过滤（Founder：过滤只有在准确时才加，没有找到不误伤的条件），书架和「继续整理 / 不要这本」照旧，`v224`、`r11-import-draft` D 段覆盖；
+  - 深色纸上只改显示颜色，不改存的颜色；
+  - CAP-301（导出不画今日灵感的问题）是构建 19 就有的，修要加导出排版，先记下等 Founder 决定，不在冻结前顺手改。
+- **运行 / 测试**（全部 Chromium 浏览器模拟 iPhone，**不是真机**）：
+  - 单元：`tests/*.test.mjs` 82 个文件全部通过；Python 25 / 25（Pillow venv）；`sync_native_web.py` 已同步，`test_native_shell` 通过；
+  - 导入草稿：`r11-import-draft` 65 / 65（`OLD_URL` 指向构建 19 副本，含 20 → 19 → 20 → 19 → 20 和构建 19 草稿书）；改成新流程的旧测试：r9-append 47 / 47、r10-import 92 / 92、v201 33 / 33、v202 33 / 33、v207 49 / 49、v212 71 / 71；v204 / v205 / v206 / v208 / v216 / r11-phaseB 不用改，通过；v210 80 / 83（3 项是无界面浏览器播放时间一直为 0，冻结 4d6af0a 上同样失败）；
+  - 修复的回归测试：r11-originals N 段（冻结版 2 项失败 → 4 / 4）、A 26 / 26、W 8 / 8；r11-home N 段（冻结版「2 张照片」→ 4 / 4）；
+  - 排版批次（r8-reflection、r8-reflection-layout、r9-reflection-look、r10-phaseA、r9-ratio、r9-qa-ratio、r11-oldquick、r11-indent、r11-home、S 对照）全部通过；r11-originals 191 / 1，那 1 项是 9:16 导出下载超时（多个测试同时跑时，那次测试还没打印诊断）；
+  - 冻结 4d6af0a 全量回归 179 项：153 第一次通过；12 个旧测试还在点构建 19 首页的「选照片 / 手绘」（V10.127 首页今天有页以后没有这两个按钮），改用 `homeStart` 后 12 个全部单独通过；6 个是无界面浏览器录音 / 视频播放时间为 0（环境，Backlog 已记）；v3 / v31 / v32 / v34 / v57 单独重跑通过（负载）；v159 / v162 在当前代码通过；冻结副本里单元测试因为没有 `node_modules`（ESM 不读 `NODE_PATH`）没跑起来，在仓库里跑全部通过；
+  - r10-import 在负载下一次 N 段点击超时，单独跑通过。
+- **已知问题**：CAP-301；功能 QA 4b、N3 恢复大小单位、N4 – N10（P3 / Info）；VQA-R10-1 1:1 一页仍需照片小于约 1/5；9:16 导出偶发超时（Open）；无界面 Chromium 录音 `currentTime` 为 0（环境）。
+- **流程如实记录**：PM 要求「C 之前先分别提交 A 和 B」没做到，4d6af0a 把 A – C 合在一次提交里并已推送。AGENTS.md 规则编辑（E2）之前被权限拒绝，没有绕过，建议文字在上一条日志里。
+- **未完成**：独立 QA（功能复验 + VQA-R10-1 视觉 + 导入草稿）；新冻结提交上的全量回归；构建 20 和 TestFlight（上传前先向主会话报告）；真机验证。
+- **下一步**：提交 → 发布在线链接 → 冻结副本 → 独立 QA 与全量回归 → 向主会话报告 → 构建 20（Internal only）。
+
 ### 2026-12-08 — V10.127 第 11 轮 A – C 阶段：稳定（播放器、排版、触控区）、分享导出、导入预览、首页一张卡、背景分类
 
 - **需求**：Founder 第 11 轮（Experience Completion & Release Stabilization，经主会话转来）：A 稳定（VQA-R10 D1 / 1 / 5 / 6 / 7、CAP-215、P2、QA-R10D-1 / D4 写决定稿、A2 导入草稿只写方案、CAP-299 不画假波形）；B 分享导出（SB-R10-1 / 6 / 10 / 12 / 13，SB-R10-2 Deferred）+ 导入已有手帐可调整的预览（QA-R10-4）+ 多日导入英文文案；C 首页「今天的故事」（EXP-HOME-STORY）和背景分类 Tab（EXP-PAPER-TABS）。

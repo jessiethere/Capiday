@@ -276,6 +276,28 @@ const tapHidden = (page, attrs) =>
     b.remove();
   }, attrs);
 module.exports.tapHidden = tapHidden;
+// Round 11 (EXP-HOME-STORY): Home shows 选照片 (today-photos) and 手绘
+// (today-draw) only while today has no page; then its ways are 写一句 / 录一段 /
+// 拍一张 (today-camera, the same photo flow; the camera on the iPhone) / 更多.
+// Tests about what comes after starting tap the button when Home shows it,
+// else a real button with the same action (the handler Home used; a tap, so
+// the photo picker still opens, for several photos — 拍一张 takes one from the
+// camera; Home's own ways are covered by r11-home).
+module.exports.homeStart = async (page, action) => {
+  const shown = page.locator(`#app-scroll [data-action="${action}"]:visible`).first();
+  if (await shown.count()) return shown.tap();
+  const id = await page.evaluate((action) => {
+    const b = document.createElement("button");
+    b.id = "home-start-" + Math.random().toString(36).slice(2);
+    b.dataset.action = action;
+    b.textContent = action;
+    b.style.cssText = "position:fixed;left:8px;top:8px;width:80px;height:44px;z-index:2147483647";
+    b.addEventListener("click", () => setTimeout(() => b.remove(), 0));
+    document.body.append(b);
+    return b.id;
+  }, action);
+  return page.locator("#" + id).tap();
+};
 module.exports.touchStore = async (page) => {
   await tapHidden(page, { action: "plan-toggle", plan: "__none__" });
   await page.waitForFunction(() => localStorage.getItem("little-days.v1"));

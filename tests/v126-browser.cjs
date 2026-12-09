@@ -34,7 +34,7 @@ const sets = [["latte-art", "corner-cafe"], ["beach-day", "balloons", "above-clo
 
       // ---------------------------------------------- Flow A ×3: pick photos → save, no words, no title
       for (const names of sets) {
-        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-action="today-photos"]').first().tap()]);
+        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), require("./signed-in.cjs").homeStart(page, "today-photos")]);
         await chooser.setFiles(names.map((n) => path.join(lib, `LD-photo-${n}.jpg`)));
         await page.waitForSelector('[data-action="story-save"]');
         await page.locator('[data-action="story-save"]').tap();
