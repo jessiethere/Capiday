@@ -3344,7 +3344,7 @@ Founder 真机反馈：
   - 能：构建 20 不会自动删除任何备份（不管是谁做的）；构建 19 删不到构建 20 的自动备份；新装时会提示恢复。
   - **不能**：同一个 Apple ID 下还有设备装着构建 19 时，那台设备每次自动备份都会按旧规则删除旧式 `Capiday-Auto-*` 文件（包括别的设备做的）。新版拦不住旧版。缓解：所有测试者升级到构建 20。降级回构建 19 也会恢复旧的清理。
   - iCloud 用量会一直增长（大约每天一份完整备份），需要用户手动管理。
-- **Status（2026-12-09，V10.135）**：**Implemented · Developer Tested**。V10.134 的独立 QA 没通过（D1 P1，见下），V10.135 已修，等独立 QA 复测。以下是 V10.134 时写的：**Implemented · Developer Tested（Unit / Browser / Simulator）**。独立 QA 通过后改为 **Mitigated — Internal Beta Accepted**；本轮**不标 Fully Fixed**。真机：**Pending Physical iPhone Verification**。
+- **Status（2026-12-09，V10.135）**：**Mitigated — Internal Beta Accepted**（Founder 决定 A：独立 QA 通过后可以这样标；**不标 Fully Fixed**）· **Independently QA Verified（Unit / Browser / Simulator）** · 真机 **Pending Physical iPhone Verification**。V10.134 的独立 QA 没通过（D1 P1），V10.135 修复后独立 QA 复测通过（见下）。新发现 N1、N2（P3）未修，N1 请 Founder 知悉。以下是 V10.134 时写的：**Implemented · Developer Tested（Unit / Browser / Simulator）**。独立 QA 通过后改为 **Mitigated — Internal Beta Accepted**；本轮**不标 Fully Fixed**。真机：**Pending Physical iPhone Verification**。
 - **Founder 决定 A、B（2026-12-09，经 PM 转达）**：
   - **A**：批准新前缀 `Capiday-Backup-Auto-` 作为构建 20 内部测试的临时风险控制。要求：
     - 全部测试设备（包括备用 iPhone、iPad）升级到构建 20，不降级；
@@ -3401,12 +3401,21 @@ Founder 真机反馈：
   - D5：流式路径的空间错误也用空间提示。
   - D6：日期读不出的不删；按写入顺序最近 3 份清单项一定保留；同名只算一次；`icm.noAuto` 加上构建 19 的说明。
   - 测试：Swift 46/46（新增 4 项）；cap303 54/54（新增 D4、L 两组和 S 的上传失败、未上传）；v182 19/19；单元 535/535；Python OK；模拟器编译通过（dd-cap303d）。
+- **独立 QA 复测（2026-12-09，同一个 QA 代理，冻结副本 d5cd702 / V10.135）**：
+  - 结论：**可以标 Mitigated — Internal Beta Accepted**，前提是 Founder 知悉 N1、真机检查仍要做。
+  - 判定：D1 Fixed（模拟器 G 步：4 份缺照片的备份写入、读文件确认 `complete:false`，清单数不变，之前的完整备份一份没删）；D2 Fixed；D3 Partly（代码和浏览器里正确；真 iCloud 满是否报 `ubiquitousItemUploadingError` 只能真机看）；D4 Fixed；D5 Fixed；D6 Mostly（别的设备的文件正好用了清单上最新一份的名字时，会占一个「保留」位置，只保留 2 份真正自己的，P3）。
+  - QA 的检查：Swift 60 项中 59 通过（唯一失败是 QA 自己手写 `"complete": 1` 的边界，JSON 数字会被当成 true；App 的写入器永远写布尔值）；浏览器 cap303 54/54、v182 19/19、qa134-ui 32/32、qa134-d2d3 12/12；构建 19 兼容 7/7；模拟器 A–E 加 G，其他设备的 5 份文件 SHA-256 全程不变。
+  - **N1（P3，请 Founder 知悉）**：恢复之后，如果外壳一直确认不了新阶段（钥匙串长期读不了），iCloud 自动和手动备份都会一直不做，提示还是一般的「会再试」。修复前是备份照做、只停清理。建议修法：阶段未确认时照常备份，但这份备份**不进清单**（只少删，不多删），并换掉提示；需要再做一次独立 QA，本轮没有改。
+  - **N2（P3）**：「iCloud 里最近一份已检查并上传的备份」取的是任何来源的最新已上传文件（别的设备、手动、不完整的都算），「已检查」说不上；同一页的「最近一次」可能显示更早的时间。
+- **开发者自测（V10.135）**：模拟器 A–D（dd-cap303d）通过：本机完整备份照常进清单（listed 3）并整理到 3 份；恢复后、钥匙串重置后、重装后之前的一份不删；其他 5 份 SHA-256 不变。
 - **剩余风险**：
   1. 还装着构建 19 的设备会删除旧式 `Capiday-Auto-*`（决定 A：全员升级）。
   2. 来源未知的备份只能手动删，iCloud 用量会增长。
   3. Quick Start 时钥匙串标记不迁移这一点，Apple 文档没有直接写到 Quick Start，要真机确认。
   4. 长期的来源识别（BACKUP_LINEAGE 第 4 节）要在正式发布前完成。
   5. iCloud 满时真机上的表现（上传错误的种类、`.icloud` 占位由 iOS 生成）只能真机确认。
+  6. N1：恢复后新阶段一直确认不了时，iCloud 备份会一直停（P3，见上）。
+  7. 损坏清单的情况在模拟器上没测成，只有单元测试。
 - **Verification（全部是开发者自测，Developer Tested；独立 QA 待做；真机 Pending）**：
   - **Unit（Swift Core，30/30）**：`BackupCleanupPausedTests` 7 项：暂停时不删任何文件（包括构建 19 规则会删的旧手机备份）；空 / 失败 / 未上传的不触发清理；新旧两种文件名都认作自动备份；构建 19 的规则只删 `Capiday-Auto-*`，删不到 `Capiday-Backup-Auto-*`。
   - **Browser（Chromium，模拟的外壳）**：`Tests/cap303-browser.cjs` 35/35。覆盖：新装提示的三个选择；跳过后下次再问；读不到 iCloud 时不说「没有备份」；iCloud 前两次没准备好时会再问（F2）；管理页的日期、大小、内容；删除前的页面内确认（最新 / 唯一一份有额外警告）；删除失败和正在恢复时的提示；空间不足提示里的「管理」入口。`Tests/r8-icloud-auto-browser.cjs` 9/9（空手帐不备份）、`Tests/v182-browser.cjs` 18（新文件名）。

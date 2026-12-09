@@ -113,6 +113,12 @@
   - **G8 未达标**：没有真机迁移结果；来源标识只做了设计（docs/BACKUP_LINEAGE.md）。
   - 换设备恢复、删除重装后恢复已加入长期回归（`tools/mac/cap302-303/run.sh`、`Tests/cap302-browser.cjs`、`Tests/cap303-browser.cjs`）。
   - **结论不变：Not Release Ready。**
+- **补充（2026-12-09，第 11 轮，V10.135：CAP-303 决定 B 独立 QA）**：
+  - V10.134 的独立 QA 发现 D1（P1：不完整的自动备份进清单，可能挤掉完整备份）和 D2–D6，**按 G1 这是本轮新的 P1**，已在 V10.135 修复，同一个 QA 代理复测判定 Fixed。
+  - CAP-303 标为 **Mitigated — Internal Beta Accepted**（Founder 决定 A），不是 Fully Fixed，正式发布前仍要做来源识别（G8 ③）。
+  - 新发现 N1、N2 都是 P3（见 BUG_BACKLOG CAP-303），N1 请 Founder 知悉。
+  - 第 11 轮 V10.129 视觉 QA 的 P1 仍按 PM 要求保持 Open。
+  - **结论不变：Not Release Ready。**
 
 （以下是第 9 轮的结论，保留。）
 

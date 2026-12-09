@@ -105,6 +105,23 @@
 
 ## 更新日志
 
+### 2026-12-09 — 第 11 轮：CAP-303 独立 QA 复测通过（V10.135），标为 Mitigated — Internal Beta Accepted；d5cd702 冻结全量回归
+
+- **需求**：Founder 决定 A、B：独立 QA 通过后 CAP-303 可以标 Mitigated — Internal Beta Accepted；完成后提交测试结果、剩余风险和独立 QA 结论。
+- **独立 QA 复测**（同一个 QA 代理，冻结副本 d5cd702，没改仓库）：
+  - 判定：D1、D2、D4、D5 Fixed；D3 Partly，真 iCloud 满要真机确认；D6 Mostly，同名的外来文件占一个保留位，P3。
+  - QA 的检查：Swift 59/60（失败的是 QA 自己手写 `"complete": 1` 的边界，App 不会写出）；cap303 54/54、v182 19/19、qa134-ui 32/32、qa134-d2d3 12/12；构建 19 兼容 7/7；模拟器 A–E 加 G（缺照片的备份不进清单，之前的完整备份不删）。
+  - 新发现 N1、N2，都是 P3，见 BUG_BACKLOG。N1：恢复后新阶段一直确认不了时，iCloud 备份会一直停。建议改成照常备份但不进清单，请 Founder 知悉，本轮没改。
+  - 结论：**可以标 Mitigated — Internal Beta Accepted**。
+- **开发者模拟器**（dd-cap303d，V10.135）：A–D 通过；完整备份照常进清单。
+- **冻结全量回归**（d5cd702，`/private/tmp/…/r11/frozenM`）：
+  - 单元 535/535；182 个浏览器套件全部退出 0；cap303-build19-compat 7/7（含 51 MiB 合成视频）。
+  - v123 在 Chromium 下跳过；单独在 WebKit 下用合成视频跑，前 7 项通过，在「375 宽时换封面 / 从页面移除看不到」处停下。a138fad 上同样失败，是 V10.132 已记的 P3（要往下滑才看得到），不是本轮引入的。
+- **文件**：BUG_BACKLOG（CAP-303 状态、复测、N1、N2）、RELEASE_GATE（第 11 轮补充：D1 算本轮新 P1，已修）、docs/BACKUP_LINEAGE.md §9.4（N1）、agent.md、README.md。没有改代码。
+- **状态**：
+  - CAP-303：**Mitigated — Internal Beta Accepted** · Independently QA Verified（Unit / Browser / Simulator）· Pending Physical iPhone Verification。不是 Fully Fixed。
+  - 构建 20：**未构建、未上传**。还在等 Founder 决定 CAP-305、1:1 三行回答、iOS 边距、英文第 1 页、身份第 1 步。V10.129 视觉 QA 的 P1 仍是 Open。**Not Release Ready。**
+
 ### 2026-12-09 — V10.135 第 11 轮：CAP-303 独立 QA 的发现 D1–D6 修复（不完整备份不进清单、恢复后换阶段要送达、上传失败的说明）
 
 - **需求**：Founder 决定 B 要求独立 QA 通过后才能把 CAP-303 标为 Mitigated — Internal Beta Accepted。V10.134 的独立 QA（新代理，冻结副本 bf797f5）结论是**不通过**：D1 P1，D2–D4 P2，D5–D6 P3。详见 BUG_BACKLOG CAP-303。
