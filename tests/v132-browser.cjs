@@ -48,7 +48,11 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:8080";
       for (const [w, h] of at.also) assert.ok(w >= 44 && h >= 40, `room to tap (${Math.round(w)}×${Math.round(h)})`);
       for (const [w, h] of at.ways) assert.ok(w >= 90 && h >= 120, `the three cards keep their size (${Math.round(w)}×${Math.round(h)})`);
       assert.ok(at.fits, "names fit, nothing cut");
-      const photoCard = at.ways[0][0] * at.ways[0][1], videoChip = at.also[0][2] * at.also[0][3];
+      // Round 11 (visual QA F9): the small ways are 44 px tall now (tap
+      // targets, was 40); their look is the 40 px chip, so the weight is
+      // compared at that height (English at 375 wraps them two by two:
+      // 168 × 44 against the 109 × 159 card is 2.33, at 40 it is 2.57).
+      const photoCard = at.ways[0][0] * at.ways[0][1], videoChip = at.also[0][2] * Math.min(40, at.also[0][3]);
       assert.ok(photoCard > videoChip * 2.5, "video is lighter than the photo card");
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/v132-${run.lang}-${run.w}.png` });
       // A book and an earlier day chosen, then video: they stay.

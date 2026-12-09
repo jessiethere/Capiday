@@ -96,7 +96,10 @@ const shots = process.env.SHOTS_DIR || "";
     assert.equal(await page.locator(".ts-also").count(), 0, "no list of pages on Home");
     // Pages as the Calendar and the reader count them (the day cover is a page too).
     // Round 11 (EXP-HOME-STORY): the numbers are said once, under the section title.
-    assert.match(await page.locator(".hs-remember .hs-title small").innerText(), /\d+ 页 · 4 张照片/);
+    // Round 11 (functional QA N2): the 图库 page's background is a library
+    // picture (paper), not one of the person's photos: 3 photos are counted
+    // (the card may still show that page's picture among its slides).
+    assert.match(await page.locator(".hs-remember .hs-title small").innerText(), /\d+ 页 · 3 张照片/);
     const text = await page.locator(".hs-remember").innerText();
     assert.match(text, /收藏于/);
     // Round 11 (Founder: 中英文混排的字体不协调): Home's card uses one interface sans.
@@ -107,7 +110,7 @@ const shots = process.env.SHOTS_DIR || "";
     const all = await page.locator(".day-detail").innerText();
     for (const piece of [/下午的咖啡/, /早点睡/]) assert.match(all, piece, `every page of the day is in 查看今天全部记录 (${piece})`);
     await page.locator('#navigation [data-page="home"]').click();
-    passed.push("Home: today's pages as one summary card — photos from across the day, pages and 4 photos counted like the Calendar, the whole day one tap away");
+    passed.push("Home: today's pages as one summary card — photos from across the day, pages and 3 photos counted like the Calendar (a library background is paper), the whole day one tap away");
 
     // 5. The type bar: a font chosen for the words leaves the title alone (and back).
     await page.locator('[data-action="today-write"]').tap();

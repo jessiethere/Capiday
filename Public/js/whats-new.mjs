@@ -4,6 +4,24 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.129",
+    date: "2026-12-08",
+    zh: {
+      title: "短回答不再被拆到两页",
+      items: [
+        "今日灵感 / 随手写的回答只有两三行、又带照片和录音时，整段留在同一页（照片会小一点），不会再把最后几个字或一句话单独放到下一页。",
+        "点「在工作室继续创作」时，放不下的字会和「收进手帐」一样接到下一页，录音卡不会再压到日期上。",
+      ],
+    },
+    en: {
+      title: "Short answers stay on one page",
+      items: [
+        "A prompt answer or quick note of two or three lines with a photo and a voice note stays whole on its page (the photo a little smaller), instead of leaving the last few words or one sentence on a page of their own.",
+        "Continue in Studio now carries words that don't fit on to the next page, just like Save to Journal, so the voice card no longer covers the date.",
+      ],
+    },
+  },
+  {
     version: "10.128",
     date: "2026-12-08",
     zh: {

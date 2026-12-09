@@ -9916,9 +9916,17 @@ function layoutReflectionPage(m) {
     // comes before the photo's size in the Founder's order). Found by the
     // Originals suite: 「合成：公园散步，拍了一张，也录了一段鸟叫。」 under a
     // portrait photo and a voice note went 17 + 4 characters over two pages.
-    const lineH = pct((sizes.at(-1) / 320) * REFLECT.aLine);
-    const wholeH = split ? 0 : pct(reflectWordsWidths(text, sizes.at(-1), mw, font, weight, REFLECT.aLine));
-    const keepLines = wholeH && wholeH / lineH <= 2.2 ? wholeH : lineH;
+    // Round 11 (visual QA F · A): "short" is judged at the smallest size the
+    // answer may take beside pictures (17, below), not its own tier's last
+    // (18): 「合成：今天下班走回家，路过面包店买了一个可颂，边走边吃。」 is two
+    // lines at 17 but measured three at 18, so it was cut in a word on 1:1.
+    // And an answer of up to three lines stays whole (the photo then goes
+    // under 65 % if it must): cut, it left 「on the way.」 or one sentence
+    // alone on a page (reading comfort comes before the photo's size).
+    const keepSize = visuals.length ? Math.min(sizes.at(-1), 17) : sizes.at(-1);
+    const lineH = pct((keepSize / 320) * REFLECT.aLine);
+    const wholeH = split ? 0 : pct(reflectWordsWidths(text, keepSize, mw, font, weight, REFLECT.aLine));
+    const keepLines = wholeH && wholeH / lineH <= 3.2 ? wholeH : lineH;
     leastMedia = Math.max(leastMedia, Math.min(leastOne, avail - gapV - voiceH - gapM - keepLines));
     const roomWith = (share) => avail - gapV - voiceH - (visuals.length ? Math.max(avail * share, leastMedia) + gapM : 0);
     const pick = (room, list = sizes) => list.find((s) => {
@@ -11239,14 +11247,27 @@ function jotToStudio(picked = "") {
     return startQuickRecord();
   }
   const name = startPage(book, date);
-  const built = buildJotMoment(j, { book });
-  changeTarget((m) => {
+  // Round 11 (visual QA F · D): the same pages 收进手帐 makes. Only the first
+  // was built here, never tried at the reading sizes nor cut: an answer that
+  // did not fit pushed the player onto the date and off the paper. Words
+  // that go on are the pages right after this one (接到下一页 can move them).
+  const pages = jotMoments(j, { book });
+  const built = pages[0];
+  changeTarget((m, entry) => {
     if (m === editor) return;
     Object.assign(m, { title: built.title, layers: built.layers, media: built.media, layoutTemplate: built.layoutTemplate, layoutStyle: built.layoutStyle, layoutVariant: 0, template: built.template });
     if (built.prompt) m.prompt = built.prompt;
     if (built.promptSpot) m.promptSpot = built.promptSpot;
     if (built.captureDate && !m.captureDate) m.captureDate = built.captureDate;
     if (built.backdrop) m.backdrop = built.backdrop;
+    const rest = pages.slice(1);
+    if (!rest.length || !Array.isArray(entry?.moments)) return;
+    rest[0].wordsFrom = m.id;
+    for (const p of rest) {
+      p.bookId = m.bookId || book;
+      if (m.pageRatio) p.pageRatio = m.pageRatio;
+    }
+    entry.moments.splice(entry.moments.indexOf(m) + 1, 0, ...rest);
   });
   flushDraft();
   clearJotDraft(j?.id);

@@ -105,6 +105,35 @@
 
 ## 更新日志
 
+### 2026-12-08 — V10.129 第 11 轮 E 阶段：冻结 bb52f4d 的独立 QA 与两条 P1 回归修复
+
+- **需求**：第 11 轮 E 阶段：冻结副本上的独立功能 QA、视觉 QA 和全量回归；修 P0 / P1，然后才能做构建 20。
+- **QA 结果**（都只在 Chromium 里测过）：
+  - 功能 QA：没有 P0 / P1。
+  - 视觉 QA：2 条 P1，都是本轮引入的回归（VQA-F-A、VQA-F-D），另有若干 P2 / P3。详见 BUG_BACKLOG「第 11 轮 · 冻结 bb52f4d 的独立 QA」。
+- **文件**：
+  - `Public/app.js`：
+    - `layoutReflectionPage`：判断「短回答」时按照片旁边实际能用的最小字号 17；不超过 3 行的回答整段留在这一页；留给文字的高度多 0.25%（正好等于文字高度时，取整误差会把它退回 18 号、放不下）。
+    - `jotToStudio`：**带录音时**用 `jotMoments` 生成和「收进手帐」相同的分页，后面的页用 `wordsFrom` 接在后面。不带录音时和以前一样（工作室里提供「接到下一页」，r8 / r9-continue 依赖这个行为）。
+  - `Public/js/whats-new.mjs`：V10.129。
+  - 新测试 `Tests/r11-vqa-f-browser.cjs`。
+  - `Tests/v132-browser.cjs`：小入口改成 44 pt 点按区域后，按 40 pt 的外观高度比较。
+  - `Tests/v66-browser.cjs`：图库背景不再算照片（功能 QA N2），首页统计从 4 张改为 3 张。
+  - `BUG_BACKLOG.md`。
+- **决策与原因**：
+  - Founder 的优先级是：内容完整性 > 阅读舒适度 > 媒体展示质量。只有两三行的回答，拆开以后一页只剩一句，影响阅读；所以这类回答整段留下，照片可以小于 65%。长回答仍然分页，照片至少 65%。**这个取舍要 Founder 确认。**
+  - 1:1 带问题和录音时照片到不了 65%（VQA-F-C），修改前就这样，记 P2，没有在这次一起改。
+- **运行 / 测试**（都在 Chromium 里，Developer Tested，不是模拟器或真机）：
+  - `node --test Tests/*.test.mjs`：525/525。
+  - 第一批排版相关测试（20 个）：16 个通过。
+    - 不通过：r9-reflection-media（4:5 英文 C6 少了后半句）、r11-originals（3 种纸张的 mixed 页变成 17 + 4 字）、r8-continue、r9-continue。
+    - 原因：前两个是「正好放得下」时的取整误差；后两个是工作室路线不带录音时也被分页，改变了原来的「接到下一页」行为。
+    - 修正后重跑：r8-continue 33/33、r9-continue 36/36、r9-reflection-media 通过、r11-vqa-f 38/38、r11-originals 的 R 段 mixed 96/96；r11-originals 全量在跑，结果下一条补。
+  - 冻结 bb52f4d 的全量回归：除 r10-phaseA（环境：8089 没开；开了以后重跑 189/189）、r11-home（测试漏了 `bg`，已改，348/348）外，v132、v66 是测试过时（见上），已更新并通过。
+  - `python3 tools/sync_native_web.py --check`：一致。
+- **已知问题**：VQA-F-B / C / G / K、QA-F-F1 – F3 等 P2，见 Backlog；CAP-301 / 302 / 303 等 Founder。
+- **未完成**：新的独立视觉 QA 复验 A / D；真机。
+
 ### 2026-12-08 — 设备迁移与 iCloud 同步：技术审查和架构规划（只审查，不改代码）
 
 - **需求**：Founder「Capiday — Device Migration & iCloud Sync Architecture Review」：
