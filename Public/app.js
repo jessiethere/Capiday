@@ -10214,13 +10214,36 @@ function jotPhoneTexts(j, opts) {
 // end of the page before until the two are about even. The page before keeps
 // at least its first sentence (and its photos, player and question: only its
 // words get fewer); every word is kept, in order; no page is added.
+// Round 11 (layout review, visual QA of V10.131): what may move from the end
+// of the page before — its sentences; one long sentence by its clauses
+// (，、；：); words with no marks at all by their words (Intl.Segmenter),
+// never leaving a closing mark or a particle (了, 的…) to start a page. Before,
+// a page of one long unmarked sentence moved nothing: 「明天。」 alone on 9:16.
+function balancePieces(text) {
+  const whole = String(text || "");
+  let pieces = sentencePieces(whole);
+  if (pieces.length > 1) return pieces;
+  pieces = whole.split(/(?<=[，、；：,;:])/).filter(Boolean);
+  if (pieces.length > 1) return pieces;
+  try {
+    if (typeof Intl !== "undefined" && Intl.Segmenter) {
+      const out = [];
+      for (const { segment, isWordLike } of new Intl.Segmenter(CJK_CHAR.test(whole) ? "zh" : "en", { granularity: "word" }).segment(whole)) {
+        if (out.length && (!isWordLike || CJK_CLOSE.test(segment) || CJK_NO_START.test(segment))) out[out.length - 1] += segment;
+        else out.push(segment);
+      }
+      if (out.length > 1) return out;
+    }
+  } catch {}
+  return pieces;
+}
 function balanceLastPage(texts, fitsLast) {
   const n = texts.length;
   if (n < 2) return texts;
   const len = (x) => [...String(x).replace(/\s+/g, "")].length;
   let prev = texts[n - 2],
     last = texts[n - 1];
-  const pieces = sentencePieces(prev);
+  const pieces = balancePieces(prev);
   while (pieces.length > 1) {
     const total = len(prev) + len(last);
     if (!total || len(last) >= total * 0.35) break;
@@ -10520,7 +10543,10 @@ function charsThatFit(el, text, maxHeight = 0) {
       for (let j = lo; j > lo * 0.7 && j > 0; j--) if (re.test(chars[j - 1])) return j;
       return 0;
     };
-    lo = back(/[。！？!?…\n]/) || back(/[；;]/) || back(/[，、,\s]/) || lo;
+    const marked = back(/[。！？!?…\n]/) || back(/[；;]/) || back(/[，、,\s]/);
+    // Round 11 (layout review, visual QA of V10.131): no mark near — Chinese
+    // and Japanese go back to a word boundary (cjkCutAt), never 「吃｜了一碗」.
+    lo = marked || (lo > 0 && CJK_CHAR.test(chars[lo - 1] + (chars[lo] || "")) ? cjkCutAt(chars, lo) : lo);
   }
   return chars.slice(0, lo).join("").length;
 }

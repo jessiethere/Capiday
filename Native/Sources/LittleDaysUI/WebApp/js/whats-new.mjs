@@ -4,6 +4,26 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.133",
+    date: "2026-12-09",
+    zh: {
+      title: "工作室「接到下一页」不再在词中间分开；最后一页不再只剩几个字",
+      items: [
+        "在工作室里点「接到下一页」时，没有标点的长句会在词和词之间分开，不再出现「吃 / 了一碗」这样的拆法。",
+        "回答分成几页时，最后一页不再只剩「明天。」这样几个字：前一页会匀几句（没有标点时匀几个词）过来。",
+        "更正 V10.131 的说明：1:1 页面配照片和录音时，三行的回答仍会分到下一页（页面放不下），现在在逗号或句号处分开。",
+      ],
+    },
+    en: {
+      title: "Continue on next page no longer splits Chinese words; no last page with only a few characters",
+      items: [
+        "Continue on next page in the Studio now splits a long Chinese sentence with no punctuation between words, never inside one.",
+        "When an answer runs over several pages, the last page no longer holds only a word or two: the page before passes some sentences (or, with no punctuation, some words) on to it.",
+        "Correction to V10.131: on 1:1 pages with a photo and a voice note, a three-line answer still goes on to the next page (it does not fit); it is now split at a comma or full stop.",
+      ],
+    },
+  },
+  {
     version: "10.132",
     date: "2026-12-08",
     zh: {
@@ -27,19 +47,17 @@ export const UPDATES = [
     version: "10.131",
     date: "2026-12-08",
     zh: {
-      title: "两三行的回答和照片留在同一页；中文不再在词中间分页",
+      title: "短回答和照片留在同一页；中文不再在词中间分页",
       items: [
-        "今日灵感、随手写配照片和录音时，两三行的回答会完整留在同一页：照片放不下时会小一点，字也会小一级，不再把一句话拆到下一页。",
+        "今日灵感、随手写配照片和录音时，4:5 和 9:16 页面上两三行的回答、1:1 页面上两行的回答会完整留在同一页：照片会小一点，字也会小一级，不再把一句话拆到下一页。",
         "回答太长、必须接到下一页时，中文会在逗号、顿号、分号或句号处分开，不会再出现「黄 / 了」这样把一个词拆开的情况，下一页也不会以标点开头。",
-        "在工作室里「接到下一页」也按同样的规则分开。",
       ],
     },
     en: {
       title: "Short answers stay on the page with their photo; Chinese is no longer split mid-word",
       items: [
-        "On Daily Reflection and Just write pages with a photo and a voice note, an answer of two or three lines stays whole on its page: the photo gets a little smaller and the text one size smaller, instead of a sentence going on to the next page.",
+        "On Daily Reflection and Just write pages with a photo and a voice note, an answer of two or three lines on 4:5 and 9:16 pages, or two lines on 1:1 pages, stays whole on its page: the photo gets a little smaller and the text one size smaller, instead of a sentence going on to the next page.",
         "When an answer is too long and must continue on the next page, Chinese text is now split at a comma, enumeration comma, semicolon or full stop, never inside a word, and the next page never starts with punctuation.",
-        "Continue on next page in the Studio follows the same rules.",
       ],
     },
   },

@@ -120,7 +120,7 @@ async function recordVoice(page) {
 }
 // 今日灵感 with words, one landscape photo and a voice note. `to`: "save"
 // (收进手帐 → the reader) or "studio" (在工作室继续创作 → the Studio).
-async function answer(page, words, to = "save") {
+async function answer(page, words, to = "save", { voice = true, next = false } = {}) {
   await home(page);
   const before = moments(await store(page)).map((m) => m.id);
   await fire(page, "prompt-write");
@@ -137,7 +137,7 @@ async function answer(page, words, to = "save") {
   await page.waitForFunction(() => document.querySelectorAll(".jot-photos:not(.jot-video) .jot-thumb").length >= 1, null, { timeout: 15000 });
   await wait(page, 400);
   if (await page.locator("#choose-dialog[open]").count()) await page.keyboard.press("Escape");
-  await recordVoice(page);
+  if (voice) await recordVoice(page);
   await page.locator(to === "studio" ? '[data-action="jot-studio"]' : '[data-action="jot-save"]').click();
   await wait(page, 600);
   if (await page.locator('#choose-dialog[open] [data-action="book-pick"]').count()) await page.locator('#choose-dialog[open] [data-action="book-pick"]').first().click();
@@ -148,11 +148,22 @@ async function answer(page, words, to = "save") {
       const s = JSON.parse(localStorage.getItem("little-days.v1"));
       return Object.values(s.drafts || {}).flatMap((d) => d.moments || []);
     });
+    // 接到下一页 (the words-over button on the page), when asked
+    if (next && (await page.locator(".words-over").count())) {
+      await page.locator(".words-over").first().click();
+      await wait(page, 1200);
+    }
+    const drafted = next
+      ? await page.evaluate(() => {
+          const s = JSON.parse(localStorage.getItem("little-days.v1"));
+          return Object.values(s.drafts || {}).flatMap((d) => d.moments || []);
+        })
+      : draft;
     // 完成 → the reader
     await page.locator('.studio-bar [data-action="save-entry"]').first().click();
     await page.waitForSelector("#phone.in-reader", { timeout: 20000 });
     await wait(page, 900);
-    return { draft, pages: moments(await store(page)).filter((m) => !before.includes(m.id)) };
+    return { draft: drafted, pages: moments(await store(page)).filter((m) => !before.includes(m.id)) };
   }
   await page.waitForSelector("#phone.in-reader", { timeout: 20000 });
   await wait(page, 900);
@@ -240,6 +251,30 @@ const joined = (pages) => pages.map((m) => titleOf(m)?.text || "").join("").repl
         check(`C ${label}: no page errors`, !errors.length, errors.join(" | "));
         await context.close();
       }
+    // T · 接到下一页 in the Studio, Chinese with no marks at all (visual QA of
+    // V10.131: 「吃｜了一碗」, 「吃了一｜碗」): cut between words, no page
+    // starting with a particle or a closing mark; every word kept, in order.
+    if (!ONLY || ONLY.includes("T")) {
+      const NP = "嗯，我和朋友们在湖边的长椅上坐了很久看着树叶慢慢地变黄了然后一起去吃了一碗热腾腾的牛肉面再慢慢走回家路上买了两个烤红薯给楼下的小朋友们分着吃了大家都很开心我们约好了下周末再一起去爬山看看山顶的红叶是。";
+      const seg = new Intl.Segmenter("zh", { granularity: "word" });
+      const bounds = new Set([0]);
+      let at = 0;
+      for (const { segment } of seg.segment(NP)) bounds.add((at += segment.length));
+      for (const ratio of ["1:1", "4:5"]) {
+        const { context, page, errors } = await open(browser, { ratio });
+        const { pages } = await answer(page, NP, "studio", { voice: false, next: true });
+        // (接到下一页 keeps each page's part in the page's own title, which the
+        // reader shows; the bound layer's text is not where it is kept)
+        const parts = pages.map((m) => String(m.title ?? titleOf(m)?.text ?? ""));
+        let pos = 0;
+        const cuts = parts.slice(0, -1).map((t) => (pos += t.replace(/\s/g, "").length));
+        check(`T ${ratio} 接到下一页: more than one page, every word kept, in order`, parts.length >= 2 && parts.join("").replace(/\s/g, "") === NP, parts.join(" | "));
+        check(`T ${ratio} 接到下一页: every cut between words`, cuts.every((c) => bounds.has(c)), cuts.map((c) => NP.slice(c - 3, c) + "｜" + NP.slice(c, c + 3)).join(" "));
+        check(`T ${ratio} 接到下一页: no page starts with a particle or a closing mark`, parts.every((t) => !/^[了的们着过，。、；：！？」』）]/.test(t.trim())), parts.join(" | "));
+        check(`T ${ratio} 接到下一页: no page errors`, !errors.length, errors.join(" | "));
+        await context.close();
+      }
+    }
     // D · 在工作室继续创作: the same pages as 收进手帐; the player never on the date
     if (!ONLY || ONLY.includes("D"))
       for (const [ratio, words, label, many] of [
