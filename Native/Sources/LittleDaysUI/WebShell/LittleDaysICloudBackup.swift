@@ -162,8 +162,9 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
             // restored before handing it over). Files of unknown origin are
             // never deleted; `prune` tidies only listed files, and only once
             // the newest listed one has finished uploading.
-            if let backupId = CapidayBackupHeader.backupId(of: destination) {
-                Self.recordOwn(name: name, backupId: backupId)
+            // Only a complete backup joins the list (its own manifest says so).
+            if let info = CapidayBackupHeader.info(of: destination) {
+                Self.recordOwn(name: name, backupId: info.backupId, complete: info.complete)
             }
             Self.prune(folder)
             Task { @MainActor in self.done(["status": "saved", "name": name, "size": size]) }
@@ -209,11 +210,11 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
     nonisolated static let ownKey = "CapidayOwnAutoBackups.v1"
     private nonisolated(unsafe) static var lastOwnReason = ""
 
-    nonisolated static func recordOwn(name: String, backupId: String) {
+    nonisolated static func recordOwn(name: String, backupId: String, complete: Bool) {
         guard let token = installToken() else { return }
         var (list, reason) = CapidayOwnBackups.current(stored: UserDefaults.standard.data(forKey: ownKey), token: token)
         if reason != "ok" { lastOwnReason = reason }
-        list.add(name: name, backupId: backupId, at: ISO8601DateFormatter().string(from: Date()))
+        list.add(name: name, backupId: backupId, complete: complete, at: ISO8601DateFormatter().string(from: Date()))
         UserDefaults.standard.set(list.encoded(), forKey: ownKey)
     }
 

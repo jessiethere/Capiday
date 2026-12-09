@@ -18208,9 +18208,30 @@ function icloudAsk(cmd, extra = {}) {
 // start a new journal, the iPhone app starts a new "epoch" on its own list of
 // automatic backups: the ones made before keep their place but are never
 // tidied automatically any more (they hold the journal as it was before).
-function icloudNewLineage(reason) {
-  if (!icloudShell()) return;
-  icloudAsk("lineage", { reason }).catch?.(() => {});
+//
+// QA-134 D2: the request is remembered (little-days.icloud-lineage-pending)
+// from just before the journal is switched until the App confirms it, and
+// sent again when the page starts (a restore finished after a crash, a
+// timeout). No iCloud backup is made while it is still pending, so a backup
+// of the restored journal can never join the earlier epoch. A request that
+// turns out not to be needed (a restore rolled back) only takes clean-up
+// rights away, which is the safe direction.
+const ICLOUD_LINEAGE_KEY = "little-days.icloud-lineage-pending";
+function icloudLineagePending(reason) {
+  if (icloudShell()) writeKey(ICLOUD_LINEAGE_KEY, reason || "restore");
+}
+async function icloudNewLineage(reason) {
+  if (!icloudShell()) return true;
+  if (reason) writeKey(ICLOUD_LINEAGE_KEY, reason);
+  const pending = readKey(ICLOUD_LINEAGE_KEY);
+  if (!pending) return true;
+  const done = await icloudAsk("lineage", { reason: pending });
+  if (done?.ok && readKey(ICLOUD_LINEAGE_KEY) === pending) {
+    try {
+      localStorage.removeItem(ICLOUD_LINEAGE_KEY);
+    } catch {}
+  }
+  return !readKey(ICLOUD_LINEAGE_KEY);
 }
 window.capidayICloudReply = (reply) => {
   const done = icloudWaits.get(reply?.id);
@@ -18247,6 +18268,12 @@ async function refreshICloud() {
 }
 async function runICloudBackup({ manual = false } = {}) {
   if (!icloudShell() || icloudBusy) return;
+  if (readKey(ICLOUD_LINEAGE_KEY) && !(await icloudNewLineage())) {
+    // The App has not confirmed the restore's new epoch yet: no backup now.
+    writeKey(ICLOUD_STATE_KEY, JSON.stringify({ state: "failed", err: "lineage", at: new Date().toISOString() }));
+    if (manual) toast(t("icloud.failed"));
+    return;
+  }
   if (busyMedia) return manual ? toast(t("media.busy")) : undefined;
   if (backupRunning) return manual ? toast(t("bk2.busy")) : undefined;
   const info = await icloudAsk("status");
@@ -18329,7 +18356,7 @@ async function runICloudBackup({ manual = false } = {}) {
   } catch (error) {
     writeKey(ICLOUD_STATE_KEY, JSON.stringify({ state: "failed", at: new Date().toISOString(), err: String(error?.code || "build").slice(0, 16) }));
     logEvent("icloud_backup", { stage: "failed", err: String(error?.code || "build").slice(0, 16) });
-    if (manual) toast(t("icloud.failed"));
+    if (manual) toast(error?.code === "space" ? icloudSpaceText() : t("icloud.failed")); // QA-134 D5
   } finally {
     icloudBusy = false;
     refreshICloud();
@@ -18359,6 +18386,7 @@ if (typeof window !== "undefined") {
   try {
     if (readJSONKey(ICLOUD_STATE_KEY)?.state === "working") writeKey(ICLOUD_STATE_KEY, JSON.stringify({ state: "failed", err: "stopped", at: new Date().toISOString() }));
   } catch {}
+  setTimeout(() => readKey(ICLOUD_LINEAGE_KEY) && icloudNewLineage().catch(() => {}), 3000);
   setTimeout(maybeAutoBackup, 15000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) setTimeout(maybeAutoBackup, 8000);
@@ -18376,7 +18404,8 @@ function icloudRowHTML() {
   else if (st?.state === "working") line = t("icloud.working");
   else if (last?.at) line = t(newest?.uploaded ? "icloud.lastUploaded" : "icloud.lastWaiting", { when: when(last.at), size: mbText(last.size || 0) }) + (last.complete === false ? ` ${t("icloud.incomplete", { count: last.missing || 0 })}` : "");
   else line = t("icloud.never");
-  const failed = st?.state === "failed" ? `<p class="rs-note">${st.err === "space" ? esc(icloudSpaceText()) : t("icloud.lastFailed", { when: when(st.at) })}${st.err === "space" ? ` <button class="text-button" data-action="icloud-manage">${t("icm.open")}</button>` : ""}</p>` : "";
+  const uploadFailed = st?.state !== "failed" && last?.name && newest?.name === last.name && newest.uploadError;
+  const failed = st?.state === "failed" ? `<p class="rs-note">${st.err === "space" ? esc(icloudSpaceText()) : t("icloud.lastFailed", { when: when(st.at) })}${st.err === "space" ? ` <button class="text-button" data-action="icloud-manage">${t("icm.open")}</button>` : ""}</p>` : uploadFailed ? `<p class="rs-note">${esc(icloudUploadErrorText())} <button class="text-button" data-action="icloud-manage">${t("icm.open")}</button></p>` : "";
   // The same switch row as the other settings toggles.
   return `<button class="privacy-row s2-toggle s2-icloud-toggle" data-action="icloud-toggle" role="switch" aria-checked="${on}"><span><b>${t("icloud.title")}</b><small>${t("icloud.short")}</small></span><i class="switch ${on ? "on" : ""}" aria-hidden="true"></i></button><div class="s2-row stack s2-icloud"><p class="s2-usage icloud-status" role="status">${esc(line)}</p>${failed}<div class="s2-btns"><button class="primary-outline" data-action="icloud-now" ${icloudBusy ? "disabled" : ""}>${t("icloud.now")}</button><button data-action="icloud-restore">${t("icloud.restore")}</button></div><button class="text-button icm-open" data-action="icloud-manage">${t("icm.open")}</button></div>`;
 }
@@ -18409,12 +18438,23 @@ function icloudContentsText(name) {
 function icloudNewestComplete(list) {
   const last = readJSONKey(ICLOUD_LAST_KEY);
   const incomplete = (b) => icloudContents.get(b.name)?.complete === false || (last?.name === b.name && last.complete === false);
-  return list.find((b) => !incomplete(b))?.name || null;
+  // QA-134 D4: the newest one already in iCloud first (a backup still waiting
+  // to upload is not yet a copy anywhere else).
+  return (list.find((b) => !incomplete(b) && b.uploaded) || list.find((b) => !incomplete(b)))?.name || null;
 }
-// iCloud full: the backup did not go through, and when the last verified one was.
+// No room: the backup did not go through, nothing was deleted, and when the
+// newest backup that was checked and is already in iCloud was made.
+// QA-134 D3: "space" is the iPhone's own storage (the copy into the iCloud
+// folder failed); a full iCloud shows up as an upload error on the file.
+function icloudLastUploadedText() {
+  const up = (icloudInfo?.backups || []).find((b) => b.uploaded);
+  return up ? t("icloud.spaceLast", { when: icloudWhen(up.date) }) : icloudInfo?.backups ? t("icloud.spaceNone") : "";
+}
 function icloudSpaceText() {
-  const last = readJSONKey(ICLOUD_LAST_KEY);
-  return `${t("icloud.space")} ${last?.at ? t("icloud.spaceLast", { when: icloudWhen(last.at) }) : t("icloud.spaceNone")}`;
+  return `${t("icloud.space")} ${icloudLastUploadedText()}`.trim();
+}
+function icloudUploadErrorText() {
+  return `${t("icloud.uploadError")} ${icloudLastUploadedText()}`.trim();
 }
 async function openICloudManage() {
   const dialog = $("#choose-dialog");
@@ -18709,6 +18749,7 @@ async function runRestore() {
     journal.backupCreatedAt = c.analysis.createdAt;
     writeJSON(RESTORE_JOURNAL, journal);
     restoreCrashPoint("before-switch");
+    icloudLineagePending("restore"); // QA-134 D2: kept until the App confirms
     await switchJournal(restored);
     switched = true;
     restoreCrashPoint("after-switch");
@@ -18819,6 +18860,7 @@ async function undoRestore() {
     if (absent.length) throw new Error("media-gone");
     beforeRaw = JSON.stringify(state());
     await metaStore.putVerified(RS.BEFORE_RESTORE_PREFIX + new Date().toISOString(), beforeRaw);
+    icloudLineagePending("undo");
     await switchJournal(target);
     switched = true;
     if (!(await store.stored())) throw new Error("not-stored");

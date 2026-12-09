@@ -105,6 +105,28 @@
 
 ## 更新日志
 
+### 2026-12-09 — V10.135 第 11 轮：CAP-303 独立 QA 的发现 D1–D6 修复（不完整备份不进清单、恢复后换阶段要送达、上传失败的说明）
+
+- **需求**：Founder 决定 B 要求独立 QA 通过后才能把 CAP-303 标为 Mitigated — Internal Beta Accepted。V10.134 的独立 QA（新代理，冻结副本 bf797f5）结论是**不通过**：D1 P1，D2–D4 P2，D5–D6 P3。详见 BUG_BACKLOG CAP-303。
+- **文件**：
+  - Core：`CapidayBackupHeader.swift`（`info`：同时读 manifest 的 `complete`、`missing`）、`CapidayOwnBackups.swift`（`add(complete:)`、日期 / 同名 / 最近 3 份清单项保护）、`OwnBackupsTests.swift`（+4 项）、`Fixtures/synthetic-incomplete.capiday`（新，Node 用 JS 写入器生成，合成数据）、`i18n.json`。
+  - 外壳：`LittleDaysICloudBackup.swift`（只记完整备份）。
+  - 页面：`Public/app.js`（`little-days.icloud-lineage-pending`、启动重发、未确认时不备份；「最新完整备份」先找已上传；空间 / 上传失败文字；流式路径的空间提示）、`whats-new.mjs`（V10.135）。
+  - 测试：`Tests/cap303-browser.cjs`（D4、L、S 扩充）。
+  - 文档：BUG_BACKLOG CAP-303、docs/BACKUP_LINEAGE.md §9.2、§9.4。
+- **决策与原因**：
+  - 不完整的备份**照样保存**（可能是缺的那些之外唯一的一份），只是不进清单：成为来源未知，永远不自动删，也不占「最新 3 份」。
+  - 换阶段的请求**在换手帐之前**就记下，确认后才清。多换一次阶段只会少删，所以宁可多发。
+  - 换阶段没确认时不做 iCloud 备份：否则新手帐的备份会进旧阶段，和旧备份一起整理。
+  - 「iCloud 满」在 iOS 上是上传失败，不是写入失败，所以分成两种说明。
+- **运行 / 测试**（Developer Tested）：Swift Core 46/46；单元 535/535；Python OK；cap303 54/54；v182 19/19；Debug 模拟器编译通过；外壳同步一致。模拟器 A–D 结果见下一条记录或 BUG_BACKLOG。
+- **另外**：bf797f5 上的冻结全量回归跑完前代码又改了，那次结果只作参考，最终提交上要再跑一次。
+- **已知问题 / 未完成**：
+  - 独立 QA 复测；
+  - 最终提交上的冻结全量回归；
+  - iCloud 满、Quick Start 的真机检查；
+  - 构建 20 未构建、未上传。
+
 ### 2026-12-09 — V10.134 第 11 轮：CAP-303 Founder 决定 A、B：本机备份清单（只整理本机自己的自动备份）、删除最新完整备份要确认两次、iCloud 空间不足的说明、构建 19 兼容检查
 
 - **需求**：

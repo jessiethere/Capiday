@@ -134,6 +134,55 @@ final class OwnBackupsTests: XCTestCase {
         XCTAssertEqual(folder.filter { $0.name.contains("0700") }.count, 3)
     }
 
+    // QA-134 D1: an incomplete backup never joins the list, so three of them
+    // can't push this install's complete backups out.
+    func testIncompleteBackupsNeverJoinTheListNorPushCompleteOnesOut() {
+        var (list, own) = ownList(days: 4)
+        for d in 5...7 {
+            let day = String(format: "2026-12-%02d", d)
+            list.add(name: name(day), backupId: id(name(day)), complete: false, at: "x")
+            own.append(item(day))
+        }
+        XCTAssertEqual(list.entries.count, 4)
+        let gone = Set(list.toDelete(own, token: token, headerId: id))
+        XCTAssertEqual(gone, [name("2026-12-01")], "only the oldest complete one; the 3 newest complete ones stay")
+        XCTAssertTrue(gone.isDisjoint(with: (5...7).map { name(String(format: "2026-12-%02d", $0)) }))
+    }
+
+    // QA-134 D6: a file whose date can't be read is never deleted; the 3 most
+    // recently listed stay even if their file dates say they are old (clock).
+    func testUnreadableDatesAndAClockThatJumped() {
+        var (list, own) = ownList(days: 8)
+        own[0].date = ""
+        own[1].date = "not a date"
+        XCTAssertFalse(Set(list.toDelete(own, token: token, headerId: id)).contains(own[0].name))
+        XCTAssertFalse(Set(list.toDelete(own, token: token, headerId: id)).contains(own[1].name))
+        // the next three were written with the clock set far back
+        for (i, d) in ["2025-01-01", "2025-01-02", "2025-01-03"].enumerated() {
+            let n = name("2026-12-2\(i)")
+            list.add(name: n, backupId: id(n), at: "x")
+            own.append(.init(name: n, date: "\(d)T09:00:00Z", uploaded: true))
+        }
+        let gone = Set(list.toDelete(own, token: token, headerId: id))
+        XCTAssertTrue(gone.isDisjoint(with: (0...2).map { name("2026-12-2\($0)") }), "the 3 most recently listed are kept")
+    }
+
+    func testADuplicateNameIsReturnedOnce() {
+        var (list, own) = ownList(days: 6)
+        own.append(own[0])
+        list.add(name: own[0].name, backupId: id(own[0].name), at: "x")
+        let gone = list.toDelete(own, token: token, headerId: id)
+        XCTAssertEqual(gone.count, Set(gone).count)
+    }
+
+    func testHeaderInfoReadsCompleteness() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "synthetic-small", withExtension: "capiday", subdirectory: "Fixtures"))
+        XCTAssertEqual(CapidayBackupHeader.info(of: url), .init(backupId: "00000000-0000-4000-8000-000000000001", complete: true))
+        // made by the same JS writer with a photo missing on the device
+        let incomplete = try XCTUnwrap(Bundle.module.url(forResource: "synthetic-incomplete", withExtension: "capiday", subdirectory: "Fixtures"))
+        XCTAssertEqual(CapidayBackupHeader.info(of: incomplete), .init(backupId: "00000000-0000-4000-8000-000000000002", complete: false))
+    }
+
     // The header reader, on the synthetic fixture the JS writer made.
     func testHeaderReaderReadsTheBackupId() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "synthetic-small", withExtension: "capiday", subdirectory: "Fixtures"))

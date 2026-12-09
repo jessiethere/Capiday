@@ -8,7 +8,36 @@ import Foundation
 /// (not a ZIP, ZIP64, compressed, no header, not a Capiday backup) gives nil,
 /// and a nil means "don't delete".
 public enum CapidayBackupHeader {
+    /// What the shell needs to know about one of its own backups.
+    public struct Info: Equatable {
+        public var backupId: String
+        /// The backup's own manifest says every photo, video and sound the
+        /// journal refers to is inside (`complete: true`, nothing `missing`).
+        public var complete: Bool
+    }
+
     public static func backupId(of url: URL) -> String? {
+        guard let object = json(named: "header.json", in: url, limit: 64 * 1024),
+              object["format"] as? String == "capiday-backup",
+              let id = object["backupId"] as? String, !id.isEmpty else { return nil }
+        return id
+    }
+
+    /// The header's backupId and whether the manifest calls the backup
+    /// complete. Nil when either can't be read or they name different backups.
+    /// (QA-134 D1: an incomplete backup — a photo missing on this device —
+    /// must not join the list, or it could push complete backups out.)
+    public static func info(of url: URL) -> Info? {
+        guard let id = backupId(of: url),
+              let manifest = json(named: "manifest.json", in: url, limit: 32 * 1024 * 1024),
+              manifest["format"] as? String == "capiday-backup",
+              manifest["backupId"] as? String == id else { return nil }
+        let missing = (manifest["missing"] as? [Any])?.count ?? -1
+        return Info(backupId: id, complete: manifest["complete"] as? Bool == true && missing == 0)
+    }
+
+    /// One STORED entry of the ZIP, parsed as a JSON object.
+    static func json(named entryName: String, in url: URL, limit: UInt64) -> [String: Any]? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         guard let size = try? handle.seekToEnd(), size >= 22 else { return nil }
@@ -44,17 +73,14 @@ public enum CapidayBackupHeader {
             let next = at + 46 + nameLength + u16(cd, at + 30) + u16(cd, at + 32)
             guard at + 46 + nameLength <= cd.count else { return nil }
             let name = String(decoding: cd[(at + 46)..<(at + 46 + nameLength)], as: UTF8.self)
-            if name == "header.json" {
-                guard method == 0, stored > 0, stored <= 64 * 1024 else { return nil }
+            if name == entryName {
+                guard method == 0, stored > 0, stored <= limit else { return nil }
                 let local = u32(cd, at + 42)
                 guard let head = read(local, 30), u32([UInt8](head), 0) == 0x0403_4b50 else { return nil }
                 let h = [UInt8](head)
                 let start = local + 30 + UInt64(u16(h, 26)) + UInt64(u16(h, 28))
-                guard let json = read(start, Int(stored)),
-                      let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
-                      object["format"] as? String == "capiday-backup",
-                      let id = object["backupId"] as? String, !id.isEmpty else { return nil }
-                return id
+                guard let json = read(start, Int(stored)) else { return nil }
+                return try? JSONSerialization.jsonObject(with: json) as? [String: Any]
             }
             at = next
         }

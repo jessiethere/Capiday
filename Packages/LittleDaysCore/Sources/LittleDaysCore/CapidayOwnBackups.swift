@@ -22,8 +22,9 @@ import Foundation
 ///     the list and has finished uploading (the shell lists a backup only
 ///     after it was written whole, its size checked, and — in the page — read
 ///     back and checked restorable, CAP-302);
-///  3. empty, failed, cancelled or incomplete backups never reach the list,
-///     so they never trigger a clean-up;
+///  3. empty, failed, cancelled or incomplete backups never reach the list
+///     (`add` refuses one whose manifest is not complete), so they never
+///     trigger a clean-up or take a place among the newest kept;
 ///  4. the newest backups (at least 3) are always kept;
 ///  5. a list missing, damaged, or with another token: nothing is deleted;
 ///  6. a listed file whose own header names a different backupId (or whose
@@ -89,8 +90,12 @@ public struct CapidayOwnBackups: Codable, Equatable {
     }
 
     /// After a backup this install wrote was saved whole (and checked).
-    public mutating func add(name: String, backupId: String, at: String) {
-        guard CapidayBackupRetention.isOwnAutoName(name), !backupId.isEmpty else { return }
+    /// Only a COMPLETE backup joins the list (QA-134 D1): one with a photo,
+    /// video or sound missing on this device must never count among the
+    /// newest kept, or it could push this install's complete backups out.
+    /// It stays in iCloud as a file of unknown origin (never deleted).
+    public mutating func add(name: String, backupId: String, complete: Bool = true, at: String) {
+        guard complete, CapidayBackupRetention.isOwnAutoName(name), !backupId.isEmpty else { return }
         entries.removeAll { $0.name == name }
         entries.append(Entry(name: name, backupId: backupId, epoch: epoch, at: at))
     }
@@ -112,10 +117,20 @@ public struct CapidayOwnBackups: Codable, Equatable {
     ///   it can't be read on this device (not downloaded, damaged…).
     public func toDelete(_ items: [CapidayBackupRetention.Item], token: String?, protected: Set<String> = [], headerId: (String) -> String?) -> [String] {
         guard belongs(to: token) else { return [] }
-        let mine = Dictionary(entries.filter { $0.epoch == epoch }.map { ($0.name, $0) }, uniquingKeysWith: { _, last in last })
-        // Only this install's own automatic backups of the current epoch.
-        let own = items.filter { mine[$0.name] != nil && CapidayBackupRetention.isOwnAutoName($0.name) }
-        let names = CapidayBackupRetention.toDelete(own, prefix: CapidayBackupRetention.autoPrefix, protected: protected)
+        let current = entries.filter { $0.epoch == epoch }
+        let mine = Dictionary(current.map { ($0.name, $0) }, uniquingKeysWith: { _, last in last })
+        // QA-134 D6: the 3 most recently LISTED (in the order this install
+        // wrote them, whatever the file dates or the clock say) are kept too.
+        let lastListed = Set(current.suffix(3).map(\.name))
+        // Only this install's own automatic backups of the current epoch,
+        // each named once, with a date that can be read (a file whose date
+        // can't be read is never deleted).
+        var seen = Set<String>()
+        let own = items.filter { item in
+            mine[item.name] != nil && CapidayBackupRetention.isOwnAutoName(item.name)
+                && ISO8601DateFormatter().date(from: item.date) != nil && seen.insert(item.name).inserted
+        }
+        let names = CapidayBackupRetention.toDelete(own, prefix: CapidayBackupRetention.autoPrefix, protected: protected.union(lastListed))
         return names.filter { name in
             guard let entry = mine[name], let id = headerId(name) else { return false }
             return id == entry.backupId

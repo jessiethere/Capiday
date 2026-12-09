@@ -4,6 +4,28 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.135",
+    date: "2026-12-09",
+    zh: {
+      title: "iCloud 备份更稳：缺照片的备份不会挤掉完整备份；上传失败会说明",
+      items: [
+        "如果这台 iPhone 上缺了一些照片、视频或声音，这次的自动备份照样保存，但不会被当成「最新的完整备份」，也不会因为它让之前完整的备份被整理掉。",
+        "恢复手帐以后，即使中途 App 被关掉，之前的备份也不会再被自动整理。",
+        "备份没能上传到 iCloud（常见是 iCloud 空间不够）时，设置里会说明，并显示 iCloud 里最近一份已上传备份的时间；iPhone 本身存储空间不够时也会直接这样说。",
+        "「最新完整备份」指的是已经上传到 iCloud 的最新一份；删除它要确认两次。",
+      ],
+    },
+    en: {
+      title: "Steadier iCloud backups: a backup with missing photos never pushes complete ones out; upload problems are explained",
+      items: [
+        "If some photos, videos or sounds are missing on this iPhone, the automatic backup is still saved, but it never counts as the newest complete backup and never causes earlier complete backups to be tidied away.",
+        "After you restore a journal, earlier backups are no longer tidied automatically, even if the app was closed part-way.",
+        "When a backup could not be uploaded to iCloud (often because iCloud is full), Settings says so and shows when the newest uploaded backup in iCloud was made; when the iPhone itself is out of storage, it says that instead.",
+        "\"Newest complete backup\" now means the newest one already uploaded to iCloud; deleting it asks twice.",
+      ],
+    },
+  },
+  {
     version: "10.134",
     date: "2026-12-09",
     zh: {
