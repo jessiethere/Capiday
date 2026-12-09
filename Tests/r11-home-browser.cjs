@@ -185,7 +185,7 @@ const tag = (w, h) => `${w}x${h}`;
               if (st === "long") check(`${L}: long words: cut by characters with …, line breaks kept, never rewritten`, /…$/.test(info.wordsHtml.trim()) && info.wordsHtml.includes("\n") && LONG.startsWith(info.wordsHtml.trim().replace(/…$/, "")), JSON.stringify(info.wordsHtml));
               if (st === "quick") check(`${L}: a quick page's words: as words (not a bold two-line heading), every line break kept, all 3 lines shown`, !info.hasTitle && /pre-line|pre-wrap/.test(info.wordsWs) && (info.wordsHtml.match(/\n/g) || []).length === 2 && info.wordsLines >= 3 && info.wordsHtml.includes("下午睡了一会儿。"), JSON.stringify({ t: info.hasTitle, ws: info.wordsWs, lines: info.wordsLines, w: info.wordsHtml }));
               if (st === "prompt") check(`${L}: 今日灵感: the whole short answer is shown (not cut)`, info.wordsHtml.trim() === "合成：想念外婆做的汤。", JSON.stringify(info.wordsHtml));
-              if (st !== "none" && info.kind) check(`${L}: the card's look follows the content (${info.kind})`, ({ quick: "words", one: "words", many: "photo", voice: "voice", photo: "photo-words", video: "video", prompt: "prompt", long: "photo-words" })[st] === info.kind, info.kind);
+              if (st !== "none" && info.kind) check(`${L}: the card's look follows the content (${info.kind})`, ({ quick: "words", one: "words", many: "photo", voice: "voice", photo: "photo-words", video: "video", prompt: "prompt", long: "photo-words", bg: "photo-words" })[st] === info.kind, info.kind);
               check(`${L}: no page errors`, !errors.length, errors.join(" | "));
             }
             await context.close();

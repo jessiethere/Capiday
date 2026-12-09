@@ -3215,6 +3215,61 @@ Founder 真机反馈：
 | CAP-301 | P2 | **导出的图片不画「今日灵感」的问题**（页面上的 `canvas-prompt`），回答在、问题不在。构建 19 就这样（`export.mjs` 里没有问题这一项），不是本轮引入。修要加导出排版，**等 Founder 决定是否进构建 20** | Open（已有） |
 | 回归发现（测试） | Info | 冻结 4d6af0a 全量回归：12 个旧测试（v126 / v129 / v130 / v133 / v135 / v138 / v139 / v145 / v149 / v154 / v183 / v60）还在点构建 19 首页的「选照片 / 手绘」。V10.127 首页（EXP-HOME-STORY）在今天有页以后只有 写一句 / 录一段 / 拍一张 / 更多，所以找不到按钮。这些测试改成先点首页现在有的入口（`Tests/signed-in.cjs` `homeStart`）。**给 Founder 的提醒**：今天已有页以后，首页一步能到的是「拍一张」（iPhone 上是相机，一次一张），从相册选多张要进「更多」，按设计如此，没有改 | 测试已改 |
 | 9:16 导出偶发超时 | 待定 | 14:30 在多个测试同时跑时又出现 1 次（`r11-originals` R 段，那时测试还没打印诊断）；之后测试超时会打印 `window.__exportDiag` 和提示，单独重跑 T 段 6/6 通过。**保持 Open** | Open |
+| 回归发现（测试 2） | Info | 冻结 bb52f4d 全量回归：`r11-home` S 段 4 项失败。原因是 E 阶段新加的首页状态 `bg`（带图库背景的页）没有写进 S 段「卡片样子」的预期表（预期值是 undefined，实际是 photo-words，卡片确实显示了这页的图和字），这是测试漏写，不是 App 问题。补上 `bg: "photo-words"` 以后 348 / 348。`r10-phaseA` 第一次失败是因为 8089 上的构建 18 副本没开（环境），把它开起来以后重跑 189 / 189 | Test fixed |
+
+### 设备迁移与 iCloud 同步审查（2026-12-08，只审查、不改代码）
+
+来源：Founder「Capiday — Device Migration & iCloud Sync Architecture Review」。全文见 [docs/DEVICE_MIGRATION_AND_ICLOUD_SYNC.md](docs/DEVICE_MIGRATION_AND_ICLOUD_SYNC.md)。下面两条都是**已有问题**：V10.97（回忆工坊）以后就有，构建 19 里也有，不是第 11 轮引入的。级别是建议，由 Founder 决定。**都还没修**（Founder 明确要求修之前不改代码）。
+
+<a id="cap-302"></a>
+### CAP-302 · 回忆导入的视频超过 50 MB 时，整份备份不能恢复
+
+- **Reported Date**：2026-12-08
+- **Source**：设备迁移审查（读代码 + 单元检查）
+- **Severity**：建议 **P1（P0 候选）**。备份看起来是完整的，用户要到换机或丢手机以后才发现恢复不了；原来的设备上不丢数据
+- **Status**：New（Open）
+- **Affected Build**：0.3.0 (19) 及以前（自 V10.97）；在线链接 V10.128
+- **复现**（[单元]，合成数据）：用 `.capiday` 的媒体形式（Blob）调用真实的 `RS.analyzeBackup`：49 MB → ok；51、80、199 MB → `media-too-large`。**没有在浏览器、模拟器或真机上端到端跑过。**
+- **真机复现步骤**：多日导入一段 60 – 150 MB 的视频 → 备份（iCloud 或「文件」）→ 在另一台设备，或者删除重装后恢复 → 预计提示文件太大，整份不能恢复。
+- **可能原因**：
+  - `MEMORY_VIDEO_MB = 200`（`Public/app.js:22496`、`22970-22980`）把原视频原样存进媒体库；
+  - 恢复检查用 `MAX_RESTORE_MEDIA_BYTES = 50 MB`（`Public/js/restore-safety.mjs:17,118`），对 `.capiday` 里的文件也适用，而且一个文件超限就拒绝整份。
+  - 普通添加视频的上限是 50 MB（`IMPORT_LIMIT`），所以只有回忆导入的视频受影响。
+- **修复建议**：
+  - (a) 推荐：`.capiday` 的单个文件上限提高到不小于导入上限。`.capiday` 本来就按 8 MB 分段读，不整份进内存。JSON 备份仍然 50 MB。不改格式。
+  - (b) 或者：导入时就限制 50 MB。
+  - 两种都要加回归测试：一个 51 – 200 MB 的视频，备份后能恢复。
+- **目标版本**：等 Founder 决定（是否进构建 20）
+
+<a id="cap-303"></a>
+### CAP-303 · iCloud 自动备份的保留规则不分设备，新机可能挤掉旧机的完整备份
+
+- **Reported Date**：2026-12-08
+- **Source**：设备迁移审查（读代码 + 单元检查）
+- **Severity**：建议 **P1**。换机或丢手机时会实际丢失 iCloud 里最新的完整备份
+- **Status**：New（Open）
+- **Affected Build**：0.3.0 (19) 及以前（自 V10.78 iCloud 自动备份）
+- **复现**（[单元]）：用真实的 `CapidayBackupRetention.swift` 编译一个小程序。旧机有 10-28、11-30、12-01、12-02、12-03 五份；新机没恢复就先写，产生 12-05、12-06、12-07 三份。三次清理依次删掉 12-01、12-02、12-03，剩下的旧机最新备份是 11-30。
+- **真机复现步骤**：`docs/DEVICE_MIGRATION_AND_ICLOUD_SYNC.md` §11 T5。
+- **可能原因**：
+  - `CapidayBackupRetention.toDelete` 把文件夹里所有 `Capiday-Auto-` 文件放在一起，按「最新 3 份 + 每月最新 1 份」保留；
+  - 同一个 Apple ID 的所有设备共用 `iCloud.com.capiday.app/Documents/Backups`，文件名和 header 都没有设备信息；
+  - 新装的 App 也不会提示「iCloud 里有备份」（入口只在设置里），所以用户很容易先开始写。
+- **修复建议**：
+  - 按来源设备分开保留。需要在备份 header 或文件名里加一个可选的设备标识，属于备份格式的兼容扩展，要批准。
+  - 或者：最近一个月里，比最新一份大很多的旧备份不删。
+  - 同时在新装时提示从 iCloud 恢复。
+  - 修好之前，换机说明写「新手机先恢复，再开始写」。
+- **目标版本**：等 Founder 决定
+
+其他审查发现（不单独立项，见审查文档 §2.1）：
+- M4：新装时不提示 iCloud 里有备份。
+- M5：自动备份只在 App 打开时做。
+- M7：手动备份存在「我的 iPhone › Capiday」时，删 App 会一起删掉。
+- M8：备份列表没有设备名。
+- M9：恢复时丢掉 `.capiday` 媒体记录里的未知字段，和格式规范不一致。
+- M11：`docs/PRIVACY_TECH_FACTS.md` 还写着「没有使用 iCloud」（已过时）。
+- iPad 的问题仍然是 CAP-217 – 223（DEVICE_COMPAT_REVIEW F-06 – F-11）。
 
 ## 6. 新条目模板
 
