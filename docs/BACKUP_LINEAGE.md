@@ -127,7 +127,69 @@
 
 ## 8. 需要 Founder 决定
 
+> **2026-12-09 更新**：第 3 项已决定（决定 A：全员升级到构建 20，作为内部测试阶段的临时风险控制）。构建 20 只做了第 9 节的「本机备份清单」（决定 B），不是这里的第 1 步。第 1、2、4 项仍等 Founder。
+
 1. 是否批准第 1 步：新增 Installation ID（只在本机）、Journal ID（在 `state` 中，随备份走）、恢复记录，以及 manifest 的可选字段 `origin` 和每次安装各自的索引文件。
 2. Quick Start 迁移后 Installation ID 的处理方式（第 5 节），需要真机验证。
 3. 构建 19 删除旧式备份的残余风险，是否以「所有测试者升级到构建 20」作为缓解方式（第 6 节）。
 4. 在第 2 步之前，是否要给构建 20 加一个用量上限提醒（例如 iCloud 里的 Capiday 备份超过某个大小时，在设置里提示）。
+
+## 9. 构建 20 已实现：本机备份清单（Founder 决定 A、B，2026-12-09）
+
+**范围**：只是 CAP-303 的最小安全修复。**不**改手帐结构、IndexedDB、备份文件格式和 iCloud 目录结构；**不是**第 4 节的完整方案（Installation ID、Journal ID、`origin` 字段、索引文件都没有做）。
+
+### 9.1 做了什么
+
+- **决定 A**：自动备份的文件名改成 `Capiday-Backup-Auto-YYYY-MM-DD-HHMM.capiday`（V10.130 已做）。构建 19 的清理只看 `Capiday-Auto-*`，删不到新名字。
+- **决定 B**：每次安装的 App 在本机记一份清单，列出**它自己写的**自动备份，保留规则只用在清单上的文件。
+  - **清单**：
+    - 存在 App 外壳的 UserDefaults，键名 `CapidayOwnAutoBackups.v1`；
+    - 内容：版本、安装标记、当前阶段（epoch），以及每份备份的文件名、`header.json` 里的 backupId、所属阶段和记录时间；
+    - 代码：`Packages/LittleDaysCore/.../CapidayOwnBackups.swift`。
+  - **安装标记**：
+    - 32 字节随机值，存在钥匙串（Keychain）里，访问级别 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，不同步（`kSecAttrSynchronizable = false`）；
+    - 只是 App 自己的随机值，不用任何设备或硬件标识，也没有用 identifierForVendor。
+  - **清理规则**：还是原来的「最新 3 份 + 最近 6 个月每月最新 1 份」，只是现在只用在本次安装、当前阶段、清单上的 `Capiday-Backup-Auto-*` 文件上（`CapidayBackupRetention.toDelete(prefix:)`）。
+  - **删除前核对**：读这份文件的 `header.json`（`CapidayBackupHeader.swift`，只读 ZIP 目录和这一项），backupId 必须和清单里记的一样；读不到或不一样就跳过。
+  - **什么时候清理**：新备份写完、大小核对一致之后，以及 App 读取 iCloud 状态时（设置、恢复提示）。两种情况都要求清单上最新的一份**已经上传完成**。
+
+### 9.2 九条约束怎么满足
+
+| # | Founder 约束 | 实现 |
+|---|---|---|
+| 1 | 来源未知的历史备份一律不自动删除 | 只看清单上、当前阶段的文件。旧式 `Capiday-Auto-*`、手动备份、别的设备的、以前安装的，都不在清单上（`add` 只收 `Capiday-Backup-Auto-*`） |
+| 2 | 新备份完整写入、上传完成、通过可恢复性检查后才清理 | 页面先读回检查（CAP-302）才交给外壳；外壳写完、核对大小后才记进清单；清单上最新一份没上传完就不清理 |
+| 3 | 空、失败、取消、不完整的备份不触发清理 | 这些不会写进文件夹（CAP-257 / CAP-302），也就不会进清单 |
+| 4 | 不删除最后一份已知有效的恢复来源 | 至少保留最新 3 份；清单上最新那份永远不删 |
+| 5 | 清单丢失、损坏或无法确认来源时停止清理 | 丢失 / 损坏 / 安装标记不一致 → 换一份空清单（新阶段），原来清单上的文件全部成为「来源未知」，永远不自动删除；读不了钥匙串 → 一份也不删 |
+| 6 | 清单和实际文件不一致时不猜 | 文件头的 backupId 不一样，或者文件不在本机（`.icloud` 占位）读不了 → 跳过 |
+| 7 | Quick Start、系统恢复、重新安装不能让新设备以为自己拥有旧设备的备份 | 见 9.3 |
+| 8 | 恢复旧备份、切换数据来源、重新开始后不沿用清理权限 | 页面在恢复完成、撤销恢复、新装提示里选「开始新的手帐」后，发 `lineage` 给外壳，外壳换新阶段。之前的备份留在清单上，但不再清理 |
+| 9 | 无法可靠处理时保持全部暂停 | 上面任何一步不确定都是「不删」。`automaticCleanupPaused` 仍然是 true：来源未知的文件永远不删 |
+
+### 9.3 安装标记在各种情况下的行为（约束 7）
+
+来源：
+- Apple 开发者文档 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`：这类项 "do not migrate to a new device"，从别的设备的备份恢复后 "will not be present"；
+- 《Restricting keychain item accessibility》：可以恢复到做备份的同一台设备，但从别的设备的备份恢复时不迁移；
+- Apple 平台安全指南《Keychain data protection classes》《Keybags for Data Protection》：这类项用设备 UID 派生的密钥包装，换一台设备就用不了。
+
+（2026-12-09 读取，读取方式见 agent.md。）
+
+| 情况 | 清单（UserDefaults） | 安装标记（钥匙串，仅此设备） | 结果 | 依据 |
+|---|---|---|---|---|
+| App 更新（同一台设备） | 留着 | 留着 | 一致，照常只清理自己的 | 正常行为 |
+| 删除 App 后重装 | **随 App 删掉** | 可能还在（Apple 没有文档说明） | 清单是新的、空的；以前的备份都不在上面，不删 | 不依赖钥匙串是否还在 |
+| 新设备：Quick Start 设备间传输 | 可能被带过来 | 按文档**不迁移**到新设备 | 新设备生成新标记 → 清单不一致 → 当作别人的，换空清单 | Apple 文档没有直接提到 Quick Start；按「不迁移到新设备」推断，**Pending Physical iPhone Verification** |
+| 新设备：从旧机的加密备份（Finder / iCloud）恢复 | 被带过来 | 不迁移 | 同上，当作别人的 | Apple 文档明确写了 |
+| 同一台设备：从自己的加密备份恢复 | 恢复成备份时的样子 | 恢复（同一台设备） | 一致。清单只列备份那一刻之前这台设备自己写的文件，之后写的不在上面，不删 | Apple 文档；**真机未验证** |
+| 钥匙串读不了（设备刚开机还没解锁等） | — | 读不到 | 一份也不删 | 代码 |
+
+**模拟器能代替的**：用 `xcrun simctl keychain reset` 清空钥匙串，代替「标记没有带过来」；删除重装代替重装。真机上的 Quick Start 和整机恢复，列入真机清单（BETA_RELEASE_PLAN 构建 20 一节、RELEASE_GATE 第 3 节）。
+
+### 9.4 还没有解决的（正式发布前要做）
+
+- 同一个 Apple ID 下还装着构建 19 的设备，仍会按旧规则删除旧式 `Capiday-Auto-*` 文件。缓解是决定 A：全员升级、不降级。
+- 来源未知的备份只能手动删，iCloud 用量会增长。
+- 换机以后，旧机写的新式备份在新机上是「来源未知」，永远不会被自动清理。这是有意的。
+- 完整的来源识别和保留机制（本文第 4 节）要在**正式发布前**完成（Founder 决定 A）。CAP-303 本轮最多标为 **Mitigated — Internal Beta Accepted**，不标 Fully Fixed。

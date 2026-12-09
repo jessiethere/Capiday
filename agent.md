@@ -105,6 +105,51 @@
 
 ## 更新日志
 
+### 2026-12-09 — V10.134 第 11 轮：CAP-303 Founder 决定 A、B：本机备份清单（只整理本机自己的自动备份）、删除最新完整备份要确认两次、iCloud 空间不足的说明、构建 19 兼容检查
+
+- **需求**：
+  - PM 转达的 Founder 决定 A、B（2026-12-09）。消息到达较晚，A（新前缀）在 V10.130 已做，B 没有做。
+  - PM 检查点 1–3 的未完成项：实况动态的上限说明；删除最后一份完整备份的二次确认；iCloud 空间不足；构建 19 兼容。
+- **文件**：
+  - Core：`CapidayOwnBackups.swift`、`CapidayBackupHeader.swift`（新）；`CapidayBackupRetention.swift`（`toDelete` 加 `prefix`）；`OwnBackupsTests.swift`（新，12 项）；`i18n.json`。
+  - 外壳：`LittleDaysICloudBackup.swift`（钥匙串安装标记、清单、`lineage` 命令；状态读取时整理本机自己的；Debug 专用开关 `CapidayFakeICloudUploaded`）。
+  - 页面：`Public/app.js`（恢复、撤销恢复、开始新的手帐 → `lineage`；「最新完整备份」；二次确认；空间不足的说明）、`whats-new.mjs`（V10.134）。
+  - 测试：`Tests/cap303-browser.cjs`、`Tests/v182-browser.cjs`、`Tests/cap303-build19-compat.cjs`（新）。
+  - 工具：`tools/mac/cap303b/`（新：模拟器 A–D、构建 19 规则）。
+  - 文档：BUG_BACKLOG（CAP-303）、docs/BACKUP_LINEAGE.md §8、§9、STORAGE_ARCHITECTURE、DEVICE_MIGRATION、MEDIA_LIMITS（实况动态）、BETA_RELEASE_PLAN（构建 20 升级说明、真机 7 项）、RELEASE_GATE（G8、第 3 节）。
+- **决策与原因**：
+  - **安装标记放在钥匙串的「仅此设备」项里**：Apple 文档写明这类项不迁移到新设备，从别的设备的备份恢复后也不在。清单放在 UserDefaults，会随 App 数据迁移；标记对不上就当作别人的清单，一份不删。
+  - **清单丢失、损坏或标记不一致时换空清单**：原来清单上的文件全部变成「来源未知」，永远不自动删。这比「永久停止清理」多做的一点是：之后本机新写的备份可以整理。Founder 约束 1、5、9 都满足（不确定的一律不删）。
+  - **删除前读文件头 backupId 核对**：文件被替换或不在本机时跳过，不猜。
+  - **「最新完整备份」的判断**：列表里最新、且没有已知不完整的一份。已知不完整的来源：本机记录，或「查看内容」读到的 manifest。
+- **Apple 文档来源**（2026-12-09 由子代理读取）：
+  - `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`、《Restricting keychain item accessibility》（developer.apple.com）；
+  - Apple 平台安全指南《Keychain data protection classes》《Keybags for Data Protection》《Secure keychain syncing》（support.apple.com）。
+  - **没有文档的**：Quick Start 的具体行为、删除 App 后钥匙串项是否保留。设计不依赖后者；前者要真机确认。
+- **运行 / 测试**（Developer Tested）：
+  - Swift Core 42/42；单元 535/535；Python 25/25；外壳同步一致。
+  - 浏览器：cap303 44/44、v182 19/19、cap303-build19-compat 7/7（构建 19 冻结副本 V10.124，8093）。
+  - `build19-rule.sh`：构建 19 的规则删 0 份新前缀。
+  - 模拟器 A–D 通过（干净重跑，最终版本 dd-cap303c）。
+  - 详细结果在 BUG_BACKLOG CAP-303。
+- **过程中的问题（如实记录）**：
+  - 第一次编译关了签名，钥匙串读不了（`token:false`，按设计一份不删），改用本地签名。
+  - 模拟器检查脚本三处错误，已改：
+    1. 首页出现时 app.js 还没执行完，脚本的回调被覆盖；
+    2. 全新安装时手帐只在 IndexedDB 里；
+    3. 校验和比较在错误目录展开文件名，前两次的「不变」比较的是空字符串，不算数。
+  - 有一次两个运行写进了同一个文件夹，那次结果作废，换新目录重跑。
+  - 运行颜色同步脚本时改动了两个无关的 CSS 文件，已还原。
+- **已知问题**：
+  - 全新模拟器第一次启动时，有一次 iCloud 状态请求 15 秒没有回复，没有复现，像 F2 那种首次启动慢。
+  - 构建 19 的恢复列表把新前缀标成「手动备份」（P3）。
+  - 撤销恢复后的 `lineage:undo` 没有自动化测试。
+- **未完成 / 下一步**：
+  - 独立 QA（新代理，冻结副本）通过后，CAP-303 改为 Mitigated — Internal Beta Accepted。
+  - 在最终提交上做冻结全量回归。
+  - 构建 20 上传前先向父会话确认。
+  - 真机 7 项（BETA_RELEASE_PLAN）。
+
 ### 2026-12-09 — 第 11 轮：冻结 a138fad（V10.133）全量回归，作为构建 20 的候选
 
 - **运行**：冻结副本 a138fad（`git archive`），端口 8194；构建 19 副本 8093、构建 18 副本 8089；v122 用端口 8191。

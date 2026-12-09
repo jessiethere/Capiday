@@ -56,12 +56,13 @@ async function open(browser, { backups = OLD_PHONE, mode = "ok", own = false, la
           littleDaysHaptics: { postMessage() {} },
           capidayICloud: {
             postMessage: (m) => {
-              window.__asked.push(m.name ? `${m.cmd}:${m.name}` : m.cmd);
+              window.__asked.push(m.name ? `${m.cmd}:${m.name}` : m.reason ? `${m.cmd}:${m.reason}` : m.cmd);
               if (mode === "silent") return;
               // "late": iCloud not ready for the first two asks (a slow first start).
               if (m.cmd === "status" && mode === "late" && (window.__statusN = (window.__statusN || 0) + 1) <= 2) return reply({ id: m.id, cmd: "status", ok: true, available: false });
               if (m.cmd === "status") return reply(mode === "unavailable" ? { id: m.id, cmd: "status", ok: true, available: false } : { id: m.id, cmd: "status", ok: true, available: true, backups: listed ? [...window.__folder].sort((a, b) => (a.date < b.date ? 1 : -1)) : [] });
               if (m.cmd === "prepare") return reply(window.__capiday ? { id: m.id, cmd: "prepare", ok: true, size: 0, url: window.__capiday } : { id: m.id, cmd: "prepare", ok: false, err: "download" });
+              if (m.cmd === "lineage") return reply({ id: m.id, cmd: "lineage", ok: true });
               if (m.cmd === "delete") {
                 if (deleteErr) return reply({ id: m.id, cmd: "delete", ok: false, err: deleteErr });
                 window.__folder = window.__folder.filter((b) => b.name !== m.name);
@@ -145,6 +146,7 @@ async function settings(page) {
     await page.locator('[data-action="icloud-first-new"]').click();
     await page.waitForTimeout(300);
     check("F 开始新的手帐: closed; says the backups are kept", !(await page.locator("#choose-dialog[open]").count()) && /备份都还在/.test(await toast(page)));
+    check("F 开始新的手帐: the App is told to start a new epoch (lineage:new)", (await asked(page)).includes("lineage:new"), JSON.stringify(await asked(page)));
     check("F nothing ever asked to be deleted", !(await asked(page)).some((c) => c.startsWith("delete")), JSON.stringify(await asked(page)));
     check("F no page errors", !errors.length, errors.join(" | "));
     await context.close();
@@ -207,8 +209,8 @@ async function settings(page) {
     await page.locator('[data-action="icloud-manage"]').click();
     await sheet(page, "icloud-manage-sheet");
     const text = await page.locator("#choose-dialog .icloud-manage-sheet").innerText();
-    check("M every backup listed with its date, size and kind; the total; the newest marked", (await page.locator(".icm-row").count()) === 3 && /2.4 GB|2,417|2417/.test(text) && /最新/.test(text) && /自动备份/.test(text), text);
-    check("M says the App never deletes a backup by itself", /不会自己删除/.test(text));
+    check("M every backup listed with its date, size and kind; the total; the newest complete one marked", (await page.locator(".icm-row").count()) === 3 && /2.4 GB|2,417|2417/.test(text) && /最新完整备份/.test(text) && /自动备份/.test(text), text);
+    check("M says the App tidies only this iPhone's own automatic backups, never other devices' or earlier ones", /只会整理这台 iPhone 自己做的自动备份/.test(text) && /别的设备做的、以前安装时做的、恢复手帐之前做的和你手动保存的备份，它都不会自己删除/.test(text), text);
     await page.locator('.icm-row:nth-of-type(1) [data-action="icloud-info"], [data-action="icloud-info"]').first().click();
     await page.waitForFunction(() => /内容：\d+ 天/.test(document.querySelector(".icm-row .icm-contents")?.innerText || ""), null, { timeout: 8000 }).catch(() => {});
     const contents = await page.locator(".icm-row .icm-contents").first().innerText();
@@ -226,8 +228,27 @@ async function settings(page) {
     const ask2 = await page.locator("#confirm-message").innerText();
     check("M a backup not read yet: the question says its contents are not read", /还没读取/.test(ask2), ask2);
     await page.locator("#confirm-ok").click();
+    await page.waitForTimeout(400);
+    check("M an older backup: asked once only", !(await page.locator("#confirm-dialog[open]").count()));
     await page.waitForFunction(() => document.querySelectorAll(".icm-row").length === 2, null, { timeout: 8000 }).catch(() => {});
     check("M confirmed: only that backup deleted (by the person)", (await asked(page)).filter((c) => c.startsWith("delete")).join() === `delete:${OLD_PHONE[2].name}` && (await page.locator(".icm-row").count()) === 2, JSON.stringify(await asked(page)));
+    // The newest complete backup: a clear warning and a second yes (Founder).
+    await page.locator('[data-action="icloud-delete"]').first().click();
+    await page.waitForSelector("#confirm-dialog[open]");
+    await page.locator("#confirm-ok").click();
+    const second = await page.waitForFunction(() => /最新的一份完整备份/.test(document.querySelector("#confirm-dialog[open] #confirm-message")?.innerText || ""), null, { timeout: 5000 }).then(() => true, () => false);
+    const warn = second ? await page.locator("#confirm-message").innerText() : "";
+    check("M the newest complete backup: a second, clear warning before deleting", second && /找不回来/.test(warn) && /仍然删除/.test(await page.locator("#confirm-ok").innerText()), warn);
+    await page.locator("#confirm-cancel").click();
+    await sheet(page, "icloud-manage-sheet");
+    check("M …取消 on the second question: nothing more deleted", (await asked(page)).filter((c) => c.startsWith("delete")).length === 1 && (await page.locator(".icm-row").count()) === 2);
+    await page.locator('[data-action="icloud-delete"]').first().click();
+    await page.waitForSelector("#confirm-dialog[open]");
+    await page.locator("#confirm-ok").click();
+    await page.waitForFunction(() => /最新的一份完整备份/.test(document.querySelector("#confirm-dialog[open] #confirm-message")?.innerText || ""), null, { timeout: 5000 }).catch(() => {});
+    await page.locator("#confirm-ok").click();
+    await page.waitForFunction(() => document.querySelectorAll(".icm-row").length === 1, null, { timeout: 8000 }).catch(() => {});
+    check("M …both confirmed: that one backup deleted, by the person", (await asked(page)).filter((c) => c.startsWith("delete")).join() === `delete:${OLD_PHONE[2].name},delete:${OLD_PHONE[0].name}`, JSON.stringify(await asked(page)));
     check("M no page errors, no system dialogs", !errors.length, errors.join(" | "));
     await context.close();
     const r = await open(browser, { own: true, deleteErr: "restoring" });
@@ -235,6 +256,8 @@ async function settings(page) {
     await r.page.locator('[data-action="icloud-manage"]').click();
     await sheet(r.page, "icloud-manage-sheet");
     await r.page.locator('[data-action="icloud-delete"]').first().click();
+    await r.page.locator("#confirm-ok").click();
+    await r.page.waitForFunction(() => /最新的一份完整备份/.test(document.querySelector("#confirm-dialog[open] #confirm-message")?.innerText || ""), null, { timeout: 5000 }).catch(() => {});
     await r.page.locator("#confirm-ok").click();
     await r.page.waitForTimeout(500);
     check("M a backup being restored: the App refuses, the page says so, the list unchanged", /正在用来恢复/.test(await toast(r.page)) && (await r.page.locator(".icm-row").count()) === 3);
@@ -260,7 +283,17 @@ async function settings(page) {
     await page.locator(".settings-gear").first().click();
     await page.waitForSelector(".s2-icloud");
     const link = page.locator('.s2-icloud .rs-note [data-action="icloud-manage"]');
-    check("S iCloud full: the message leads to 管理 iCloud 备份", /iCloud 空间不够/.test(await page.locator(".s2-icloud").innerText()) && (await link.count()) === 1);
+    const row = await page.locator(".s2-icloud").innerText();
+    check("S iCloud full: the message leads to 管理 iCloud 备份", /iCloud 空间不够/.test(row) && (await link.count()) === 1);
+    check("S iCloud full: says this backup failed, nothing older deleted, and when the last verified backup was", /这次的备份没有成功/.test(row) && /一份也没有删/.test(row) && /最近一次已验证的 iCloud 备份：/.test(row), row);
+    check("S iCloud full: the last good backup stays shown as the latest", /最近一次：.*已检查/.test(row), row);
+    check("S iCloud full: nothing asked to be deleted", !(await asked(page)).some((c) => c.startsWith("delete")));
+    await page.evaluate(() => localStorage.removeItem("little-days.icloud-last"));
+    await page.reload();
+    await page.waitForSelector(".hero");
+    await page.locator(".settings-gear").first().click();
+    await page.waitForSelector(".s2-icloud");
+    check("S iCloud full with no backup yet: says there is no verified backup", /还没有一份已验证的备份/.test(await page.locator(".s2-icloud").innerText()));
     await context.close();
   });
 

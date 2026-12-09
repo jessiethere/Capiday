@@ -15,7 +15,7 @@
 | G5 | 剩下的低风险问题都有记录和延后理由 | BUG_BACKLOG 里每条 Open 的 P2 / P3 / Enhancement 都有「延后理由」 |
 | G6 | 自动化回归测试通过 | `npm test`、Python 外壳、`swift test`、全部浏览器测试（第一次没过的必须查清是代码问题还是测试问题 / 时序问题，重跑通过） |
 | G7 | 数据完整性和版本兼容测试通过 | 第四轮的数据测试（草稿恢复、删除与回收站、备份恢复、重启）和模拟器升级测试（上一个 TestFlight 构建 → 新构建）全部一致 |
-| G8 | 设备迁移安全（2026-12-08 Founder「Device Migration & iCloud Sync Architecture Review」加入，正式发布前必须满足） | ① `docs/DEVICE_MIGRATION_AND_ICLOUD_SYNC.md` §11 的 T1（App 内 iCloud 备份 → 新设备恢复）、T4（删除后重装）、T6（回忆导入的大视频能恢复）、T7（TestFlight → 正式版升级）真机通过；② T2 快速开始、T3 整机 iCloud 备份恢复记下了实际结果，App 里的换机说明按实际结果写，不说「自动同步」，也不说「换机自动带过去」；③ CAP-302、CAP-303 已关闭，或 Founder 明确接受风险并写明理由；④ 正式构建的 Bundle ID、网页来源 `littledays://app`、数据库版本 1、`schemaVersion` 1 和最后一个 TestFlight 构建相同 |
+| G8 | 设备迁移安全（2026-12-08 Founder「Device Migration & iCloud Sync Architecture Review」加入，正式发布前必须满足） | ① `docs/DEVICE_MIGRATION_AND_ICLOUD_SYNC.md` §11 的 T1（App 内 iCloud 备份 → 新设备恢复）、T4（删除后重装）、T6（回忆导入的大视频能恢复）、T7（TestFlight → 正式版升级）真机通过；② T2 快速开始、T3 整机 iCloud 备份恢复记下了实际结果，App 里的换机说明按实际结果写，不说「自动同步」，也不说「换机自动带过去」；③ CAP-302、CAP-303 已关闭，或 Founder 明确接受风险并写明理由（2026-12-09：CAP-303 在内部测试阶段由 Founder 决定 A、B 接受为 Mitigated — Internal Beta Accepted；**正式发布前**必须完成长期的备份来源识别和保留机制，见 docs/BACKUP_LINEAGE.md 第 4、9 节，CAP-303 才能关闭）；④ 正式构建的 Bundle ID、网页来源 `littledays://app`、数据库版本 1、`schemaVersion` 1 和最后一个 TestFlight 构建相同 |
 
 **最多五轮**。五轮之后还没达标就停下，不再扩大修改范围，把剩下的问题和根本原因写给 Founder 决定。
 
@@ -44,6 +44,8 @@
 ## 3. 需要 Founder 在 iPhone 上亲自验证的项目
 
 最后一轮结束时整理成一张清单（按 BETA_RELEASE_PLAN 的格式），写在 BETA_RELEASE_PLAN.md 对应构建的「真机人工验收清单」里。这里只放总表链接。
+
+**2026-12-09 加入（CAP-303 决定 B）**：构建 20 的本机备份清单在真机上的 7 项检查，见 BETA_RELEASE_PLAN「0.3.0 (20)」一节。其中 Quick Start 后旧设备的备份不被新设备清理这一项，只能在真机上确认。
 
 **当前清单（截至第 3 轮，V10.116；全部 Pending Device Verification）**
 

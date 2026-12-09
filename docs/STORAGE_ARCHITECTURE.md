@@ -138,6 +138,13 @@ flowchart LR
 > - 用户在「设置 › iCloud 备份 › 管理」里手动删除。
 >
 > 以后要恢复自动清理，必须先能证明每份备份的来源（安装 / 手帐来源），设计见 [BACKUP_LINEAGE.md](BACKUP_LINEAGE.md)，等批准。单个媒体文件的上限统一见 [MEDIA_LIMITS.md](MEDIA_LIMITS.md)（CAP-302）。
+>
+> **2026-12-09 更新（Founder 决定 B，构建 20）**：本次安装可以再次清理**自己写的**自动备份，规则不变（最新 3 份 + 最近 6 个月每月最新 1 份）。来源未知的仍然一份不删。为此新增了两样本机存储，都在 App 外壳里，**不在**手帐、IndexedDB 或备份文件里：
+>
+> - UserDefaults 键 `CapidayOwnAutoBackups.v1`：本次安装写过的自动备份清单（文件名、backupId、阶段）。
+> - 钥匙串里的安装标记：服务名 `com.capiday.app.install-token`，访问级别「仅此设备」（ThisDeviceOnly），不同步。
+>
+> 清单的安装标记和钥匙串里的对不上（例如换了新设备）、清单丢失或损坏时，一份也不删。恢复手帐、撤销恢复、开始新的手帐后，换一个新阶段，之前的备份不再清理。详见 [BACKUP_LINEAGE.md](BACKUP_LINEAGE.md) 第 9 节。
 
 #### 4.5 「本地备份完成」和「已上传到 iCloud」的区分
 

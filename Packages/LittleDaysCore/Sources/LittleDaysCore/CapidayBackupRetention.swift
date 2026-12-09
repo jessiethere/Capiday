@@ -25,6 +25,10 @@ public enum CapidayBackupRetention {
         name.hasPrefix(autoPrefix) || name.hasPrefix(legacyAutoPrefix)
     }
     /// CAP-303: no automatic deletion while a backup's origin can't be proven.
+    /// Still true: a file of unknown origin is never deleted automatically.
+    /// From Founder decision B (2026-12-09) the shell may tidy this install's
+    /// OWN automatic backups through `CapidayOwnBackups.toDelete`, which
+    /// looks only at files on its own list.
     public static let automaticCleanupPaused = true
     /// What the app deletes by itself after an automatic backup: nothing
     /// (while paused). `items` and `protected` as for `toDelete`.
@@ -45,8 +49,11 @@ public enum CapidayBackupRetention {
     }
 
     /// Names to delete. `items` in any order.
-    public static func toDelete(_ items: [Item], keepNewest: Int = 3, months: Int = 6, protected: Set<String> = []) -> [String] {
-        let list = items.filter { $0.name.hasPrefix("Capiday-Auto-") }.sorted { $0.date > $1.date }
+    /// `prefix`: which files the rule looks at — "Capiday-Auto-" is the rule
+    /// as it ran until Build 19; `CapidayOwnBackups` passes `autoPrefix` with
+    /// only this install's own listed files.
+    public static func toDelete(_ items: [Item], keepNewest: Int = 3, months: Int = 6, prefix: String = "Capiday-Auto-", protected: Set<String> = []) -> [String] {
+        let list = items.filter { $0.name.hasPrefix(prefix) }.sorted { $0.date > $1.date }
         guard let newest = list.first, newest.uploaded else { return [] }
         var keep = Set(list.prefix(keepNewest).map(\.name))
         var seen = Set<String>()

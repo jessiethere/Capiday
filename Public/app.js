@@ -15756,7 +15756,10 @@ async function action(target) {
   if (actionName === "icloud-first-skip" || actionName === "icloud-first-new") {
     firstRestoreAsked = true;
     $("#choose-dialog")?.close();
-    if (actionName === "icloud-first-new") toast(t("ifr.newToast"));
+    if (actionName === "icloud-first-new") {
+      icloudNewLineage("new");
+      toast(t("ifr.newToast"));
+    }
     return;
   }
   if (actionName === "page-export") return exportReaderPage(target.dataset.kind || "png");
@@ -18201,6 +18204,14 @@ function icloudAsk(cmd, extra = {}) {
     }, cmd === "prepare" ? 70000 : 15000);
   });
 }
+// CAP-303 · Founder decision B: after a restore, undoing one, or choosing to
+// start a new journal, the iPhone app starts a new "epoch" on its own list of
+// automatic backups: the ones made before keep their place but are never
+// tidied automatically any more (they hold the journal as it was before).
+function icloudNewLineage(reason) {
+  if (!icloudShell()) return;
+  icloudAsk("lineage", { reason }).catch?.(() => {});
+}
 window.capidayICloudReply = (reply) => {
   const done = icloudWaits.get(reply?.id);
   if (!done) return;
@@ -18313,7 +18324,7 @@ async function runICloudBackup({ manual = false } = {}) {
     } else {
       writeKey(ICLOUD_STATE_KEY, JSON.stringify({ state: result.status === "unavailable" ? "unavailable" : "failed", at, err: result.err || result.status }));
       logEvent("icloud_backup", { stage: "failed", err: String(result.err || result.status).slice(0, 16) });
-      if (manual) toast(t(result.err === "space" ? "icloud.space" : "icloud.failed"));
+      if (manual) toast(result.err === "space" ? icloudSpaceText() : t("icloud.failed"));
     }
   } catch (error) {
     writeKey(ICLOUD_STATE_KEY, JSON.stringify({ state: "failed", at: new Date().toISOString(), err: String(error?.code || "build").slice(0, 16) }));
@@ -18365,7 +18376,7 @@ function icloudRowHTML() {
   else if (st?.state === "working") line = t("icloud.working");
   else if (last?.at) line = t(newest?.uploaded ? "icloud.lastUploaded" : "icloud.lastWaiting", { when: when(last.at), size: mbText(last.size || 0) }) + (last.complete === false ? ` ${t("icloud.incomplete", { count: last.missing || 0 })}` : "");
   else line = t("icloud.never");
-  const failed = st?.state === "failed" ? `<p class="rs-note">${t(st.err === "space" ? "icloud.space" : "icloud.lastFailed", { when: when(st.at) })}${st.err === "space" ? ` <button class="text-button" data-action="icloud-manage">${t("icm.open")}</button>` : ""}</p>` : "";
+  const failed = st?.state === "failed" ? `<p class="rs-note">${st.err === "space" ? esc(icloudSpaceText()) : t("icloud.lastFailed", { when: when(st.at) })}${st.err === "space" ? ` <button class="text-button" data-action="icloud-manage">${t("icm.open")}</button>` : ""}</p>` : "";
   // The same switch row as the other settings toggles.
   return `<button class="privacy-row s2-toggle s2-icloud-toggle" data-action="icloud-toggle" role="switch" aria-checked="${on}"><span><b>${t("icloud.title")}</b><small>${t("icloud.short")}</small></span><i class="switch ${on ? "on" : ""}" aria-hidden="true"></i></button><div class="s2-row stack s2-icloud"><p class="s2-usage icloud-status" role="status">${esc(line)}</p>${failed}<div class="s2-btns"><button class="primary-outline" data-action="icloud-now" ${icloudBusy ? "disabled" : ""}>${t("icloud.now")}</button><button data-action="icloud-restore">${t("icloud.restore")}</button></div><button class="text-button icm-open" data-action="icloud-manage">${t("icm.open")}</button></div>`;
 }
@@ -18392,15 +18403,29 @@ function icloudContentsText(name) {
   const s = c.summary || {};
   return t("icm.contents", { days: s.days || 0, pages: s.pages || 0, photos: c.photos || 0, videos: c.videos || 0, sounds: c.sounds || 0, made: c.platform === "ios" ? t("icm.madeIos") : t("icm.madeWeb"), version: c.version || "?" });
 }
+// CAP-303 (Founder decision B): the newest backup not known to be incomplete
+// (this App's own record, or what 查看内容 read) — "最新完整备份". Deleting it
+// asks twice.
+function icloudNewestComplete(list) {
+  const last = readJSONKey(ICLOUD_LAST_KEY);
+  const incomplete = (b) => icloudContents.get(b.name)?.complete === false || (last?.name === b.name && last.complete === false);
+  return list.find((b) => !incomplete(b))?.name || null;
+}
+// iCloud full: the backup did not go through, and when the last verified one was.
+function icloudSpaceText() {
+  const last = readJSONKey(ICLOUD_LAST_KEY);
+  return `${t("icloud.space")} ${last?.at ? t("icloud.spaceLast", { when: icloudWhen(last.at) }) : t("icloud.spaceNone")}`;
+}
 async function openICloudManage() {
   const dialog = $("#choose-dialog");
   const info = await icloudAsk("status");
   icloudInfo = info;
   const list = info.ok && info.available ? info.backups || [] : [];
   const total = list.reduce((n, b) => n + (b.size || 0), 0);
+  const newestComplete = icloudNewestComplete(list);
   const head = !info.ok || !info.available ? t(info.ok ? "icloud.unavailable" : "icm.notReady") : list.length ? t("icm.hint", { count: list.length, size: mbText(total) }) : t("icm.noneSeen");
   const rows = list
-    .map((b, i) => `<div class="icm-row" data-name="${esc(b.name)}"><div class="icm-main"><b>${esc(icloudWhen(b.date))}${i === 0 ? ` <span class="icm-tag">${t("icm.newest")}</span>` : ""}</b><small>${esc(mbText(b.size || 0))} · ${t(b.uploaded ? "icloud.inCloud" : "icloud.notUploaded")} · ${t(isAutoBackupName(b.name) ? "icm.auto" : "icloud.manualFile")}</small><small class="icm-contents">${esc(icloudContentsText(b.name))}</small></div><div class="icm-btns"><button class="text-button" data-action="icloud-info" data-name="${esc(b.name)}">${t("icm.read")}</button><button class="text-button danger-text" data-action="icloud-delete" data-name="${esc(b.name)}">${t("icm.delete")}</button></div></div>`)
+    .map((b) => `<div class="icm-row" data-name="${esc(b.name)}"><div class="icm-main"><b>${esc(icloudWhen(b.date))}${b.name === newestComplete ? ` <span class="icm-tag">${t("icm.newest")}</span>` : ""}</b><small>${esc(mbText(b.size || 0))} · ${t(b.uploaded ? "icloud.inCloud" : "icloud.notUploaded")} · ${t(isAutoBackupName(b.name) ? "icm.auto" : "icloud.manualFile")}</small><small class="icm-contents">${esc(icloudContentsText(b.name))}</small></div><div class="icm-btns"><button class="text-button" data-action="icloud-info" data-name="${esc(b.name)}">${t("icm.read")}</button><button class="text-button danger-text" data-action="icloud-delete" data-name="${esc(b.name)}">${t("icm.delete")}</button></div></div>`)
     .join("");
   dialog.innerHTML = `<div class="choose-sheet icloud-manage-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${t("icm.title")}</h2><p class="save-help">${esc(head)}</p><p class="rs-safe">${t("icm.noAuto")}</p>${rows}<button class="choose-cancel" data-action="choose-close">${t("close")}</button></div>`;
   if (!dialog.open) dialog.showModal();
@@ -18419,7 +18444,7 @@ async function icloudReadInfo(name, { reopen = true } = {}) {
     const read = await Capiday.readCapiday(file, { verify: false });
     const kinds = { photo: 0, video: 0, audio: 0 };
     for (const m of read.media || []) kinds[m.kind === "video" ? "video" : m.kind === "audio" ? "audio" : "photo"]++;
-    icloudContents.set(name, { summary: RS.summarize(read.state), photos: kinds.photo, videos: kinds.video, sounds: kinds.audio, createdAt: read.createdAt || "", platform: read.capiday?.manifest?.writer?.platform || "", version: read.capiday?.manifest?.writer?.version || "" });
+    icloudContents.set(name, { complete: read.capiday?.manifest?.complete !== false, summary: RS.summarize(read.state), photos: kinds.photo, videos: kinds.video, sounds: kinds.audio, createdAt: read.createdAt || "", platform: read.capiday?.manifest?.writer?.platform || "", version: read.capiday?.manifest?.writer?.version || "" });
   } catch {
     icloudContents.set(name, { error: true });
   }
@@ -18431,8 +18456,11 @@ async function icloudDelete(name) {
   const b = list.find((x) => x.name === name);
   if (!b) return openICloudManage();
   const newest = list[0]?.name === name;
+  // The newest complete backup (or the only one): a clear warning and a second yes.
+  const last = icloudNewestComplete(list) === name || list.length === 1;
   const message = t("icm.deleteAsk", { when: icloudWhen(b.date), size: mbText(b.size || 0), contents: icloudContentsText(name) }) + (newest ? " " + t("icm.deleteNewest") : "") + (list.length === 1 ? " " + t("icm.deleteOnly") : "");
   if (!(await askConfirm(message, { ok: t("icm.deleteOk"), danger: true }))) return openICloudManage();
+  if (last && !(await askConfirm(t("icm.lastAsk"), { ok: t("icm.lastOk"), danger: true }))) return openICloudManage();
   const done = await icloudAsk("delete", { name });
   toast(t(done.ok ? "icm.deleted" : done.err === "restoring" ? "icm.deleteRestoring" : "icm.deleteFailed"));
   logEvent("icloud_delete", { ok: Boolean(done.ok), err: String(done.err || "").slice(0, 16) });
@@ -18713,6 +18741,7 @@ async function runRestore() {
     await media.hydrate(state());
     render();
     logEvent("restore_done", { count: c.analysis.media.length, size: reused, pages: expect.pages });
+    icloudNewLineage("restore");
     const dialog = $("#choose-dialog");
     dialog.innerHTML = `<div class="choose-sheet restore-sheet" data-restore-done="1"><div class="choose-grabber" aria-hidden="true"></div><h2>${t("rs.doneTitle")}</h2><p>${t("rs.doneBody", { days: expect.days, pages: expect.pages, media: needed.length })}</p><p class="rs-safe">${t("rs.doneUndo", { days: RS.UNDO_DAYS })}</p><button class="primary full-width" data-action="choose-close">${t("rs.ok")}</button></div>`;
     if (!dialog.open) dialog.showModal();
@@ -18801,6 +18830,7 @@ async function undoRestore() {
     await media.hydrate(state());
     render();
     logEvent("restore_undone", {});
+    icloudNewLineage("undo");
     toast(t("rs.undone"));
   } catch (error) {
     if (switched && beforeRaw) {

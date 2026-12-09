@@ -4,6 +4,26 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.134",
+    date: "2026-12-09",
+    zh: {
+      title: "iCloud 备份只整理这台 iPhone 自己的自动备份；删除最新完整备份要确认两次",
+      items: [
+        "iPhone App 会重新整理 iCloud 里的自动备份，但只整理这台 iPhone 自己做的，保留最新 3 份和最近 6 个月每月最新 1 份。别的设备做的、以前安装时做的、恢复手帐之前做的和你手动保存的备份，都不会被自动删除。",
+        "在「管理 iCloud 备份」里删除标着「最新完整备份」的那一份时，会再问一次，并说明删除后的风险。",
+        "iCloud 空间不够时，会说明这次备份没有成功、没有删除任何旧备份，并显示最近一次已验证备份的时间。",
+      ],
+    },
+    en: {
+      title: "iCloud backups: only this iPhone's own automatic backups are tidied; deleting the newest complete backup asks twice",
+      items: [
+        "The iPhone app tidies automatic backups in iCloud again, but only the ones this iPhone made: it keeps the 3 newest and the newest of each of the last 6 months. Backups from other devices, from an earlier install, from before a restore, or saved by hand are never deleted automatically.",
+        "In Manage iCloud backups, deleting the one marked newest complete backup asks a second time and says what you could lose.",
+        "When iCloud is full, the app says this backup did not go through, that no older backup was deleted, and when the last verified backup was made.",
+      ],
+    },
+  },
+  {
     version: "10.133",
     date: "2026-12-09",
     zh: {

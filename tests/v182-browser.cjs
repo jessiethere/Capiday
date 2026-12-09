@@ -46,8 +46,10 @@ const check = (name, ok, detail = "") => {
         messageHandlers: {
           capidayICloud: {
             postMessage(m) {
+              (window.__cmds = window.__cmds || []).push(m.cmd + (m.reason ? ":" + m.reason : ""));
               setTimeout(() => {
                 const w = window.__icloud;
+                if (m.cmd === "lineage") window.capidayICloudReply({ id: m.id, cmd: "lineage", ok: true });
                 if (m.cmd === "status") window.capidayICloudReply({ id: m.id, cmd: "status", ok: true, available: w.available, backups: w.available ? w.files.map(({ b64, ...f }) => ({ ...f, uploaded: w.uploaded })) : [] });
                 if (m.cmd === "prepare") {
                   const f = w.files.find((x) => x.name === m.name);
@@ -166,6 +168,10 @@ const check = (name, ok, detail = "") => {
       return { title: m.title, refs: m.layers.map((l) => l.mediaRef) };
     });
     check("恢复后：那一页回来了", restored.title === "备份里的一页");
+    // CAP-303 (Founder decision B): after a restore the App starts a new epoch
+    // on its own list, so backups made before are never tidied automatically.
+    const cmds = await page.evaluate(() => window.__cmds || []);
+    check("恢复后：告诉 App 换一个新的备份阶段（lineage:restore）", cmds.includes("lineage:restore"), JSON.stringify(cmds));
     const readable = await page.evaluate(async (refs) => {
       const ids = refs.map((r) => r.slice(6));
       return new Promise((res) => {

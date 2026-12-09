@@ -3344,7 +3344,52 @@ Founder 真机反馈：
   - 能：构建 20 不会自动删除任何备份（不管是谁做的）；构建 19 删不到构建 20 的自动备份；新装时会提示恢复。
   - **不能**：同一个 Apple ID 下还有设备装着构建 19 时，那台设备每次自动备份都会按旧规则删除旧式 `Capiday-Auto-*` 文件（包括别的设备做的）。新版拦不住旧版。缓解：所有测试者升级到构建 20。降级回构建 19 也会恢复旧的清理。
   - iCloud 用量会一直增长（大约每天一份完整备份），需要用户手动管理。
-- **Status**：**Implemented · Developer Tested · Open / Mitigated**（残余风险是否接受由 Founder 决定；按 Founder 规则，在此之前 CAP-303 仍阻塞构建 20）。独立 QA：待做。真机：**Pending Physical iPhone Verification**。
+- **Status（2026-12-09，V10.134）**：**Implemented · Developer Tested（Unit / Browser / Simulator）**。独立 QA 通过后改为 **Mitigated — Internal Beta Accepted**；本轮**不标 Fully Fixed**。真机：**Pending Physical iPhone Verification**。
+- **Founder 决定 A、B（2026-12-09，经 PM 转达）**：
+  - **A**：批准新前缀 `Capiday-Backup-Auto-` 作为构建 20 内部测试的临时风险控制。要求：
+    - 全部测试设备（包括备用 iPhone、iPad）升级到构建 20，不降级；
+    - 升级前建议另存一份独立备份；
+    - 验证构建 19 不会删除新前缀的备份，也能发现并恢复它们（受 CAP-302 旧的 50 MiB 上限限制）。
+  - **B**：批准本机备份清单和为此必要的最小本地存储字段；不改手帐结构、IndexedDB、备份格式。九条安全约束见 docs/BACKUP_LINEAGE.md 第 9.2 节。
+  - 另外两条要求：删除最后一份已知完整备份要有明确风险警告和额外确认；iCloud 空间不够时说明新备份没成功，并显示最近一次已验证备份的时间，不自动删除历史备份。
+  - 正式发布前仍要完成长期的来源识别和保留机制。
+- **Fix Summary（V10.134，决定 B）**：
+  - **本机清单**：`CapidayOwnBackups`（Core），存在 UserDefaults `CapidayOwnAutoBackups.v1`。
+  - **安装标记**：钥匙串，「仅此设备」，不同步。
+  - **清理范围**：只清理本次安装、当前阶段、清单上、文件头 backupId 一致的 `Capiday-Backup-Auto-*`，规则仍是「最新 3 份 + 每月最新 1 份」，并且要等清单上最新一份上传完成。
+  - **一律不删的情况**：清单丢失、损坏或安装标记不一致 → 换空清单；钥匙串读不了 → 不删。
+  - **恢复、撤销恢复、「开始新的手帐」之后**：换新阶段，之前的备份不再清理。
+  - **页面**：
+    - 「最新完整备份」的标签；
+    - 删除它时问两次，第二次是风险警告；
+    - iCloud 空间不够时，说明这次没有成功、没有删任何旧备份，以及最近一次已验证备份的时间；
+    - 管理页的说明改为「只整理这台 iPhone 自己做的自动备份」。
+  - **设计和九条约束的对照**：docs/BACKUP_LINEAGE.md 第 9 节。
+- **Verification（V10.134，全部是开发者自测；独立 QA 待做；真机 Pending）**：
+  - **Unit**：
+    - Swift Core 42/42，新增 `OwnBackupsTests` 12 项：只删自己的；最新一份没上传不删；至少留 3 份；别的安装或设备的标记不删；丢失 / 损坏 / 版本不对换空清单；新阶段保护之前的备份；文件头不一致或读不了就跳过；旧式名字和手动备份进不了清单；新手机 30 天只整理自己的。文件头读取：合成 `.capiday` 读出 backupId；空文件、文本、截断文件读出 nil。
+    - 原有 `BackupCleanupPausedTests` 仍然通过。
+  - **Browser（Chromium，模拟的外壳）**：
+    - `Tests/cap303-browser.cjs` 44/44，新增：「最新完整备份」标签；删除它要确认两次，第二次取消就不删；旧的一份只问一次；空间不够的说明和最近一次已验证的时间；还没有备份时说「还没有一份已验证的备份」；「开始新的手帐」发出 `lineage:new`。
+    - `Tests/v182-browser.cjs` 19/19：从 iCloud 恢复后发出 `lineage:restore`。
+    - 撤销恢复的 `lineage:undo` 只改了代码，**没有自动化测试**。
+  - **Build 19 兼容（决定 A）**：
+    - `Tests/cap303-build19-compat.cjs` 7/7（构建 19 冻结副本 V10.124，Chromium，模拟的外壳）：构建 19 能列出新前缀的备份；能恢复构建 20 做的小备份；构建 20 做的、含 51 MiB 视频的备份被构建 19 拒绝（旧的 50 MiB 上限，符合预期），手帐不变；构建 19 的页面不要求删除。
+    - `tools/mac/cap303b/build19-rule.sh`：编译构建 19 自己的 `CapidayBackupRetention.swift` 和名字检查，20 份（12 份新前缀、8 份旧式）全部列出；按它的规则会删 5 份旧式、**0 份新前缀**。
+    - 构建 19 的恢复列表会把新前缀的备份标成「手动备份」（只是文字，P3，不改旧版）。
+  - **Simulator（iPhone 17 / iOS 27.2，Debug，本地签名，专用新模拟器，用完删除；`tools/mac/cap303b/run.sh`）**：Debug 专用文件夹代替 iCloud，Debug 专用开关把文件当作「已上传」。文件夹里先放旧手机 3 份 `Capiday-Auto-*` 和另一台设备 2 份 `Capiday-Backup-Auto-*`。
+    - **A**：做 6 份，只留下本机最新 3 份；
+    - **B**：恢复后（新阶段）再做 2 份，之前 3 份不删；
+    - **C**：清空钥匙串（代替新设备上没有标记），清单被认作别人的，之前的一份不删；
+    - **D**：删除重装，清单丢失，之前的一份不删。
+    - 四步之后，旧手机和另一台设备的 5 份 SHA-256 都不变。
+    - **限制**：模拟器没有 iCloud 账号，也不能做 Quick Start 或整机恢复；这几项按 Apple 文档推断，真机待验证。
+  - **观察**：全新启动的模拟器上，有一次 iCloud 状态请求 15 秒没有回复（App 显示「iCloud 不可用」）。没有在第二次启动复现，和之前 F2 记录的「新模拟器第一次启动很慢」看起来是同一类，没有继续查。安装标记现在读一次后缓存在内存里。
+- **剩余风险**：
+  1. 还装着构建 19 的设备会删除旧式 `Capiday-Auto-*`（决定 A：全员升级）。
+  2. 来源未知的备份只能手动删，iCloud 用量会增长。
+  3. Quick Start 时钥匙串标记不迁移这一点，Apple 文档没有直接写到 Quick Start，要真机确认。
+  4. 长期的来源识别（BACKUP_LINEAGE 第 4 节）要在正式发布前完成。
 - **Verification（全部是开发者自测，Developer Tested；独立 QA 待做；真机 Pending）**：
   - **Unit（Swift Core，30/30）**：`BackupCleanupPausedTests` 7 项：暂停时不删任何文件（包括构建 19 规则会删的旧手机备份）；空 / 失败 / 未上传的不触发清理；新旧两种文件名都认作自动备份；构建 19 的规则只删 `Capiday-Auto-*`，删不到 `Capiday-Backup-Auto-*`。
   - **Browser（Chromium，模拟的外壳）**：`Tests/cap303-browser.cjs` 35/35。覆盖：新装提示的三个选择；跳过后下次再问；读不到 iCloud 时不说「没有备份」；iCloud 前两次没准备好时会再问（F2）；管理页的日期、大小、内容；删除前的页面内确认（最新 / 唯一一份有额外警告）；删除失败和正在恢复时的提示；空间不足提示里的「管理」入口。`Tests/r8-icloud-auto-browser.cjs` 9/9（空手帐不备份）、`Tests/v182-browser.cjs` 18（新文件名）。
