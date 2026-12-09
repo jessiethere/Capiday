@@ -798,8 +798,13 @@ async function splitAnswer(browser) {
     // is what must hold. Reported, not asserted.
     if (ratio === "4:5") console.log(`  · ${L}: ${made.length} page(s) (one page needs a photo under its least height — Founder decision)`);
     check(`${L}: every character kept, in order`, joined(made) === MEDIUM[k], JSON.stringify(made.map((m) => m.title)));
+    // Build 20 (Founder, 1:1 rule): the photo is not made smaller and the
+    // words not smaller to squeeze them in; when they don't fit, the whole
+    // answer is on page 2 (page 1: the question, the photo and the player).
+    const moved = ratio === "1:1" && made.length === 2 && !String(made[0].title || "").trim();
+    if (moved) console.log(`  · ${L}: the whole answer on page 2 (Build 20 1:1 rule)`);
     if (made.length > 1) {
-      check(`${L}: cut between ${made.length} pages, every part aligned left at one reading size (15 – 17), none large and centred`, words.every((l) => l && l.align === "left" && l.fontSize >= 15 && l.fontSize <= 17), JSON.stringify(words.map((l) => [l?.align, l?.fontSize])));
+      check(`${L}: cut between ${made.length} pages, every part aligned left at one reading size (15 – 17), none large and centred`, (moved ? words.slice(1) : words).every((l) => l && l.align === "left" && l.fontSize >= 15 && l.fontSize <= 17), JSON.stringify(words.map((l) => [l?.align, l?.fontSize])));
     } else {
       check(`${L}: on one page with its photo and voice note, at a reading size (≥ 15)`, words[0] && words[0].fontSize >= 15, JSON.stringify(words.map((l) => [l?.align, l?.fontSize])));
     }
@@ -811,7 +816,7 @@ async function splitAnswer(browser) {
     // date hidden). Now: at least 2.5 % of the page above the date, and
     // above 94 % with no date.
     if (s.player) check(`${L}: the player keeps clear of the date and the paper's edge (VQA-R10-D1)`, s.date ? s.player.bottom <= s.date.top - 2.5 : s.player.bottom <= 94, JSON.stringify({ p: s.player, d: s.date }));
-    check(`${L}: in the reader the words stay clear of the player and the date`, s.ink && (!s.player || s.ink.bottom <= s.player.top + 0.4) && (!s.date || s.ink.bottom <= s.date.top + 0.4), JSON.stringify({ ink: s.ink, p: s.player, d: s.date }));
+    check(`${L}: in the reader the words stay clear of the player and the date`, (moved && !s.ink) || s.ink && (!s.player || s.ink.bottom <= s.player.top + 0.4) && (!s.date || s.ink.bottom <= s.date.top + 0.4), JSON.stringify({ ink: s.ink, p: s.player, d: s.date }));
     // Round 11 (Founder 2026-12-08): the thresholds, measured in the reader.
     //  · one main photo at least 65 % of the content's width (84 % of the page)
     //  · the words about 16 pt or more as shown (never 14)
@@ -826,9 +831,9 @@ async function splitAnswer(browser) {
     // Build 19 gave it 30.5 / 38.5 %. Measured and reported to the Founder;
     // checked here as "at least what that room allows".)
     const photoW = s.photo ? s.photo.right - s.photo.left : 0;
-    const want = ratio === "1:1" ? (hideDate ? 47 : 39.5) : 0.65 * 84 - 0.6;
+    const want = ratio === "1:1" && !moved ? (hideDate ? 47 : 39.5) : 0.65 * 84 - 0.6;
     check(`${L}: the photo as large as the threshold asks (${photoW.toFixed(1)} % of the page; 4:5 / 9:16 ≥ 54.6 = 65 % of the content's width; 1:1 with a player: what the room allows)`, photoW >= want, JSON.stringify(s.photo));
-    const sizes = [s.px];
+    const sizes = moved ? [] : [s.px];
     if (made.length > 1) {
       await turn(page, 1);
       const s2 = await shown(page);
@@ -837,7 +842,7 @@ async function splitAnswer(browser) {
       const len = (x) => [...String(x || "").replace(/\s+/g, "")].length;
       const all = made.map((m) => len(m.title)).reduce((a, b) => a + b, 0);
       check(`${L}: page 2 carries on the answer only (no question, no photo, no player) and holds a fair part of it (${len(made.at(-1).title)} of ${all} ≥ 30 %), not one line`, s2 && !s2.q && !s2.player && !s2.photo && len(made.at(-1).title) >= 0.3 * all, JSON.stringify({ q: s2?.q, p: s2?.player, ph: s2?.photo, parts: made.map((m) => len(m.title)) }));
-      check(`${L}: no page with only a date (every page has words)`, made.every((m) => String(m.title || "").trim()), JSON.stringify(made.map((m) => m.title)));
+      check(`${L}: no page with only a date (every page has words${moved ? "; page 1 its photo and player" : ""})`, made.every((m, i) => String(m.title || "").trim() || (moved && !i && s.photo && s.player)), JSON.stringify(made.map((m) => m.title)));
       check(`${L}: the pages share their paper and look`, made.every((m) => (m.backdrop || "") === (made[0].backdrop || "") && (m.template || "") === (made[0].template || "")), JSON.stringify(made.map((m) => [m.backdrop, m.template])));
     }
     check(`${L}: the words ≥ 16 px as shown in the reader on every page (${sizes.map((x) => x.toFixed(1)).join(" / ")})`, sizes.every((x) => x >= 16 - 0.05), sizes.join(","));
