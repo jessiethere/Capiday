@@ -357,9 +357,15 @@ async function shapeRun(browser, ratio, lang, w, h) {
     const [m] = await answer(page, { photos: [PORT], words });
     const v = await shown(page);
     await shot(page, `${tag}-C6-photo-words`);
-    common(`${L} C6 photo + words`, v, true);
-    check(`${L} C6 the words under the photo`, v?.text && v.visuals[0] && apart(v.visuals[0].box, v.text), JSON.stringify(v));
-    check(`${L} C6 words kept`, (m.title || "").replace(/\s/g, "") === words.replace(/\s/g, ""), m.title);
+    // Build 20 (Founder, 1:1 rule): on 1:1 the photo is not made smaller to
+    // fit a short answer; when they don't fit together the whole answer is on
+    // page 2 (page 1: the photo, no words).
+    const all = (await store(page)).entries.flatMap((e) => e.moments || []);
+    const next = all.find((x) => x.wordsFrom === m.id);
+    const moved = ratio === "1:1" && !v?.text && next && (next.title || "").replace(/\s/g, "") === words.replace(/\s/g, "");
+    common(`${L} C6 photo + words`, v, !moved);
+    check(`${L} C6 the words under the photo (or, 1:1, the whole answer on page 2)`, moved || (v?.text && v.visuals[0] && apart(v.visuals[0].box, v.text)), JSON.stringify(v));
+    check(`${L} C6 words kept`, moved || (m.title || "").replace(/\s/g, "") === words.replace(/\s/g, ""), m.title);
   }
   // C6b · a photo + long English words: every page break between words
   if (en) {

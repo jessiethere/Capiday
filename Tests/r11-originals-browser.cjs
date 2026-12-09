@@ -392,6 +392,14 @@ async function renders(browser, ratio, lang = "zh-CN") {
       const id = ids[kind];
       const where = `${L} ${paper} ${kind}`;
       const before = moments(await store(page)).find((x) => x.id === id);
+      // Build 20 (1:1 rule): the answer may already go on to a page made with
+      // this one (wordsFrom). Changing a page's paper changes that page only
+      // (as before; CAP-315), so those pages are counted for the words, not
+      // for the paper.
+      const beforeAll = moments(await store(page));
+      const beforeChain = [before];
+      for (let next = beforeAll.find((x) => x.wordsFrom === before.id); next; next = beforeAll.find((x) => x.wordsFrom === beforeChain.at(-1).id)) beforeChain.push(next);
+      const madeBefore = new Set(beforeChain.slice(1).map((m) => m.id));
       const mediaBefore = JSON.stringify((before.layers || []).filter((l) => l.mediaRef || l.kind === "audio").map((l) => [l.kind, l.mediaRef || l.clipId || ""]));
       await studio(page, id);
       await page.addScriptTag({ content: GEOM });
@@ -485,8 +493,9 @@ async function renders(browser, ratio, lang = "zh-CN") {
       const squash = (t) => String(t).replace(/\s+/g, "");
       if (chain.length > 1) {
         if (process.env.DUMP) console.log("CHAIN", JSON.stringify(chain.map((m) => ({ t: m.layoutTemplate, spot: m.promptSpot, from: m.wordsFrom, layers: m.layers.map((l) => [l.kind, l.bind, l.x, l.y, l.w, l.fontSize, l.fontId, l.weight]) }))));
-        check(`${where}: the page(s) the words carry on to have the same paper`, chain.every((m) => m.backdrop === ref), chain.map((m) => m.backdrop).join(","));
+        check(`${where}: the page(s) the words carry on to have the same paper`, chain.every((m) => madeBefore.has(m.id) || m.backdrop === ref), chain.map((m) => m.backdrop).join(","));
         for (const [i, next] of chain.slice(1).entries()) {
+          if (madeBefore.has(next.id)) continue;
           await readerAt(page, next.id);
           await page.addScriptTag({ content: GEOM });
           const sel = await page.evaluate((id) => {
@@ -504,7 +513,7 @@ async function renders(browser, ratio, lang = "zh-CN") {
         }
         await readerAt(page, id);
       }
-      check(`${where}: nothing removed (photos, video, voice the same; every word kept${carried ? `, ${chain.length} pages` : ""})`, mediaAfter === mediaBefore && squash(chain.map(wordsOf).join("")) === squash(wordsOf(before)), `${squash(wordsOf(before)).length} → ${chain.map((m) => squash(wordsOf(m)).length).join("+")}`);
+      check(`${where}: nothing removed (photos, video, voice the same; every word kept${carried ? `, ${chain.length} pages` : ""})`, mediaAfter === mediaBefore && squash(chain.map(wordsOf).join("")) === squash(beforeChain.map(wordsOf).join("")), `${squash(beforeChain.map(wordsOf).join("")).length} → ${chain.map((m) => squash(wordsOf(m)).length).join("+")}`);
       // the same art boxes on screen (editor = reader) as the export draws
       const boxes = await page.evaluate(
         async ([paper, aspect]) => {

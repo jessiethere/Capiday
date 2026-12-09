@@ -10282,14 +10282,48 @@ function jotMoments(j = jot, opts = {}) {
     reflectStrict = false;
   }
 }
-// Build 20 (Founder): how many lines of words a page in the shared layout
-// shows (0 when it has none).
+// Build 20 (Founder): how many FULL lines of words a page in the shared
+// layout holds (0 when it has none): each paragraph's width on one line over
+// the measure, so 「…树叶都 / 黄了。」 (a second line of three characters)
+// counts as about 1.2, not 2 (independent visual QA of V10.136, D2). Measured
+// in the words' face at the 4 % narrower measure the layout uses; counted
+// from the height when the face is not there yet.
+let fillHost = null;
 function reflectLinesOf(m) {
   const w = jotTitleLayer(m);
   if (!w) return 0;
+  const text = String(w.text || "");
+  if (!text.trim()) return 0;
   const size = Number(w.fontSize) || 17;
-  const h = reflectWordsWidths(String(w.text), size, (Number(w.w) || 84) / 1.04, w.fontId, Number(w.weight) || 400, REFLECT.aLine);
-  return h / ((size / 320) * REFLECT.aLine);
+  const width = (Number(w.w) || 84) / 1.04;
+  const byHeight = () => reflectWordsWidths(text, size, width, w.fontId, Number(w.weight) || 400, REFLECT.aLine) / ((size / 320) * REFLECT.aLine);
+  if (typeof document === "undefined" || !document.body) return byHeight();
+  // (measureWords loads the face first; null while it is not there)
+  if (measureWords(text, size, width, w.fontId, Number(w.weight) || 400) == null) return byHeight();
+  try {
+    if (!fillHost) {
+      fillHost = document.createElement("div");
+      fillHost.className = "journal-canvas scrapbook-page measure-host";
+      fillHost.setAttribute("aria-hidden", "true");
+      fillHost.style.cssText = `position:fixed;left:-${MEASURE_PAGE * 3}px;top:0;width:${MEASURE_PAGE}px;visibility:hidden;pointer-events:none;box-shadow:none`;
+      document.body.appendChild(fillHost);
+    }
+    const box = document.createElement("div");
+    box.className = "layer text-layer";
+    box.style.cssText = `left:0;top:0;transform:none;width:auto;white-space:pre;${textCSS({ size, weight: Number(w.weight) || 400 }, w.fontId, 16, catalog)}`;
+    fillHost.replaceChildren(box);
+    const room = (width / 100) * MEASURE_PAGE;
+    let lines = 0;
+    for (const para of text.split("\n")) {
+      if (!para.trim()) continue;
+      box.textContent = para;
+      lines += box.getBoundingClientRect().width / room;
+    }
+    fillHost.replaceChildren();
+    return lines > 0 ? lines : byHeight();
+  } catch {
+    return byHeight();
+  }
 }
 // Build 20 (Founder, 1:1 pagination rule), for a NEW 1:1 page in the shared
 // layout with photos, a video or a voice note:
@@ -10302,12 +10336,15 @@ function reflectOneToOneTexts(j, opts, texts) {
   const build = (words, i) => buildJotMoment({ ...j, text: words, photos: i ? [] : j.photos, video: i ? null : j.video, voice: i ? null : j.voice, prompt: i ? null : j.prompt }, opts);
   const whole = String(j.text || "");
   const firstLines = reflectLinesOf(build(texts[0], 0));
-  // short: three lines or fewer at the reading size of an answer cut between pages
+  // short: about three full lines or fewer at the reading size of an answer
+  // cut between pages
   const wholeLines = reflectLinesOf(build(whole, 1));
-  if (texts[0].trim() && (firstLines < 1.95 || wholeLines <= 3.2)) texts = jotPhoneTexts(j, opts, true);
+  // (D1, V10.136: the whole answer fitted page 1 only at the sizes of an
+  // answer cut between pages — smaller than its own: it goes to page 2 too.)
+  if (texts.length < 2 || (texts[0].trim() && (firstLines < 1.9 || wholeLines <= 3.2))) texts = jotPhoneTexts(j, opts, true);
   // the last page: at least two lines, the page before keeping two (or none, page 1)
   const n = texts.length;
-  if (n >= 2 && texts[n - 1].trim() && reflectLinesOf(build(texts[n - 1], n - 1)) < 1.95) {
+  if (n >= 2 && texts[n - 1].trim() && reflectLinesOf(build(texts[n - 1], n - 1)) < 1.9) {
     const pieces = balancePieces(texts[n - 2]);
     let prev = texts[n - 2],
       last = texts[n - 1];
@@ -10315,14 +10352,17 @@ function reflectOneToOneTexts(j, opts, texts) {
       const nextLast = pieces.at(-1) + last;
       const nextPrev = pieces.slice(0, -1).join("");
       if (!jotWordsFit(build(nextLast, n - 1))) break;
-      if (reflectLinesOf(build(nextPrev, n - 2)) < 1.95) break;
+      if (n - 2 > 0 || texts[0].trim() ? reflectLinesOf(build(nextPrev, n - 2)) < 1.9 : false) break;
       pieces.pop();
       prev = nextPrev;
       last = nextLast;
-      if (reflectLinesOf(build(last, n - 1)) >= 1.95) break;
+      if (reflectLinesOf(build(last, n - 1)) >= 1.9) break;
     }
     texts[n - 2] = prev;
     texts[n - 1] = last;
+    // Two pages and still under two full lines on the second, page 1 unable
+    // to give more: the whole answer on page 2, where it fits.
+    if (n === 2 && texts[0].trim() && reflectLinesOf(build(last, 1)) < 1.9 && jotWordsFit(build(whole, 1))) texts = ["", whole];
   }
   return texts;
 }
@@ -10780,8 +10820,23 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
   // whole answer goes on to the next page (the question, photo and voice stay).
   let moveAll = false;
   if (cut > 0 && cut < text.length && key === "title" && placed && here?.promptSpot && Ratio.ratioKey(here) === "1:1" && (visualLayers(here).length || (here.layers || []).some((l) => l.kind === "audio"))) {
-    const lh = parseFloat(getComputedStyle(el).lineHeight) || 0;
-    if (lh > 0 && wordsHeight(el, text.slice(0, cut).replace(/\s+$/, "")) < lh * 1.95) {
+    // (full lines: the kept words' width on one line over the box's width —
+    // a second line of three characters is not a second full line, V10.136 QA)
+    const fullLines = (words) => {
+      // (inside the words' own box: the same face, size and scale)
+      const span = document.createElement("span");
+      span.style.cssText = "position:absolute;left:0;top:0;visibility:hidden;white-space:pre;width:auto";
+      el.appendChild(span);
+      let n = 0;
+      for (const para of String(words).split("\n")) {
+        if (!para.trim()) continue;
+        span.textContent = para;
+        n += span.offsetWidth / (el.clientWidth || 1);
+      }
+      span.remove();
+      return n;
+    };
+    if (el.clientWidth > 0 && fullLines(text.slice(0, cut).replace(/\s+$/, "")) < 1.9) {
       cut = 0;
       moveAll = true;
     }

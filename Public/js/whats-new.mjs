@@ -4,6 +4,24 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.137",
+    date: "2026-12-09",
+    zh: {
+      title: "1:1 页面分页再改进；备份失败的提示说清楚什么时候再试",
+      items: [
+        "1:1 的今日灵感和随手写：第一页不会只留一行或半行回答（包括只有照片、只有视频、几张照片加录音的页面），回答也不会压到日期上。",
+        "备份没成功时，提示写清楚：自动备份大约一天一次，离上一份成功的备份满 20 小时后才会再试；想马上再试，点「现在备份」。",
+      ],
+    },
+    en: {
+      title: "Better page breaks on 1:1 pages; a failed backup says when it will try again",
+      items: [
+        "1:1 prompt and quick pages: the first page never keeps just one line or half a line of the answer (photo only, video only, several photos with a voice note too), and the answer never runs into the date.",
+        "When a backup doesn't go through, the message says what really happens: automatic backup runs about once a day, 20 hours after the last one that went through; to try now, tap Back up now.",
+      ],
+    },
+  },
+  {
     version: "10.136",
     date: "2026-12-09",
     zh: {
