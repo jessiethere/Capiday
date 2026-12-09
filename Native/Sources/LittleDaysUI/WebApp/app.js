@@ -9978,6 +9978,28 @@ function layoutReflectionPage(m) {
       // (each smaller share: the larger of the small sizes that then fits)
     }
     if (!size && below.length && !belowTried) size = pick(room, below);
+    // Round 11 (layout height review, VQA-F-A): a short answer (up to three
+    // lines) that fits at none of its sizes even with the pictures at their
+    // least height may go to 16 or 15 (the sizes an answer cut between pages
+    // already takes; about 17 – 18 pt on a phone) to stay whole on its page.
+    // The engine measures 4 % narrower than it draws so a line never runs past
+    // its room (docs/LAYOUT_HEIGHT_REVIEW.md); that counts an answer which just
+    // fills two lines as three, and 「…树叶都黄了。风有点凉，但心情很好。」 on
+    // 1:1 with a photo and a voice note was cut in a word over two pages.
+    // (Papers have their own smaller sizes above.)
+    if (!size && visuals.length && !split && !paperSafe) {
+      const floor = 18;
+      const room0 = avail - gapV - voiceH - gapM - floor;
+      const keep = [16, 15].filter((x) => x < Math.min(sizes.at(-1), smaller.at(-1) ?? 99)).find((s) => {
+        const h = pct(reflectWordsWidths(text, s, mw, font, weight, REFLECT.aLine));
+        return h / pct((s / 320) * REFLECT.aLine) <= 3.2 && h <= room0;
+      });
+      if (keep) {
+        size = keep;
+        room = room0;
+        leastMedia = floor;
+      }
+    }
     // Round 11: words that fit at no size: on a paper, at the smallest size
     // tried (READ_MIN, so as little as possible runs on and 接到下一页 has
     // the words to carry); elsewhere the answer's own smallest size. (With
@@ -10118,6 +10140,30 @@ function jotWordsFit(m) {
   const h = measuredBlock(line.text, line.fontSize, line.w, line.fontId, line.weight).height;
   return Number(line.y) + h / 2 <= 93;
 }
+// Round 11 (layout height review): where a sentence too long for the room
+// left may be cut in Chinese or Japanese text (see jotPhoneTexts).
+const CJK_CHAR = /[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+const CJK_CLOSE = /^[，。、；：！？」』）》〉】…—·,.;:!?)\]]/;
+// (and the little words that belong to the one before: 黄｜了, 我｜们)
+const CJK_NO_START = /^[了的着过吗呢吧啊呀么们地得]/;
+function cjkCutAt(chars, lo) {
+  for (let b = lo; b >= Math.max(1, Math.ceil(lo * 0.4)); b--) if (/[，、；：,;:]/.test(chars[b - 1]) && !CJK_CLOSE.test(chars[b] || "")) return b;
+  try {
+    if (typeof Intl !== "undefined" && Intl.Segmenter) {
+      let at = 0,
+        best = 0;
+      for (const { segment } of new Intl.Segmenter("zh", { granularity: "word" }).segment(chars.join(""))) {
+        if (at > 0 && at <= lo && !CJK_CLOSE.test(segment) && !CJK_NO_START.test(segment)) best = at;
+        at += [...segment].length;
+        if (at > lo) break;
+      }
+      if (best > 0) return best;
+    }
+  } catch {}
+  let b = lo;
+  while (b > 1 && CJK_CLOSE.test(chars[b] || "")) b--;
+  return b;
+}
 // A 9:16 page: as many sentences as fit at a readable size, page after page.
 function jotPhoneTexts(j, opts) {
   const pieces = sentencePieces(String(j.text || ""));
@@ -10138,9 +10184,16 @@ function jotPhoneTexts(j, opts) {
         else hi = mid - 1;
       }
       if (!lo && page) lo = Math.min(chars.length, 40);
+      // Round 11 (layout height review, VQA-F-A): Chinese and Japanese have
+      // no spaces — back to the last clause mark (，、；：) when it is not in
+      // the first part of what fits, else to the last word boundary
+      // (Intl.Segmenter); never inside a word (「黄｜了」) and never before a
+      // closing mark (。」 starting the next page).
+      const cjk = lo > 0 && lo < chars.length && CJK_CHAR.test(chars[lo - 1] + chars[lo]);
+      if (cjk) lo = cjkCutAt(chars, lo);
       // Round 9: words with spaces between them (English) are not cut inside
       // a word — back to the space before it, when there is one.
-      if (lo > 0 && lo < chars.length && /\S/.test(chars[lo]) && /\S/.test(chars[lo - 1])) {
+      if (!cjk && lo > 0 && lo < chars.length && /\S/.test(chars[lo]) && /\S/.test(chars[lo - 1])) {
         let b = lo;
         while (b > 0 && !/\s/.test(chars[b - 1])) b--;
         if (b > 0 && lo - b <= 20) lo = b;
@@ -24674,7 +24727,11 @@ function splitWordsByFit(text, fit) {
         if (fit(page, chars.slice(0, mid).join(""))) lo = mid;
         else hi = mid - 1;
       }
-      if (lo > 0 && lo < chars.length && /\S/.test(chars[lo]) && /\S/.test(chars[lo - 1])) {
+      // Round 11 (layout height review): Chinese and Japanese are cut at a
+      // clause mark or a word boundary, as in jotPhoneTexts.
+      const cjk = lo > 0 && lo < chars.length && CJK_CHAR.test(chars[lo - 1] + chars[lo]);
+      if (cjk) lo = cjkCutAt(chars, lo);
+      if (!cjk && lo > 0 && lo < chars.length && /\S/.test(chars[lo]) && /\S/.test(chars[lo - 1])) {
         let b = lo;
         while (b > 0 && !/\s/.test(chars[b - 1])) b--;
         if (b > 0 && lo - b <= 20) lo = b;

@@ -33,6 +33,12 @@ const TWO_ZH = "合成：今天下班走回家，路过面包店买了一个可�
 const THREE_ZH = "合成：今天下班走回家，路过面包店买了一个可颂，边走边吃。风有点凉，但心情很好。";
 const TWO_EN = "Synthetic: walked home after work and bought a croissant, then ate it on the way.";
 const LONG_ZH = "合成：今天下班走回家，路过面包店买了一个可颂，边走边吃。风有点凉，但心情很好。到家后泡了一壶茶，把今天拍的照片翻了一遍，挑了这一张留下来。明天也要这样慢慢走。";
+// Round 11 layout height review: the visual QA's own texts (VQA-F-A recheck).
+// 30 characters just fill two lines; measured 4 % narrower they counted as
+// three and were cut in a word on 1:1 (「…树叶都黄 | 了。…」).
+// (The QA's exact words, 30 and 48 characters; synthetic.)
+const QA_ZH2 = "今天去公园散步，看到湖边的树叶都黄了。风有点凉，但心情很好。";
+const QA_ZH3 = "今天去公园散步，看到湖边的树叶都黄了。回来的路上买了一杯热可可，边走边喝。风有点凉，但心情很好。";
 const LONGER_ZH = LONG_ZH + "睡前把明天要做的事写在小卡片上，夹进这本手帐里。周末想去看看海，带上相机和那本还没读完的书。";
 
 async function open(browser, { ratio, lang = "zh-CN" }) {
@@ -185,6 +191,8 @@ const joined = (pages) => pages.map((m) => titleOf(m)?.text || "").join("").repl
       ["4:5", "zh-CN", THREE_ZH, "4:5 zh three lines"],
       ["4:5", "en-US", TWO_EN, "4:5 en three lines"],
       ["9:16", "zh-CN", THREE_ZH, "9:16 zh three lines"],
+      ["1:1", "zh-CN", QA_ZH2, "1:1 zh 30 characters (QA)"],
+      ["4:5", "zh-CN", QA_ZH3, "4:5 zh 48 characters (QA)"],
     ];
     if (!ONLY || ONLY.includes("A"))
       for (const [ratio, lang, words, label] of A) {
@@ -211,6 +219,25 @@ const joined = (pages) => pages.map((m) => titleOf(m)?.text || "").join("").repl
         check(`L ${ratio} long: the first page's photo is at least 65 % of the content's width`, ph && Number(ph.w) >= 0.65 * 84 - 0.5, String(ph?.w));
         check(`L ${ratio} long: first page — nothing overlaps, all on the paper`, clear(v), JSON.stringify(v));
         check(`L ${ratio} long: no page errors`, !errors.length, errors.join(" | "));
+        await context.close();
+      }
+    // C · an answer that must go on (1:1, photo and voice) is cut at a clause
+    // or sentence mark in Chinese — never inside a word, never with a closing
+    // mark starting the next page.
+    if (!ONLY || ONLY.includes("C"))
+      for (const [ratio, words] of [
+        ["1:1", "合成：" + QA_ZH2],
+        ["1:1", "合成：" + QA_ZH3],
+        ["4:5", "合成：" + QA_ZH3],
+      ]) {
+        const label = `${ratio} zh ${[...words].length} characters`;
+        const { context, page, errors } = await open(browser, { ratio });
+        const { pages } = await answer(page, words);
+        const parts = pages.map((m) => titleOf(m)?.text || "");
+        check(`C ${label}: every word kept, in order`, joined(pages) === words.replace(/\s/g, ""), parts.join(" | "));
+        check(`C ${label}: each page but the last ends at a clause or sentence mark`, parts.length >= 1 && parts.slice(0, -1).every((t) => /[，、；：。！？]$/.test(t.trim())), parts.join(" | "));
+        check(`C ${label}: no page starts with a closing mark`, parts.every((t) => !/^[，。、；：！？」』）]/.test(t.trim())), parts.join(" | "));
+        check(`C ${label}: no page errors`, !errors.length, errors.join(" | "));
         await context.close();
       }
     // D · 在工作室继续创作: the same pages as 收进手帐; the player never on the date

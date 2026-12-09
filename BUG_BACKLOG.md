@@ -3255,6 +3255,13 @@ Founder 真机反馈：
 | VQA-G-3 | P3 | 接续页正文 20.3 px，第 1 页 17.9 px（bb52f4d 也一样，同 VQA-F-E） | Open |
 | VQA-G-4 | P2 | 选「直接完成」时文字跑到纸外、压在日期后面（bb52f4d 也一样） | Open |
 
+**排版高度根因审查之后（2026-12-08，V10.131，见 [docs/LAYOUT_HEIGHT_REVIEW.md](docs/LAYOUT_HEIGHT_REVIEW.md)）**：
+
+| 编号 | 级别 | 根因和修改 | 状态 |
+|---|---|---|---|
+| VQA-F-A | **P1** | 根因：测量时缩窄 4%（这个余量必须保留，否则 Chromium 和 WebKit 会画出比测量多一行的文字），刚好写满两三行的短回答因此被多算一行；照片缩到最小也放不下，于是被拆开。中文拆分只认空格，所以切在字中间。修改：(1) 照片已经最小仍放不下时，3 行以内的短回答可以用 16 / 15 号字留在本页；(2) 中文和日文在「，、；：」处拆分，其次在词的边界，「了 / 的 / 们」和闭合标点不放在下一页开头（今日灵感和工作室「接到下一页」两处）。视觉 QA 的 8 个用例：zh 30 字 1:1、zh 48 字 4:5 现在一页；zh 48 字 1:1 在「今天去公园散步，」后分页；英文 4 行以上仍是第一页一行（等 Founder 决定，见审查文档第 3.1 节） | **Implemented · Developer Tested（Browser）**，等独立 QA |
+| CAP-304 | P3 | 今日灵感 / 随手写如果在所选字体加载完之前保存，就保留按字数估算的排版（±1 行），之后不会重排；只影响选了非默认字体的书（默认黑体用系统字体）。只有回忆册会在字体到了以后重新排版（`fontsArrived`） | Open（本轮不改） |
+
 ### 设备迁移与 iCloud 同步审查（2026-12-08，只审查、不改代码）
 
 来源：Founder「Capiday — Device Migration & iCloud Sync Architecture Review」。全文见 [docs/DEVICE_MIGRATION_AND_ICLOUD_SYNC.md](docs/DEVICE_MIGRATION_AND_ICLOUD_SYNC.md)。下面两条都是**已有问题**：V10.97（回忆工坊）以后就有，构建 19 里也有，不是第 11 轮引入的。级别是建议，由 Founder 决定。**都还没修**（Founder 明确要求修之前不改代码）。
