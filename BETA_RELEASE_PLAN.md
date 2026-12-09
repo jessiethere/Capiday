@@ -921,6 +921,16 @@ V10.113 是四位模拟用户试用后的修改（CAP-065 – CAP-073），还�
 
 每个 Build 一条，追加在最上面。
 
+### 0.3.0 (20) · 准备中（**未构建、未上传**，2026-12-08）
+
+- **计划包含**：第 11 轮 A – E（V10.126 – V10.129）和 V10.130（CAP-302 / CAP-303）。
+- **上传前提（Founder 2026-12-08）**：冻结提交上的全量回归通过；独立 QA 通过；**没有 Open 的 P0 / P1 代码风险**。
+- **当前阻塞**：
+  - CAP-302（P0）：已修，Developer Tested，等独立 QA；
+  - CAP-303（P0）：临时保护已做，Open / Mitigated，构建 19 设备删除旧式备份的残余风险等 Founder 决定；在那之前仍阻塞。
+- **新增发布前检查（长期）**：换设备恢复和删除重装后恢复（`tools/mac/cap302-303/run.sh`，模拟器）；49 / 50 / 51 / 80 / 199 / 200 MiB 视频的导入 → 备份 → 恢复 → SHA-256 → 播放（`Tests/cap302-browser.cjs`）；iCloud 管理和新装提示（`Tests/cap303-browser.cjs`）。真机按 DEVICE_MIGRATION_AND_ICLOUD_SYNC §11。
+- **TestFlight Status**：未上传。只在 Internal Testing；不提交 App Store。
+
 ### 0.3.0 (19) · 待验收测试版本（Internal QA Build，Not Release Ready）
 
 - **Version / Build Number**：0.3.0 (19)

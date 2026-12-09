@@ -10,6 +10,7 @@
 // place the first time they are read (same id, nothing deleted); one that
 // cannot be read any more is reported as missing, never replaced.
 import { validateStateSnapshot } from "./model.mjs";
+import * as Limits from "./media-limits.mjs";
 // S1-1: the same media check as the new restore (codecs lists may contain commas).
 const MEDIA_DATA_URL = /^data:(image\/(jpeg|png|webp|gif|heic|heif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+)((;[a-z0-9-]+=("[^"]*"|[^;"]*))*);base64,/i;
 const validMediaData = (data) => typeof data === "string" && MEDIA_DATA_URL.test(data);
@@ -458,7 +459,7 @@ export class MediaStore {
       )
         throw new Error("Invalid media");
       const blob = await (await fetch(record.data)).blob();
-      if (blob.size > 50 * 1024 * 1024) throw new Error("Media too large");
+      if (blob.size > Limits.MAX_RESTORE_MEDIA_BYTES) throw new Error("Media too large"); // CAP-302: was 50 MiB
       mapping.set(
         record.id,
         await this.put(
@@ -541,8 +542,8 @@ function sameBuffer(a, b) {
   return true;
 }
 const fallbackId = () => "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => ((c === "x" ? Math.random() * 16 : (Math.random() * 4) | 8) | 0).toString(16));
-export const MAX_BACKUP_MEDIA_BYTES = 100 * 1024 * 1024;
-export const MAX_BACKUP_FILES = 2000;
+export const MAX_BACKUP_MEDIA_BYTES = Limits.MAX_JSON_BACKUP_MEDIA_BYTES;
+export const MAX_BACKUP_FILES = Limits.MAX_MEDIA_FILES;
 // visit(reference, type): type is "image" or "clip" (audio/video bytes).
 // `memo` (V10.78 · DS-10): also the references a cover only REMEMBERS
 // (which photo a day cover shows for each page, the photos kept with a book's

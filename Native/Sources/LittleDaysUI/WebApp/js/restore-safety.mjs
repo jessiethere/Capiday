@@ -12,16 +12,39 @@
 import { validateStateSnapshot } from "./model.mjs";
 import { mediaReferences } from "./media.mjs";
 import { visiblePages } from "./pages.mjs";
+import * as Limits from "./media-limits.mjs";
 
-export const MAX_RESTORE_FILE_BYTES = 150 * 1024 * 1024;
-export const MAX_RESTORE_MEDIA_BYTES = 50 * 1024 * 1024; // one file
-export const MAX_RESTORE_FILES = 2000;
+// CAP-302 · Round 11: from the one shared definition (js/media-limits.mjs).
+// One file may be as large as the largest any way in accepts (200 MiB, a
+// Multi-day Import video); it was 50 MiB, so such a backup could be made but
+// never restored.
+export const MAX_RESTORE_FILE_BYTES = Limits.MAX_RESTORE_JSON_BYTES; // a JSON backup
+export const MAX_RESTORE_MEDIA_BYTES = Limits.MAX_RESTORE_MEDIA_BYTES; // one file
+export const MAX_RESTORE_FILES = Limits.MAX_MEDIA_FILES;
 export const UNDO_DAYS = 7;
 export const BEFORE_RESTORE_KEEP = 2;
 export const BEFORE_RESTORE_DAYS = 14;
 export const SNAPSHOT_PREFIX = "little-days.v1.snap.";
 export const BEFORE_RESTORE_PREFIX = "little-days.v1.before-restore.";
 export const SNAPSHOT_RULES = { keep: 3, maxDays: 14, totalBytes: 60 * 1024 * 1024, singleBytes: 30 * 1024 * 1024 };
+
+// CAP-302 · Round 11: a backup counts only if it could be restored. The same
+// rules analyzeBackup applies (one file, how many, what kind), read from the
+// `.capiday` manifest as it is written — so a file that fails is never
+// finished, offered, recorded as the last backup or copied to iCloud.
+// Returns "" when it would restore, otherwise the restore error code.
+export function manifestProblem(manifest) {
+  const media = Array.isArray(manifest?.media) ? manifest.media : null;
+  if (!media || !manifest.state || !(manifest.state.size > 0) || !/^[0-9a-f]{64}$/.test(String(manifest.state.sha256 || ""))) return "damaged";
+  if (media.length > MAX_RESTORE_FILES) return "too-many";
+  for (const item of media) {
+    if (!item || typeof item.id !== "string" || !Number.isFinite(item.size) || item.size <= 0 || !/^[0-9a-f]{64}$/.test(String(item.sha256 || ""))) return "damaged";
+    if (!BLOB_MIME.test(String(item.mime || ""))) return "bad-media";
+    if (item.size > MAX_RESTORE_MEDIA_BYTES) return "media-too-large";
+  }
+  if (manifest.complete === false && !Array.isArray(manifest.missing)) return "incomplete";
+  return "";
+}
 
 // A media data URL from a backup: image / audio / video, any parameters
 // (codecs lists may contain commas, e.g. "avc1,mp4a.40.2"), base64.

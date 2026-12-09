@@ -7,8 +7,10 @@
 // Errors: "unsupported", "denied" (microphone permission), "failed".
 // Going to the background (another app, a call, the lock button) pauses the
 // take instead of losing it ("interrupted" says so).
+import { importBytes } from "./media-limits.mjs";
+
 export const MAX_SECONDS = 20 * 60;
-const MAX_BYTES = 60 * 1024 * 1024;
+const MAX_BYTES = importBytes("storyRecording"); // CAP-302: js/media-limits.mjs
 
 export class StoryRecorder {
   constructor({ mime = "", onChange = () => {}, setSession = () => {} } = {}) {

@@ -74,6 +74,14 @@ Python/Vapor 只暴露 Public 和白名单共享资源。用户 Blob 位于浏�
 
 ## 数据契约与兼容
 
+### 数据安全的五条工程原则（Founder 2026-12-08，CAP-302 / CAP-303 之后，长期有效）
+
+1. **Every valid user asset must be recoverable.** App 合法接受的任何用户数据（照片、视频、音频、文字），都必须能完整备份并恢复。导入上限不能高于恢复上限，所有上限统一定义在 `Public/js/media-limits.mjs`，单元测试检查。
+2. **A successful backup must be compatible with restoration.** 只有通过恢复规则检查的备份才算成功（`restore-safety.mjs` `manifestProblem`）；不能恢复的备份不写完、不显示成功、不触发任何清理。
+3. **Never delete a valid backup based solely on age or file size when its data lineage is uncertain.** 来源（哪次安装、哪份手帐）不能证明的备份，不自动删除。构建 20 起暂停全部自动清理，设计见 `docs/BACKUP_LINEAGE.md`。
+4. **Data safety must not depend on users reading instructions.** 数据安全靠 App 的默认行为保证（不删、先检查、提示恢复），不靠说明文字或提醒。
+5. **Sync is not a substitute for backup.** 将来有了同步，也必须保留独立、可恢复的备份；同步把删除和损坏传到所有设备，备份能回到以前。
+
 继续读取 `little-days.v1` / `schemaVersion:1`，本次为可选字段扩展，不强制用户重建数据。Swift 新属性可选，旧 JSON 缺少时仍能解码；Web normalize 只补默认值，保留 ID、正文、日期、旧系统字体、Emoji 图层及未知旧属性。
 
 ```text

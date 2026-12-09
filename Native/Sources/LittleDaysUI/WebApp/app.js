@@ -160,6 +160,7 @@ import {
   validateStateSnapshot,
 } from "./js/model.mjs";
 import * as RS from "./js/restore-safety.mjs";
+import * as Limits from "./js/media-limits.mjs";
 import * as PhotoCaption from "./js/photo-caption.mjs";
 import * as Stamps from "./js/stamps.mjs";
 import * as CaptainStamp from "./js/captain-stamp.mjs";
@@ -3446,7 +3447,7 @@ async function openBackupSheet() {
     }
   } catch {}
 }
-const MAX_BACKUP_MEDIA = 100 * 1024 * 1024;
+const MAX_BACKUP_MEDIA = Limits.MAX_JSON_BACKUP_MEDIA_BYTES;
 const STREAM_FROM = 32 * 1024 * 1024;
 function backupStep(html, step) {
   const dialog = $("#choose-dialog");
@@ -3524,7 +3525,7 @@ async function runBackupOnce() {
         // If that fails, it says so — it never falls back to the in-memory way.
         if (BackupStream.streamShell()) return await runStreamedBackup();
         backupStep(`<h2>${t("bk2.title")}</h2><div class="vr-line" role="status"><span class="vr-spin" aria-hidden="true"></span><b>${t("bk2.preparingLarge")}</b></div>`, "preparing");
-        const made = await Capiday.buildCapiday(backupState(), (id) => media.readable(id), { version: UPDATES[0]?.version || "", platform: shellSavesBackup() ? "ios" : "web" });
+        const made = await Capiday.buildCapiday(backupState(), (id) => media.readable(id), { version: UPDATES[0]?.version || "", platform: shellSavesBackup() ? "ios" : "web", check: RS.manifestProblem });
         await Capiday.readCapiday(made.blob); // read back: every layer must pass before it counts
         capidayBlob = made.blob;
         backup = { complete: made.manifest.complete, missing: made.manifest.missing, capiday: true };
@@ -3537,9 +3538,15 @@ async function runBackupOnce() {
       backup = await media.backup(backupState(), { allowMissing: true });
       }
     }
+    // CAP-302 · Round 11: a JSON backup counts only if it passes the same
+    // check a restore makes (a file of 51 – 99 MiB was written, then refused).
+    if (!capidayBlob) {
+      const check = RS.analyzeBackup(backup);
+      if (!check.ok) throw Object.assign(new Error("not-restorable"), { code: "not-restorable", detail: check.error });
+    }
   } catch (error) {
     logEvent("backup_failed", { err: errName(error) });
-    return backupStep(`<h2>${t("bk2.failedTitle")}</h2><p class="save-help">${t(error?.code === "backup-size" ? "error.backupSize" : "bk2.failedBody")}</p><p class="rs-safe">${t("bk2.nothingChanged")}</p><button class="primary full-width" data-action="choose-close">${t("rs.ok")}</button>`, "failed");
+    return backupStep(`<h2>${t("bk2.failedTitle")}</h2><p class="save-help">${t(error?.code === "backup-size" ? "error.backupSize" : error?.code === "not-restorable" ? "bk2.notRestorable" : "bk2.failedBody", { code: esc(String(error?.detail || "")) })}</p><p class="rs-safe">${t("bk2.nothingChanged")}</p><button class="primary full-width" data-action="choose-close">${t("rs.ok")}</button>`, "failed");
   }
   let blob;
   try {
@@ -3637,7 +3644,7 @@ async function streamCapidayBackup({ kind, name, snapshot, onProgress, shouldSto
       expected = Math.round((await media.usage(snapshot)).bytes * 1.01 + new Blob([JSON.stringify(snapshot)]).size);
     } catch {}
     sink = await BackupStream.openNativeSink({ kind, name, expected });
-    const written = await Capiday.writeCapiday(snapshot, (id) => media.readable(id), sink, { version: UPDATES[0]?.version || "", platform: "ios", onProgress, shouldStop });
+    const written = await Capiday.writeCapiday(snapshot, (id) => media.readable(id), sink, { version: UPDATES[0]?.version || "", platform: "ios", onProgress, shouldStop, check: RS.manifestProblem });
     const done = await sink.close(written.size);
     return { manifest: written.manifest, size: done.size, check: done.check, name: done.name };
   } catch (error) {
@@ -3700,8 +3707,8 @@ async function runStreamedBackup() {
     if (code === "cancelled") {
       return backupStep(`<h2>${t("bk2.stoppedTitle")}</h2><p class="save-help">${t("bk2.stoppedBody")}</p><p class="rs-safe">${t("bk2.nothingChanged")}</p><button class="primary full-width" data-action="choose-close">${t("rs.ok")}</button>`, "stopped");
     }
-    const body = code === "space" ? "bk2.space" : code === "verify" ? "bk2.verifyFailed" : code === "busy" ? "bk2.busy" : code === "too-large" ? "bk2.tooLarge4" : "bk2.streamFailed";
-    return backupStep(`<h2>${t("bk2.failedTitle")}</h2><p class="save-help">${t(body)}</p><p class="rs-safe">${t("bk2.nothingChanged")}</p><button class="primary full-width" data-action="choose-close">${t("rs.ok")}</button>`, "failed");
+    const body = code === "space" ? "bk2.space" : code === "verify" ? "bk2.verifyFailed" : code === "busy" ? "bk2.busy" : code === "too-large" ? "bk2.tooLarge4" : code === "not-restorable" ? "bk2.notRestorable" : "bk2.streamFailed";
+    return backupStep(`<h2>${t("bk2.failedTitle")}</h2><p class="save-help">${t(body, { code: esc(String(error?.detail || "")) })}</p><p class="rs-safe">${t("bk2.nothingChanged")}</p><button class="primary full-width" data-action="choose-close">${t("rs.ok")}</button>`, "failed");
   } finally {
     dialog.removeEventListener("click", onClick);
     dialog.removeEventListener("cancel", onCancel);
@@ -9926,7 +9933,9 @@ function layoutReflectionPage(m) {
     const keepSize = visuals.length ? Math.min(sizes.at(-1), 17) : sizes.at(-1);
     const lineH = pct((keepSize / 320) * REFLECT.aLine);
     const wholeH = split ? 0 : pct(reflectWordsWidths(text, keepSize, mw, font, weight, REFLECT.aLine));
-    const keepLines = wholeH && wholeH / lineH <= 3.2 ? wholeH : lineH;
+    // (+ a hair: the room is then exactly the words' height at 17, and a
+    // rounding error sent them back to 18, which did not fit — 17 + 4.)
+    const keepLines = wholeH && wholeH / lineH <= 3.2 ? wholeH + 0.25 : lineH;
     leastMedia = Math.max(leastMedia, Math.min(leastOne, avail - gapV - voiceH - gapM - keepLines));
     const roomWith = (share) => avail - gapV - voiceH - (visuals.length ? Math.max(avail * share, leastMedia) + gapM : 0);
     const pick = (room, list = sizes) => list.find((s) => {
@@ -11247,11 +11256,14 @@ function jotToStudio(picked = "") {
     return startQuickRecord();
   }
   const name = startPage(book, date);
-  // Round 11 (visual QA F · D): the same pages 收进手帐 makes. Only the first
-  // was built here, never tried at the reading sizes nor cut: an answer that
-  // did not fit pushed the player onto the date and off the paper. Words
-  // that go on are the pages right after this one (接到下一页 can move them).
-  const pages = jotMoments(j, { book });
+  // Round 11 (visual QA F · D): with a voice note, the same pages 收进手帐
+  // makes. Only the first was built here, never tried at the reading sizes
+  // nor cut: an answer that did not fit pushed the player onto the date and
+  // off the paper (接到下一页 moves words, not the player). Words that go on
+  // are the pages right after this one (接到下一页 can move them). Words
+  // without a voice note open as before: what runs past the paper is offered
+  // 接到下一页 in the Studio (r8 / r9-continue).
+  const pages = j.voice ? jotMoments(j, { book }) : [buildJotMoment(j, { book })];
   const built = pages[0];
   changeTarget((m, entry) => {
     if (m === editor) return;
@@ -11447,7 +11459,7 @@ async function keepTake() {
   kept.phase = "saving";
   paintTake();
   try {
-    if (kept.blob.size > 20 * 1024 * 1024) throw new Error("size");
+    if (kept.blob.size > Limits.importBytes("recording")) throw new Error("size");
     const name = `${t("media.voiceName")} · ${shortDate(jot?.date || dateKey())}`;
     const mediaId = await media.put(kept.blob, { kind: "audio", name, duration: kept.seconds });
     // Read back: only a file that is really there counts as saved.
@@ -15655,6 +15667,19 @@ async function action(target) {
   if (actionName === "icloud-now") return runICloudBackup({ manual: true });
   if (actionName === "icloud-restore") return openICloudRestore();
   if (actionName === "icloud-pick") return restoreFromICloud(target.dataset.name);
+  if (actionName === "icloud-manage") return openICloudManage();
+  if (actionName === "icloud-info") return icloudReadInfo(target.dataset.name);
+  if (actionName === "icloud-delete") return icloudDelete(target.dataset.name);
+  if (actionName === "icloud-first-restore") {
+    firstRestoreAsked = true;
+    return openICloudRestore();
+  }
+  if (actionName === "icloud-first-skip" || actionName === "icloud-first-new") {
+    firstRestoreAsked = true;
+    $("#choose-dialog")?.close();
+    if (actionName === "icloud-first-new") toast(t("ifr.newToast"));
+    return;
+  }
   if (actionName === "page-export") return exportReaderPage(target.dataset.kind || "png");
   if (actionName === "pm-open") return openPageManager({ bookId: target.dataset.book || null, date: target.dataset.date || null });
   if (actionName?.startsWith("pm-") && pmAction(actionName, target)) return;
@@ -18070,6 +18095,8 @@ let icloudBusy = false;
 let autoBackupWaiter = null;
 const icloudWaits = new Map();
 const icloudShell = () => Boolean(window.capidayFiles?.icloud && window.webkit?.messageHandlers?.capidayICloud);
+const ICLOUD_AUTO_PREFIX = "Capiday-Backup-Auto-"; // CAP-303 (Build 20 on)
+const isAutoBackupName = (name) => /^Capiday-(Backup-)?Auto-/.test(String(name || ""));
 const icloudAutoOn = () => readKey(ICLOUD_AUTO_KEY) !== "0";
 const readJSONKey = (key) => {
   try {
@@ -18159,7 +18186,10 @@ async function runICloudBackup({ manual = false } = {}) {
     flushDraft();
     await store.stored();
     const now = new Date();
-    const name = `Capiday-Auto-${dateKey(now)}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}.capiday`;
+    // CAP-303 · Round 11: "Capiday-Backup-Auto-…" (was "Capiday-Auto-…"): Build 19's
+    // clean-up only ever deletes "Capiday-Auto-…", so it can't delete these;
+    // Build 19 still lists and restores them. Same file, same folder.
+    const name = `${ICLOUD_AUTO_PREFIX}${dateKey(now)}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}.capiday`;
     // The app's "saved / failed" is listened for before the file is finished;
     // the 5-minute limit counts from when it is handed over (a large streamed
     // backup takes longer than that to write).
@@ -18187,7 +18217,7 @@ async function runICloudBackup({ manual = false } = {}) {
         throw error;
       }
     } else {
-      made = await Capiday.buildCapiday(backupState(), (id) => media.readable(id), { version: UPDATES[0]?.version || "", platform: "ios" });
+      made = await Capiday.buildCapiday(backupState(), (id) => media.readable(id), { version: UPDATES[0]?.version || "", platform: "ios", check: RS.manifestProblem });
       await Capiday.readCapiday(made.blob); // every layer checked before it is handed over
       saveBlobAs(made.blob, name);
     }
@@ -18256,9 +18286,9 @@ function icloudRowHTML() {
   else if (st?.state === "working") line = t("icloud.working");
   else if (last?.at) line = t(newest?.uploaded ? "icloud.lastUploaded" : "icloud.lastWaiting", { when: when(last.at), size: mbText(last.size || 0) }) + (last.complete === false ? ` ${t("icloud.incomplete", { count: last.missing || 0 })}` : "");
   else line = t("icloud.never");
-  const failed = st?.state === "failed" ? `<p class="rs-note">${t(st.err === "space" ? "icloud.space" : "icloud.lastFailed", { when: when(st.at) })}</p>` : "";
+  const failed = st?.state === "failed" ? `<p class="rs-note">${t(st.err === "space" ? "icloud.space" : "icloud.lastFailed", { when: when(st.at) })}${st.err === "space" ? ` <button class="text-button" data-action="icloud-manage">${t("icm.open")}</button>` : ""}</p>` : "";
   // The same switch row as the other settings toggles.
-  return `<button class="privacy-row s2-toggle s2-icloud-toggle" data-action="icloud-toggle" role="switch" aria-checked="${on}"><span><b>${t("icloud.title")}</b><small>${t("icloud.short")}</small></span><i class="switch ${on ? "on" : ""}" aria-hidden="true"></i></button><div class="s2-row stack s2-icloud"><p class="s2-usage icloud-status" role="status">${esc(line)}</p>${failed}<div class="s2-btns"><button class="primary-outline" data-action="icloud-now" ${icloudBusy ? "disabled" : ""}>${t("icloud.now")}</button><button data-action="icloud-restore">${t("icloud.restore")}</button></div></div>`;
+  return `<button class="privacy-row s2-toggle s2-icloud-toggle" data-action="icloud-toggle" role="switch" aria-checked="${on}"><span><b>${t("icloud.title")}</b><small>${t("icloud.short")}</small></span><i class="switch ${on ? "on" : ""}" aria-hidden="true"></i></button><div class="s2-row stack s2-icloud"><p class="s2-usage icloud-status" role="status">${esc(line)}</p>${failed}<div class="s2-btns"><button class="primary-outline" data-action="icloud-now" ${icloudBusy ? "disabled" : ""}>${t("icloud.now")}</button><button data-action="icloud-restore">${t("icloud.restore")}</button></div><button class="text-button icm-open" data-action="icloud-manage">${t("icm.open")}</button></div>`;
 }
 async function openICloudRestore() {
   const dialog = $("#choose-dialog");
@@ -18266,8 +18296,108 @@ async function openICloudRestore() {
   icloudInfo = info;
   const list = info.available ? (info.backups || []) : [];
   const when = (iso) => (iso ? new Date(iso).toLocaleString(locale(), { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
-  dialog.innerHTML = `<div class="choose-sheet icloud-restore-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${t("icloud.restoreTitle")}</h2><p class="save-help">${t(info.available ? (list.length ? "icloud.restoreHint" : "icloud.restoreNone") : "icloud.unavailable")}</p>${list.map((b) => `<button class="contribute-option" data-action="icloud-pick" data-name="${esc(b.name)}"><b>${esc(when(b.date))}</b><small>${esc(mbText(b.size || 0))} · ${t(b.uploaded ? "icloud.inCloud" : "icloud.notUploaded")}${b.name.startsWith("Capiday-Auto-") ? "" : ` · ${t("icloud.manualFile")}`}</small></button>`).join("")}<p class="rs-note">${t("rs2.replace")}</p><button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
+  dialog.innerHTML = `<div class="choose-sheet icloud-restore-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${t("icloud.restoreTitle")}</h2><p class="save-help">${t(info.available ? (list.length ? "icloud.restoreHint" : "icloud.restoreNone") : "icloud.unavailable")}</p>${list.map((b) => `<button class="contribute-option" data-action="icloud-pick" data-name="${esc(b.name)}"><b>${esc(when(b.date))}</b><small>${esc(mbText(b.size || 0))} · ${t(b.uploaded ? "icloud.inCloud" : "icloud.notUploaded")}${isAutoBackupName(b.name) ? "" : ` · ${t("icloud.manualFile")}`}</small></button>`).join("")}<p class="rs-note">${t("rs2.replace")}</p><button class="choose-cancel" data-action="choose-close">${t("cancel")}</button></div>`;
   if (!dialog.open) dialog.showModal();
+}
+// CAP-303 · Round 11 (Founder 2026-12-08): 管理 iCloud 备份. The app deletes no
+// backup by itself any more (it can't tell an old phone's last full backup
+// from its own); the person can, here, after seeing its date, size and — once
+// read — what it holds. Reading a backup only reads it (no restore, nothing
+// written); a backup being restored can't be deleted (the app refuses).
+const icloudContents = new Map(); // name → { size, summary, createdAt, platform, version, error }
+const icloudWhen = (iso) => (iso ? new Date(iso).toLocaleString(locale(), { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+function icloudContentsText(name) {
+  const c = icloudContents.get(name);
+  if (!c) return t("icm.contentsUnknown");
+  if (c.error) return t("icm.contentsUnreadable");
+  const s = c.summary || {};
+  return t("icm.contents", { days: s.days || 0, pages: s.pages || 0, photos: c.photos || 0, videos: c.videos || 0, sounds: c.sounds || 0, made: c.platform === "ios" ? t("icm.madeIos") : t("icm.madeWeb"), version: c.version || "?" });
+}
+async function openICloudManage() {
+  const dialog = $("#choose-dialog");
+  const info = await icloudAsk("status");
+  icloudInfo = info;
+  const list = info.ok && info.available ? info.backups || [] : [];
+  const total = list.reduce((n, b) => n + (b.size || 0), 0);
+  const head = !info.ok || !info.available ? t(info.ok ? "icloud.unavailable" : "icm.notReady") : list.length ? t("icm.hint", { count: list.length, size: mbText(total) }) : t("icm.noneSeen");
+  const rows = list
+    .map((b, i) => `<div class="icm-row" data-name="${esc(b.name)}"><div class="icm-main"><b>${esc(icloudWhen(b.date))}${i === 0 ? ` <span class="icm-tag">${t("icm.newest")}</span>` : ""}</b><small>${esc(mbText(b.size || 0))} · ${t(b.uploaded ? "icloud.inCloud" : "icloud.notUploaded")} · ${t(isAutoBackupName(b.name) ? "icm.auto" : "icloud.manualFile")}</small><small class="icm-contents">${esc(icloudContentsText(b.name))}</small></div><div class="icm-btns"><button class="text-button" data-action="icloud-info" data-name="${esc(b.name)}">${t("icm.read")}</button><button class="text-button danger-text" data-action="icloud-delete" data-name="${esc(b.name)}">${t("icm.delete")}</button></div></div>`)
+    .join("");
+  dialog.innerHTML = `<div class="choose-sheet icloud-manage-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${t("icm.title")}</h2><p class="save-help">${esc(head)}</p><p class="rs-safe">${t("icm.noAuto")}</p>${rows}<button class="choose-cancel" data-action="choose-close">${t("close")}</button></div>`;
+  if (!dialog.open) dialog.showModal();
+}
+// Reads a backup's own description (its manifest and journal; not its photos
+// or videos): days, pages, files, and which app made it. Nothing is restored.
+async function icloudReadInfo(name, { reopen = true } = {}) {
+  toast(t("icloud.downloading"));
+  const ready = await icloudAsk("prepare", { name });
+  if (!ready.ok) {
+    toast(t(ready.err === "download" ? "icloud.downloadFailed" : "icloud.unavailable"));
+    return null;
+  }
+  try {
+    const file = BackupStream.rangeShell() && ready.size > 0 ? new BackupStream.RangeFile(ready.url, ready.size, { name, type: Capiday.MIMETYPE }) : await (await fetch(ready.url)).blob();
+    const read = await Capiday.readCapiday(file, { verify: false });
+    const kinds = { photo: 0, video: 0, audio: 0 };
+    for (const m of read.media || []) kinds[m.kind === "video" ? "video" : m.kind === "audio" ? "audio" : "photo"]++;
+    icloudContents.set(name, { summary: RS.summarize(read.state), photos: kinds.photo, videos: kinds.video, sounds: kinds.audio, createdAt: read.createdAt || "", platform: read.capiday?.manifest?.writer?.platform || "", version: read.capiday?.manifest?.writer?.version || "" });
+  } catch {
+    icloudContents.set(name, { error: true });
+  }
+  if (reopen) await openICloudManage();
+  return icloudContents.get(name);
+}
+async function icloudDelete(name) {
+  const list = icloudInfo?.backups || [];
+  const b = list.find((x) => x.name === name);
+  if (!b) return openICloudManage();
+  const newest = list[0]?.name === name;
+  const message = t("icm.deleteAsk", { when: icloudWhen(b.date), size: mbText(b.size || 0), contents: icloudContentsText(name) }) + (newest ? " " + t("icm.deleteNewest") : "") + (list.length === 1 ? " " + t("icm.deleteOnly") : "");
+  if (!(await askConfirm(message, { ok: t("icm.deleteOk"), danger: true }))) return openICloudManage();
+  const done = await icloudAsk("delete", { name });
+  toast(t(done.ok ? "icm.deleted" : done.err === "restoring" ? "icm.deleteRestoring" : "icm.deleteFailed"));
+  logEvent("icloud_delete", { ok: Boolean(done.ok), err: String(done.err || "").slice(0, 16) });
+  icloudContents.delete(name);
+  return openICloudManage();
+}
+// CAP-303 · Round 11: a new phone (or the App installed again) with nothing of
+// the person's own yet, and backups in iCloud: offer them first. Skipping is
+// fine (asked again next time the App opens, until there is something of the
+// person's own); the backups are kept either way. iCloud not ready / not
+// reachable / not listed yet is never read as "no backups": nothing is said.
+let firstRestoreAsked = false;
+let appStarted = false; // set when start-up has opened the journal (or a new one)
+// Returns true when there is nothing more to wait for (asked, or not needed).
+async function maybeOfferICloudRestore() {
+  if (firstRestoreAsked || !icloudShell()) return true;
+  // Simulator check (Round 11): a first start takes ~5 s; asked before the
+  // journal is open, this used to give up and never ask that session.
+  if (!appStarted || document.hidden) return false;
+  if (journalHasOwnWork()) return true;
+  if ($("#choose-dialog")?.open || $("#confirm-dialog")?.open || page === "studio" || page === "story") return false;
+  const info = await icloudAsk("status");
+  if (!info.ok || !info.available || !(info.backups || []).length) return false; // not ready, or nothing listed yet: ask again later
+  if (firstRestoreAsked || journalHasOwnWork() || $("#choose-dialog")?.open) return;
+  icloudInfo = info;
+  const newest = info.backups[0];
+  const dialog = $("#choose-dialog");
+  dialog.innerHTML = `<div class="choose-sheet icloud-first-sheet"><div class="choose-grabber" aria-hidden="true"></div><h2>${t("ifr.title")}</h2><p class="save-help">${esc(t("ifr.body", { count: info.backups.length, when: icloudWhen(newest.date), size: mbText(newest.size || 0) }))}</p><p class="rs-safe">${t("ifr.kept")}</p><button class="primary full-width" data-action="icloud-first-restore">${t("ifr.restore")}</button><button class="primary-outline full-width" data-action="icloud-first-new">${t("ifr.new")}</button><button class="choose-cancel" data-action="icloud-first-skip">${t("ifr.skip")}</button></div>`;
+  dialog.showModal();
+  logEvent("icloud_first_offer", { count: info.backups.length });
+  return true;
+}
+// After start-up, then again while iCloud is still being read (up to about a
+// minute), and each time the App comes back to the front.
+function offerICloudRestoreSoon(tries = 8, delay = 1500) {
+  setTimeout(async () => {
+    const settled = await maybeOfferICloudRestore().catch(() => false);
+    if (!settled && tries > 1) offerICloudRestoreSoon(tries - 1, Math.min(delay * 2, 15000));
+  }, delay);
+}
+if (typeof window !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) offerICloudRestoreSoon(3);
+  });
 }
 async function restoreFromICloud(name) {
   if ($("#choose-dialog").open) $("#choose-dialog").close();
@@ -18435,6 +18565,9 @@ async function runRestore() {
       const meta = { kind: m.record.kind || m.kind, name: m.record.name || "Restored media", duration: m.record.duration || 0 };
       for (const key of ["aspect", "edited", "origin", "width", "height", "createdAt"]) if (m.record[key] !== undefined) meta[key] = m.record[key];
       const sha = await sha256Hex(bytes);
+      // CAP-302 · Round 11: the bytes written are the bytes the backup's
+      // manifest describes (checked again here, not only in the pre-check).
+      if (m.record.sha256 && sha && sha !== m.record.sha256) throw Object.assign(new Error("checksum"), { code: "checksum" });
       if (sha) meta.sha256 = sha;
       const { id: newId, written } = await media.putRestored(bytes, m.mime, meta, m.id, sha ? shaIndex[sha] || [] : []);
       mapping.set(m.id, newId);
@@ -19142,6 +19275,10 @@ function liveCompanionOf(file) {
 // store; returns the layer's `live` ({ video, duration, aspect, captured }).
 async function storeLiveMotion(companion, { note = null } = {}) {
   const file = companion.file;
+  // CAP-302 · Round 11: the only way in with no size limit; capped like the
+  // largest video so that whatever is kept can be restored (a Live Photo's
+  // motion is a few seconds, a few MB). Over it, the photo is kept as a still.
+  if (!file || file.size > Limits.importBytes("liveMotion")) throw Object.assign(new Error("size"), { code: "too-big" });
   const info = await Mem.readVideoInfo(file).catch(() => null);
   let duration = info?.duration || 0;
   let aspect = info?.width && info?.height ? info.width / info.height : 0;
@@ -21057,7 +21194,7 @@ function handleV3Change(event) {
 // The shape (width / height) of each picture we keep, for the smart layout.
 const imageAspects = new WeakMap();
 async function imageBlob(file) {
-  if (!file.type.startsWith("image/") || file.size > 20 * 1024 * 1024)
+  if (!file.type.startsWith("image/") || file.size > Limits.importBytes("photoSource"))
     throw new Error(t("media.imageLimit"));
   const source = URL.createObjectURL(file);
   let image;
@@ -21550,7 +21687,8 @@ async function attachClip(blob, kind, name, duration = 0, options = {}) {
 // saved (so a failure can be retried), and switching pages is shown as
 // paused before anyone taps it. Nothing is uploaded anywhere.
 let mediaImport = null;
-const IMPORT_LIMIT = { video: 50, audio: 20 };
+// CAP-302 · Round 11: the numbers live in js/media-limits.mjs (MiB).
+const IMPORT_LIMIT = { video: Limits.IMPORT_MIB.studioVideo, audio: Limits.IMPORT_MIB.studioAudio };
 function importCardHTML() {
   const job = mediaImport;
   if (!job || page !== "studio") return "";
@@ -21806,7 +21944,7 @@ async function saveVoice(pending) {
   busyMedia = true;
   setVoice({ phase: "saving", pending });
   try {
-    if (!pending.blob.size || pending.blob.size > 20 * 1024 * 1024) throw new Error("Recording size");
+    if (!pending.blob.size || pending.blob.size > Limits.importBytes("recording")) throw new Error("Recording size");
     await attachClip(pending.blob, "audio", pending.name, pending.duration, { targetId: pending.targetId, origin: "recording" });
     logEvent("voice_saved", { ms: Date.now() - pending.stopped, size: Math.round(pending.blob.size / 1024) });
     voice.pending = null;
@@ -22268,6 +22406,9 @@ async function start() {
     if (!volatile) dailySnapshot().then(pruneBeforeRestore).catch(() => {});
     maybeStartOnboarding();
   }
+  // CAP-303: a new phone / the App installed again: offer the iCloud backups.
+  appStarted = true;
+  offerICloudRestoreSoon();
   // The iPhone app: refresh the reminders, and hear about a tapped one.
   syncReminder();
   try {
@@ -22514,7 +22655,7 @@ function setAudioSkin(skin) {
 // - The new book starts as a draft (book.memory.state = "draft"): 保存 keeps
 //   it; 不要这本 removes the book, its pages and the files they used.
 const MEMORY_IMPORT_KEY = "little-days.memory-import";
-const MEMORY_VIDEO_MB = 200;
+const MEMORY_VIDEO_MB = Limits.IMPORT_MIB.memoryVideo; // CAP-302: js/media-limits.mjs
 let memoryStudio = null; // { step: "start" | "picking" | "import" | "review" | "append", … }
 // Round 9 (CAP-E029) · 把回忆加进已有手帐. The new pages wait in memory only
 // (memoryStudio.preview, step "append"): nothing of them is in the journal

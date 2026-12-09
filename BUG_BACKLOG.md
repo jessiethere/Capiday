@@ -3244,6 +3244,17 @@ Founder 真机反馈：
 | v66（测试） | Info | 本轮 D 阶段（功能 QA N2）起，图库背景（如云海）算纸张、不算这个人的照片。v66 仍期望首页统计「4 张照片」，现在是 3 张。测试改成 3 张，规则本身没变 | Test updated |
 | v132（测试） | Info | 本轮 E 阶段把「更多」面板里的小入口从 40 改成 44 pt（视觉 QA F9 的点按区域要求）。英文 375 宽时它们排成两行两列，照片卡只有一个小入口的 2.33 倍，测试要求 2.5 倍。改成按 40 pt 的外观高度比较（照片卡仍然最大），**判断标准没有放宽** | Test updated |
 
+**V10.129 的独立视觉 QA 复验（2026-12-08，冻结 beae0e4，端口 8094，对照 bb52f4d 8092；只在 Chromium，375 / 390 / 430 宽）**。报告：`/private/tmp/claude-501/s/964617445583/scratchpad/r11/qa-G-visual/report.md`（QA 代理不能写文件，由开发会话按交回内容保存；截图和数据在同一目录）。
+
+| 编号 | 级别 | 复验结果 | 状态 |
+|---|---|---|---|
+| VQA-F-A | **P1** | **部分通过**。4:5 中文 2 行、英文 3 行（带照片和录音）已经整段留在一页，照片约占纸面 38 – 42%。**仍然失败**：1:1（中英文）第 1 页只留 1 行，其余到第 2 页，中文「黄了」被从中间切开；4:5 中文 3 行（48 字）同样。构建 19 这些都是一页 | **Open（P1，计入 Release Gate）**，并入排版高度根因审查 |
+| VQA-F-D | P1 | **通过**。工作室路线 18 种情况 0 重叠、没有超出纸面；没有录音时「接到下一页」能用，接回的字完全一致 | Independently QA Verified（Browser） |
+| VQA-G-1 | P3 | 本轮新出现：1:1、没有录音、中文 2 行，照片从纸面的 55% 缩到 42%，仍然一页 | Open |
+| VQA-G-2 | P2 | 跨页的回答照片不到 65%：9:16 57%，4:5 62%，1:1 40%（bb52f4d 也一样） | Open（并入排版审查） |
+| VQA-G-3 | P3 | 接续页正文 20.3 px，第 1 页 17.9 px（bb52f4d 也一样，同 VQA-F-E） | Open |
+| VQA-G-4 | P2 | 选「直接完成」时文字跑到纸外、压在日期后面（bb52f4d 也一样） | Open |
+
 ### 设备迁移与 iCloud 同步审查（2026-12-08，只审查、不改代码）
 
 来源：Founder「Capiday — Device Migration & iCloud Sync Architecture Review」。全文见 [docs/DEVICE_MIGRATION_AND_ICLOUD_SYNC.md](docs/DEVICE_MIGRATION_AND_ICLOUD_SYNC.md)。下面两条都是**已有问题**：V10.97（回忆工坊）以后就有，构建 19 里也有，不是第 11 轮引入的。级别是建议，由 Founder 决定。**都还没修**（Founder 明确要求修之前不改代码）。
@@ -3267,6 +3278,20 @@ Founder 真机反馈：
   - (b) 或者：导入时就限制 50 MB。
   - 两种都要加回归测试：一个 51 – 200 MB 的视频，备份后能恢复。
 - **目标版本**：等 Founder 决定（是否进构建 20）
+- **Founder 决定（2026-12-08）**：**P0，构建 20 Release Blocker**。提高恢复的单文件上限，覆盖已经合法导入的 200 MB 视频；不降低旧数据的恢复兼容性；不改备份格式；导入、存储、备份、恢复的上限一起审查并统一定义；不能为了大视频重新整份读入内存；备份要先通过恢复检查才算成功。原则：「App 合法接受的任何用户数据，都必须能够完整备份和恢复。」
+- **Target Build**：构建 20（在线链接 V10.130）
+- **Fix Summary（V10.130）**：详见 [docs/MEDIA_LIMITS.md](docs/MEDIA_LIMITS.md)。
+  - 新的共享定义 `Public/js/media-limits.mjs`：单位 MiB，恢复单文件上限 50 → 200 MiB，不低于构建 17–19 接受过的最大值。
+  - 所有导入、录制、恢复、备份的上限都从这个模块读取；实况动态以前没有上限，现在 200 MiB。
+  - 写备份时先用恢复规则检查（`manifestProblem`），不通过就不写完，报 `not-restorable`；JSON 备份保存前也检查。
+  - `.capiday` 读取时按 8 MiB 分段计算 CRC-32 和 SHA-256；恢复写入时再核对一次 SHA-256。
+  - 剩余：恢复写入 IndexedDB 时一次占用一个文件大小的内存（媒体库结构决定，本轮不改）。
+- **Status**：**Implemented · Developer Tested**（Unit + Browser + Simulator，结果见下）。独立 QA：待做。真机：**Pending Physical iPhone Verification**。
+- **Verification（全部是开发者自测，Developer Tested；独立 QA 待做；真机 Pending）**：详见 [docs/MEDIA_LIMITS.md](docs/MEDIA_LIMITS.md) §6。
+  - **Unit**：`Tests/media-limits.test.mjs` 10/10；`node --test Tests/*.test.mjs` 535/535。
+  - **Browser（Chromium）**：`Tests/cap302-browser.cjs` 46 项通过。49 + 50、51、80（导入已有手帐）、199、正好 200 MiB、三个大视频一起（479.5 MiB）：用 App 自己的按钮导入 → 备份 → 新手机恢复，页面顺序、每个视频的 SHA-256、播放都一致；200 MiB + 1 字节不收；改一个字节的备份恢复前就拒绝；**构建 19 自己的多日导入**做的 80 MiB 备份在本版本恢复一致。
+  - **Simulator**：199 和 200 MiB 各一次。App 自己的 iCloud 备份（Swift 分段写）→ 删除重装 → 从 iCloud 恢复 → SHA-256 一致、能播放。
+  - **浏览器限制（只影响在线链接）**：Chromium 内存紧张时，约 480 MiB 的 `.capiday` 回读校验会报 `NotReadableError`，App 显示「备份没有完成」，手帐不变。任何构建都一样，内存空闲时可以完成。iPhone 不走这条路。记为 P3 观察。
 
 <a id="cap-303"></a>
 ### CAP-303 · iCloud 自动备份的保留规则不分设备，新机可能挤掉旧机的完整备份
@@ -3288,6 +3313,30 @@ Founder 真机反馈：
   - 同时在新装时提示从 iCloud 恢复。
   - 修好之前，换机说明写「新手机先恢复，再开始写」。
 - **目标版本**：等 Founder 决定
+- **Founder 决定（2026-12-08）**：**P0**。暂停无法可靠判断来源的自动备份清理；新设备不得删除旧设备的备份；新装时提示从 iCloud 恢复（可以跳过，跳过后备份仍受保护）；iCloud 暂时读不到时不能当成「没有备份」；不能只看大小删除；不能只靠恢复提醒关闭 CAP-303；设备 / 安装 / 数据来源标识只做架构设计，新增持久化字段或改格式前先单独批准。临时保护不能有效阻止误删时，CAP-303 保持 Open，继续阻塞构建 20。
+- **Target Build**：构建 20（在线链接 V10.130）
+- **Fix Summary（V10.130，临时保护，不改格式）**：
+  - **暂停所有自动删除**：`CapidayBackupRetention.automaticCleanupPaused = true`，`toDeleteAutomatically` 一律返回空；`LittleDaysICloudBackup.prune()` 用它，所以不会再自动删任何备份。空备份、失败、取消、不兼容的备份本来就不会进入文件夹（CAP-302 的恢复检查），也不会触发清理。
+  - **新的自动备份换名字**：`Capiday-Backup-Auto-YYYY-MM-DD-HHMM.capiday`。构建 19 只清理 `Capiday-Auto-*`，所以**构建 19 删不到构建 20 的备份**。
+  - **新装提示**：App 打开约 2.5 秒后，如果这台设备还没有自己的内容、而且 iCloud 已经读到了备份，就提示「恢复已有手帐 / 暂时跳过 / 开始新的手帐」，并说明已有备份不会被自动删除。读不到、还在同步时**不会**下结论说「没有备份」，下次回到 App 再看。
+  - **手动管理**：设置 › iCloud 备份 › 管理：每份显示日期、大小、是不是自动备份、读取后显示内容（几本手帐、几天、几页、几个媒体、哪个平台和版本做的）；删除要在页面内确认（显示日期、大小、内容；是最新一份或唯一一份时额外警告）。删除由 Swift 用 `NSFileCoordinator` 执行，正在恢复的那份不能删。空间不够的提示里有「管理」入口。
+  - 来源标识的架构设计见 [docs/BACKUP_LINEAGE.md](docs/BACKUP_LINEAGE.md)（只设计，等批准）。
+- **新版能保证的 / 不能保证的**：
+  - 能：构建 20 不会自动删除任何备份（不管是谁做的）；构建 19 删不到构建 20 的自动备份；新装时会提示恢复。
+  - **不能**：同一个 Apple ID 下还有设备装着构建 19 时，那台设备每次自动备份都会按旧规则删除旧式 `Capiday-Auto-*` 文件（包括别的设备做的）。新版拦不住旧版。缓解：所有测试者升级到构建 20。降级回构建 19 也会恢复旧的清理。
+  - iCloud 用量会一直增长（大约每天一份完整备份），需要用户手动管理。
+- **Status**：**Implemented · Developer Tested · Open / Mitigated**（残余风险是否接受由 Founder 决定；按 Founder 规则，在此之前 CAP-303 仍阻塞构建 20）。独立 QA：待做。真机：**Pending Physical iPhone Verification**。
+- **Verification（全部是开发者自测，Developer Tested；独立 QA 待做；真机 Pending）**：
+  - **Unit（Swift Core，30/30）**：`BackupCleanupPausedTests` 7 项：暂停时不删任何文件（包括构建 19 规则会删的旧手机备份）；空 / 失败 / 未上传的不触发清理；新旧两种文件名都认作自动备份；构建 19 的规则只删 `Capiday-Auto-*`，删不到 `Capiday-Backup-Auto-*`。
+  - **Browser（Chromium，模拟的外壳）**：`Tests/cap303-browser.cjs` 35/35。覆盖：新装提示的三个选择；跳过后下次再问；读不到 iCloud 时不说「没有备份」；iCloud 前两次没准备好时会再问（F2）；管理页的日期、大小、内容；删除前的页面内确认（最新 / 唯一一份有额外警告）；删除失败和正在恢复时的提示；空间不足提示里的「管理」入口。`Tests/r8-icloud-auto-browser.cjs` 9/9（空手帐不备份）、`Tests/v182-browser.cjs` 18（新文件名）。
+  - **Simulator（iPhone 17 / iOS 27.2，Debug，专用新模拟器，用完删除；`tools/mac/cap302-303/run.sh`）**：模拟器没有 iCloud 账号，用 Debug 才有的本机文件夹代替 iCloud 文件夹，里面先放 3 份「旧手机」的 `Capiday-Auto-*` 合成备份。199 MiB 和 200 MiB 两次：
+    - 新装的 App 读到这 3 份，弹出恢复提示（重装后 1.8 秒；新模拟器第一次启动 44 秒，App 一直在重试，没有说「没有备份」）；
+    - App 自己的 iCloud 自动备份写成 `Capiday-Backup-Auto-…`，**旧手机的 3 份逐字节不变**；
+    - 删除 App、重装、从提示里恢复以后，App 又做了一份自动备份，**文件夹里一份都没被自动删除**；
+    - 「管理 iCloud 备份」里手动删除一份：先在页面内确认（显示日期、大小、内容），删掉的只有那一份。
+    - **限制**：这个代替文件夹永远不报告「已上传」，所以即使是构建 19 的规则在模拟器上也不会删。「暂停清理」本身由上面的单元测试证明，不是模拟器证明。
+  - 发现并修好：新装时启动约 5 秒，原来 2.5 秒的定时器在手帐还没打开时就放弃了，那一次不会提示恢复。改成启动完成后再问，iCloud 没准备好时最多重试约 1.5 分钟，回到 App 时再问。
+  - 观察（P3）：新装提示弹出时，首页引导也在后面打开了。
 
 其他审查发现（不单独立项，见审查文档 §2.1）：
 - M4：新装时不提示 iCloud 里有备份。

@@ -83,9 +83,15 @@ async function open(browser, { ownPage = false, stuck = false } = {}) {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
   try {
     let { context, page, errors } = await open(browser);
+    const downloads = [];
+    page.on("download", (d) => downloads.push(d.suggestedFilename()));
     await page.waitForTimeout(19000);
     const empty = await page.evaluate(() => window.__asked);
-    check("A a new install with nothing of the person's own starts no iCloud backup (19 s)", !empty.includes("status") && !empty.includes("save"), JSON.stringify(empty));
+    // Round 11 (CAP-303): a new install now asks for the list ("status") to
+    // offer the backups already in iCloud; it still makes no backup: no file
+    // handed over, no backup state written.
+    const wrote = await page.evaluate(() => [localStorage.getItem("little-days.icloud-state"), localStorage.getItem("little-days.icloud-last")]);
+    check("A a new install with nothing of the person's own starts no iCloud backup (19 s)", !empty.includes("save") && !empty.includes("delete") && !downloads.length && !wrote[0] && !wrote[1], JSON.stringify({ empty, downloads, wrote }));
     check("A no page errors", !errors.length, errors.join(" | "));
     await context.close();
 

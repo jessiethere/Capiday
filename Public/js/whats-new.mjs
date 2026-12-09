@@ -4,6 +4,30 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.130",
+    date: "2026-12-08",
+    zh: {
+      title: "大视频也能完整备份和恢复；iCloud 备份不再自动删除",
+      items: [
+        "多日导入里 50 MB 以上（最大 200 MB）的视频，现在能完整备份，也能在新手机或重装后完整恢复，每个字节都会核对。以前这样的备份会被拒绝恢复。",
+        "备份要先通过和恢复时一样的检查才算成功；检查不过会直接告诉你，不会留下一份恢复不了的备份。",
+        "iCloud 自动备份不再自动删除旧备份，换了新手机也不会把旧手机的备份挤掉。新的自动备份文件名以 Capiday-Backup-Auto 开头。",
+        "设置里新增「管理 iCloud 备份」：可以看到每份备份的日期、大小和内容，自己决定删除哪一份（会先确认）。",
+        "新装开铺手帐时，如果 iCloud 里已经有备份，会问你要恢复、暂时跳过，还是开始新的手帐；已有的备份不会被自动删除。",
+      ],
+    },
+    en: {
+      title: "Large videos back up and restore whole; iCloud backups are no longer deleted automatically",
+      items: [
+        "Videos over 50 MB (up to 200 MB) from Multi-day Import now back up completely and restore completely on a new phone or after reinstalling, checked byte for byte. Such backups used to be refused on restore.",
+        "A backup only counts as done once it passes the same check a restore uses; if it doesn't, you're told right away instead of being left with a backup that can't be restored.",
+        "iCloud automatic backups no longer delete older backups, so a new phone can't push out your old phone's backups. New automatic backups are named Capiday-Backup-Auto-….",
+        "New in Settings: Manage iCloud backups shows each backup's date, size and contents, and lets you choose which to delete (you confirm first).",
+        "When you install Capiday fresh and iCloud already has backups, it asks whether to restore, skip for now, or start a new journal; existing backups are never deleted automatically.",
+      ],
+    },
+  },
+  {
     version: "10.129",
     date: "2026-12-08",
     zh: {

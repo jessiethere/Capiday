@@ -34469,3 +34469,45 @@ button[data-action="greeting-name"]::after {
 .journal-canvas.dark-backdrop .canvas-prompt-rule {
   border-top-color: rgba(244, 239, 230, 0.35);
 }
+/* CAP-303 · Round 11: 管理 iCloud 备份 (the person deletes; the app never does) */
+.icloud-manage-sheet .icm-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.icloud-manage-sheet .icm-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.icloud-manage-sheet .icm-main small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.icloud-manage-sheet .icm-btns {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: 0 0 auto;
+}
+.icloud-manage-sheet .icm-btns .text-button {
+  min-height: 44px;
+}
+.icloud-manage-sheet .icm-tag {
+  font-size: 0.75em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--soft, rgba(0, 0, 0, 0.06));
+  font-weight: 600;
+}
+.icm-open {
+  min-height: 44px;
+  margin-top: 4px;
+}
+.icloud-first-sheet .full-width + .full-width {
+  margin-top: 8px;
+}

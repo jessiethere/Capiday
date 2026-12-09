@@ -8,7 +8,30 @@ import Foundation
 /// "Capiday-Auto-…" files are ever considered; a file being restored is never
 /// deleted. The shell calls this only after a new backup was copied in and
 /// its size checked — a failed, cancelled or unfinished backup never reaches it.
+///
+/// CAP-303 · Round 11 (2026-12-08, Founder: P0): no backup can say which
+/// device or installation made it, so the app cannot tell an old phone's last
+/// full backup from its own. Until it can (docs/BACKUP_LINEAGE.md, waiting for
+/// the Founder), nothing is deleted automatically: `toDeleteAutomatically`
+/// returns no names while `automaticCleanupPaused` is true. Deleting is the
+/// person's own choice (管理 iCloud 备份). Automatic backups written from Build
+/// 20 on are named "Capiday-Backup-Auto-…", which Build 19's rule (above, only
+/// "Capiday-Auto-…") never deletes.
 public enum CapidayBackupRetention {
+    /// Automatic backups from Build 20 on; earlier ones are `legacyAutoPrefix`.
+    public static let autoPrefix = "Capiday-Backup-Auto-"
+    public static let legacyAutoPrefix = "Capiday-Auto-"
+    public static func isAuto(_ name: String) -> Bool {
+        name.hasPrefix(autoPrefix) || name.hasPrefix(legacyAutoPrefix)
+    }
+    /// CAP-303: no automatic deletion while a backup's origin can't be proven.
+    public static let automaticCleanupPaused = true
+    /// What the app deletes by itself after an automatic backup: nothing
+    /// (while paused). `items` and `protected` as for `toDelete`.
+    public static func toDeleteAutomatically(_ items: [Item], protected: Set<String> = []) -> [String] {
+        automaticCleanupPaused ? [] : toDelete(items, protected: protected)
+    }
+
     public struct Item: Equatable {
         public var name: String
         /// ISO 8601 modification date.

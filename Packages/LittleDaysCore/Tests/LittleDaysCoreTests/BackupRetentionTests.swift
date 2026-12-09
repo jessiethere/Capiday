@@ -61,3 +61,75 @@ final class BackupRetentionTests: XCTestCase {
         XCTAssertEqual(CapidayBackupRetention.toDelete(real + [item("2026-12-07")]), [item("2026-12-04").name])
     }
 }
+
+// CAP-303 · Round 11 (2026-12-08, Founder: P0). No backup can say which device
+// or installation made it, so nothing is deleted automatically in Build 20.
+// The matrix rows that a rule can decide (Unit); the others are in
+// Tests/cap303-browser.cjs (Browser, the shell stubbed) or wait for a device.
+final class BackupCleanupPausedTests: XCTestCase {
+    private func auto(_ day: String, _ hhmm: String = "1200", uploaded: Bool = true, legacy: Bool = false) -> CapidayBackupRetention.Item {
+        .init(name: "\(legacy ? "Capiday-Auto-" : "Capiday-Backup-Auto-")\(day)-\(hhmm).capiday", date: "\(day)T\(hhmm.prefix(2)):\(hhmm.suffix(2)):00Z", uploaded: uploaded)
+    }
+    private let oldPhone = ["2026-11-28", "2026-11-29", "2026-11-30"]
+
+    func testPausedInThisBuild() {
+        XCTAssertTrue(CapidayBackupRetention.automaticCleanupPaused)
+    }
+
+    // 旧设备存在三份完整备份，新设备首次安装，跳过恢复并开始记录，连续创建多份备份
+    func testANewPhoneMakingManyBackupsNeverPushesOutTheOldPhonesBackups() {
+        var list = oldPhone.map { auto($0, legacy: true) }
+        for day in 1...20 {
+            list.append(auto(String(format: "2026-12-%02d", day)))
+            XCTAssertEqual(CapidayBackupRetention.toDeleteAutomatically(list), [], "after the new phone's backup \(day)")
+        }
+        // CAP-303 as found: the same story with the new phone on Build 19
+        // (old-style names, the rule that ran until Build 19): the old phone's
+        // two older full backups are deleted; 11-30 stays only as November's
+        // newest (one a month), and only because the old phone's were in an
+        // earlier month than the new phone's.
+        let build19 = oldPhone.map { auto($0, legacy: true) } + (1...20).map { auto(String(format: "2026-12-%02d", $0), legacy: true) }
+        XCTAssertEqual(Set(CapidayBackupRetention.toDelete(build19)).intersection(oldPhone.map { auto($0, legacy: true).name }), [auto("2026-11-28", legacy: true).name, auto("2026-11-29", legacy: true).name])
+    }
+
+    // 两台设备交替自动备份；两台设备拥有不同手帐内容；两份大小相近但内容不同的备份
+    func testTwoDevicesTakingTurnsDeleteNothing() {
+        var list: [CapidayBackupRetention.Item] = []
+        for day in 1...15 {
+            list.append(auto(String(format: "2026-12-%02d", day), "0900"))
+            list.append(auto(String(format: "2026-12-%02d", day), "2100"))
+            XCTAssertEqual(CapidayBackupRetention.toDeleteAutomatically(list), [])
+        }
+    }
+
+    // 用户主动删除大量媒体后创建较小备份；空备份、失败、取消（never reach the folder, and
+    // even if a small one did, size is never a reason to delete)
+    func testASmallerNewerBackupDeletesNothing() {
+        let list = oldPhone.map { auto($0, legacy: true) } + [auto("2026-12-01"), auto("2026-12-02")]
+        XCTAssertEqual(CapidayBackupRetention.toDeleteAutomatically(list), [])
+    }
+
+    // 旧版本 App 与新版本 App 共用 iCloud: Build 19's rule (toDelete) only looks at
+    // "Capiday-Auto-…"; the names Build 20 writes are never among its answers.
+    func testBuild19sRuleNeverDeletesABuild20Backup() {
+        var list = (1...12).map { auto(String(format: "2026-12-%02d", $0)) }
+        list += (1...12).map { auto(String(format: "2026-11-%02d", $0), legacy: true) }
+        let build19 = CapidayBackupRetention.toDelete(list)
+        XCTAssertFalse(build19.isEmpty, "Build 19 still deletes its own old-style files (stated, not prevented)")
+        XCTAssertTrue(build19.allSatisfy { $0.hasPrefix("Capiday-Auto-") })
+        XCTAssertFalse(build19.contains { $0.hasPrefix("Capiday-Backup-Auto-") })
+    }
+
+    // 恢复失败 / iCloud 空间不足 / 自动清理执行中断: with nothing to delete there is no
+    // half-finished cleanup; a backup being restored stays protected as before.
+    func testRestoringAndUnuploadedStillProtected() {
+        let list = [auto("2026-12-07", uploaded: false), auto("2026-12-06"), auto("2026-12-05"), auto("2026-12-04")]
+        XCTAssertEqual(CapidayBackupRetention.toDeleteAutomatically(list, protected: [auto("2026-12-04").name]), [])
+    }
+
+    func testBothNamesAreAutomaticBackups() {
+        XCTAssertTrue(CapidayBackupRetention.isAuto("Capiday-Backup-Auto-2026-12-08-1030.capiday"))
+        XCTAssertTrue(CapidayBackupRetention.isAuto("Capiday-Auto-2026-11-30-1200.capiday"))
+        XCTAssertFalse(CapidayBackupRetention.isAuto("Capiday-Backup-2026-12-08-103000.capiday"))
+    }
+}

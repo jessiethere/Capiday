@@ -131,6 +131,14 @@ flowchart LR
   - 不完整的备份不计入保留数量，也不会挤掉完整的备份。
 - 重试：上传失败时由系统继续重试。我们在 App 回到前台时再检查状态，最多显示 3 次提醒；**不会无限地重新生成备份**。
 
+> **2026-12-08 更新（CAP-303，V10.130 / 构建 20）**：上面的保留规则在构建 17–19 里实现成了「保留最新 3 份 + 每月最新 1 份」，但它不分设备，新手机可能把旧手机的完整备份删掉（CAP-303）。构建 20 起：
+>
+> - **暂停所有自动删除**（`CapidayBackupRetention.automaticCleanupPaused`）；
+> - 自动备份的文件名改为 `Capiday-Backup-Auto-YYYY-MM-DD-HHMM.capiday`（构建 19 只清理 `Capiday-Auto-*`，删不到它们）；
+> - 用户在「设置 › iCloud 备份 › 管理」里手动删除。
+>
+> 以后要恢复自动清理，必须先能证明每份备份的来源（安装 / 手帐来源），设计见 [BACKUP_LINEAGE.md](BACKUP_LINEAGE.md)，等批准。单个媒体文件的上限统一见 [MEDIA_LIMITS.md](MEDIA_LIMITS.md)（CAP-302）。
+
 #### 4.5 「本地备份完成」和「已上传到 iCloud」的区分
 
 状态机：`本地已生成` → `已写入 iCloud 容器（等待上传）` → `已上传到 iCloud` / `上传失败（原因）`。

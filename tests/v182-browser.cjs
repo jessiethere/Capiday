@@ -111,7 +111,8 @@ const check = (name, ok, detail = "") => {
     // 现在备份到 iCloud
     const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), page.locator('[data-action="icloud-now"]').click()]);
     const name = dl.suggestedFilename();
-    check("交给外壳的是 Capiday-Auto-…capiday", /^Capiday-Auto-\d{4}-\d{2}-\d{2}-\d{4}\.capiday$/.test(name), name);
+    // Round 11 (CAP-303): "Capiday-Backup-Auto-…" (Build 19's clean-up deletes only "Capiday-Auto-…").
+    check("交给外壳的是 Capiday-Backup-Auto-…capiday", /^Capiday-Backup-Auto-\d{4}-\d{2}-\d{2}-\d{4}\.capiday$/.test(name), name);
     const bytes = fs.readFileSync(await dl.path());
     const back = await C.readCapiday(new Blob([bytes]));
     check("文件三层检查都通过（Node 里读回）", back.complete === true);

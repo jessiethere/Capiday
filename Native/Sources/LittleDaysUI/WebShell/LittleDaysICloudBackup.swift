@@ -31,8 +31,9 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
     // next starts. Touched only on `queue`.
     private nonisolated(unsafe) static var beingRestored = Set<String>()
 
+    /// CAP-303 · Round 11: "Capiday-Backup-Auto-…" (Build 20 on) or "Capiday-Auto-…" (earlier).
     nonisolated static func isAutoBackup(_ name: String) -> Bool {
-        name.hasPrefix("Capiday-Auto-") && validName(name)
+        CapidayBackupRetention.isAuto(name) && validName(name)
     }
     /// Files this code may read or write: our own backups only —
     /// "Capiday-Auto-…" / "Capiday-Backup-…" + letters, digits, "-" + ".capiday".
@@ -69,6 +70,7 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
         switch cmd {
         case "status": status(id: id)
         case "prepare": prepare(id: id, name: body["name"] as? String ?? "")
+        case "delete": delete(id: id, name: body["name"] as? String ?? "")
         default: reply(["id": id, "cmd": cmd, "ok": false, "err": "unknown"])
         }
     }
@@ -143,6 +145,9 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
                 Task { @MainActor in self.done(["status": "failed", "err": space ? "space" : "write", "name": name]) }
                 return
             }
+            // CAP-303 · Round 11: nothing is deleted automatically (paused
+            // while no backup can say which device made it); `prune` asks
+            // CapidayBackupRetention.toDeleteAutomatically, which says none.
             Self.prune(folder)
             Task { @MainActor in self.done(["status": "saved", "name": name, "size": size]) }
         }
@@ -156,7 +161,7 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
         let items = backups(in: folder).map {
             CapidayBackupRetention.Item(name: $0["name"] as? String ?? "", date: $0["date"] as? String ?? "", uploaded: $0["uploaded"] as? Bool == true)
         }
-        for name in CapidayBackupRetention.toDelete(items, protected: beingRestored) {
+        for name in CapidayBackupRetention.toDeleteAutomatically(items, protected: beingRestored) {
             let url = folder.appendingPathComponent(name)
             var error: NSError?
             NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &error) { try? FileManager.default.removeItem(at: $0) }
@@ -186,6 +191,39 @@ public final class LittleDaysICloudBackup: NSObject, WKScriptMessageHandler {
                 Thread.sleep(forTimeInterval: 0.5)
             }
             Task { @MainActor in self.reply(["id": id, "cmd": "prepare", "ok": false, "err": "download"]) }
+        }
+    }
+
+    // MARK: delete (CAP-303 · Round 11: only by the person, from 管理 iCloud
+    // 备份, after the page showed the date, size and contents and asked)
+
+    private func delete(id: String, name: String) {
+        guard Self.validName(name) else { return reply(["id": id, "cmd": "delete", "ok": false, "err": "name"]) }
+        queue.async {
+            guard let folder = Self.folder() else {
+                Task { @MainActor in self.reply(["id": id, "cmd": "delete", "ok": false, "err": "unavailable"]) }
+                return
+            }
+            // A backup being read for a restore is never deleted meanwhile.
+            if Self.beingRestored.contains(name) {
+                Task { @MainActor in self.reply(["id": id, "cmd": "delete", "ok": false, "err": "restoring"]) }
+                return
+            }
+            // A file not on this phone yet is listed as ".Name.capiday.icloud".
+            let local = folder.appendingPathComponent(name)
+            let placeholder = folder.appendingPathComponent(".\(name).icloud")
+            let url = FileManager.default.fileExists(atPath: local.path) ? local : placeholder
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                Task { @MainActor in self.reply(["id": id, "cmd": "delete", "ok": false, "err": "missing"]) }
+                return
+            }
+            var coordinationError: NSError?
+            var removeError: Error?
+            NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &coordinationError) { at in
+                do { try FileManager.default.removeItem(at: at) } catch { removeError = error }
+            }
+            let ok = coordinationError == nil && removeError == nil && !FileManager.default.fileExists(atPath: url.path)
+            Task { @MainActor in self.reply(["id": id, "cmd": "delete", "ok": ok, "err": ok ? "" : "delete"]) }
         }
     }
 

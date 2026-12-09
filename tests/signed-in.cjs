@@ -518,15 +518,17 @@ async function restoreGo(page, { cancel = "", timeout = 30000 } = {}) {
     await page.locator('#choose-dialog [data-action="restore-cancel"]').click();
     return;
   }
-  await page.locator('#choose-dialog [data-action="restore-continue"]').click();
-  await page.waitForSelector("#confirm-dialog[open] #confirm-ok");
+  await page.locator('#choose-dialog [data-action="restore-continue"]').click({ timeout });
+  await page.waitForSelector("#confirm-dialog[open] #confirm-ok", { timeout });
   if (cancel === "confirm") {
     await page.locator("#confirm-dialog[open] #confirm-cancel").click();
     return;
   }
-  await page.locator("#confirm-dialog[open] #confirm-ok").click();
+  // (A large restore keeps the page busy right after this tap: the click
+  // itself may take as long as the restore — CAP-302, 132 MiB JSON under load.)
+  await page.locator("#confirm-dialog[open] #confirm-ok").click({ timeout });
   await page.waitForSelector("#choose-dialog[open] [data-restore-done]", { timeout });
-  await page.locator('#choose-dialog [data-restore-done] [data-action="choose-close"]').click();
+  await page.locator('#choose-dialog [data-restore-done] [data-action="choose-close"]').click({ timeout });
 }
 module.exports.restoreGo = restoreGo;
 

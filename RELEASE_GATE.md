@@ -104,6 +104,14 @@
 - **补充（2026-12-08，第 11 轮，V10.126）**：Capiday Originals 原创纸品接入（只用已有的 `backdrop` 字段，不改存储和备份格式），同样**不在构建 19 里**、没有新构建。只有浏览器结果；进下一个构建前要把 `Tests/r11-originals-browser.cjs` 加入全量回归，独立 QA，并在真机上检查换纸、导出和旧手帐。
 - **补充（2026-12-08，设备迁移与 iCloud 同步审查）**：新加停止条件 **G8 设备迁移安全**，**未达标**。没有任何真机迁移结果；快速开始和整机 iCloud 备份是否带上手帐数据还不知道（DS-03）；审查中发现两条已有问题：CAP-302（回忆导入超过 50 MB 的视频让整份备份不能恢复）和 CAP-303（iCloud 自动备份的保留规则不分设备，新机可能挤掉旧机的完整备份），都在等 Founder 决定。详见 `docs/DEVICE_MIGRATION_AND_ICLOUD_SYNC.md`。这条审查没有改代码，也不改变上面的结论。
 
+- **补充（2026-12-08，第 11 轮，V10.130：CAP-302 / CAP-303 按 Founder 决定升为 P0）**：
+  - **CAP-302（P0）**：Implemented · Developer Tested（Unit + Browser + Simulator）；独立 QA 待做；真机 Pending。
+  - **CAP-303（P0）**：临时保护 Implemented · Developer Tested，状态 **Open / Mitigated**：构建 20 不再自动删除任何 iCloud 备份，但还装着构建 19 的设备仍会删除旧式备份（新版拦不住）。是否接受这个残余风险由 Founder 决定；在那之前**按 Founder 规则它仍然阻塞构建 20**。
+  - **G2 未达标**：新增两条 P0 计入 Release Gate；没有独立 QA 验证前不算解决。
+  - **G8 未达标**：没有真机迁移结果；来源标识只做了设计（docs/BACKUP_LINEAGE.md）。
+  - 换设备恢复、删除重装后恢复已加入长期回归（`tools/mac/cap302-303/run.sh`、`Tests/cap302-browser.cjs`、`Tests/cap303-browser.cjs`）。
+  - **结论不变：Not Release Ready。**
+
 （以下是第 9 轮的结论，保留。）
 
 第 9 轮完成（2026-12-07，V10.122，0.3.0 (18)，提交 c7380be）。第 9 轮超过本文件「最多五轮」，是 Founder 明确要求的。P0 / P1 分开记：

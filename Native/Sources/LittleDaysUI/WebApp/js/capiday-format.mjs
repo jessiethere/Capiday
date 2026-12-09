@@ -11,6 +11,8 @@
 // error instead of being written wrong), encryption, incremental backups.
 import { mediaReferences } from "./media.mjs";
 import { validateStateSnapshot } from "./model.mjs";
+import { Sha256 } from "./sha256-stream.mjs";
+import { HASH_PIECE } from "./media-limits.mjs";
 
 export const MIMETYPE = "application/vnd.capiday.backup+zip";
 export const FORMAT_VERSION = "1.0";
@@ -144,7 +146,7 @@ function counts(state) {
  * `shouldStop()` is asked between files (cancel): when it says yes, the
  * write stops with error.code "cancelled".
  */
-export async function writeCapiday(state, readMedia, sink, { app = "Capiday", version = "", platform = "web", now = new Date(), onProgress = null, shouldStop = null, backupId = crypto.randomUUID() } = {}) {
+export async function writeCapiday(state, readMedia, sink, { app = "Capiday", version = "", platform = "web", now = new Date(), onProgress = null, shouldStop = null, backupId = crypto.randomUUID(), check = null } = {}) {
   const zip = new ZipWriter(sink);
   const createdAt = now.toISOString();
   const writer = { app, version, platform };
@@ -205,6 +207,11 @@ export async function writeCapiday(state, readMedia, sink, { app = "Capiday", ve
     missing,
     totals: { mediaCount: media.length, mediaBytes, referencedCount: required.size },
   };
+  // CAP-302 · Round 11: `check(manifest)` (the restore rules,
+  // restore-safety.mjs manifestProblem) before the file is finished: a
+  // backup that could not be restored stops here, unfinished.
+  const problem = check ? check(manifest) : "";
+  if (problem) throw fail("not-restorable", problem);
   await zip.add("manifest.json", enc.encode(JSON.stringify(manifest)));
   const size = await zip.finish();
   return { manifest, size };
@@ -218,6 +225,23 @@ export async function buildCapiday(state, readMedia, options = {}) {
   const parts = [];
   const { manifest } = await writeCapiday(state, readMedia, { write: async (bytes) => void parts.push(bytes) }, options);
   return { blob: new Blob(parts, { type: MIMETYPE }), manifest };
+}
+
+// CAP-302 · Round 11: CRC-32 and SHA-256 of a file read HASH_PIECE (8 MiB) at
+// a time, so checking a 200 MiB video never holds it whole (it held the
+// whole file once here, then again to restore it). Same results as crc32()
+// and sha256Hex() on the whole file (Tests/media-limits.test.mjs).
+export async function checksumsOf(blob, piece = HASH_PIECE) {
+  const sha = new Sha256();
+  let crc = 0;
+  let size = 0;
+  for (let at = 0; at < blob.size; at += piece) {
+    const bytes = new Uint8Array(await blob.slice(at, Math.min(blob.size, at + piece)).arrayBuffer());
+    crc = crc32(bytes, crc);
+    sha.update(bytes);
+    size += bytes.length;
+  }
+  return { crc, sha256: sha.hex(), size };
 }
 
 // ---------- reading ----------
@@ -323,10 +347,10 @@ export async function readCapiday(blob, { verify = true } = {}) {
     const s = await dataStart(e);
     const part = blob.slice(s, s + e.size, item.mime);
     if (verify) {
-      const bytes = new Uint8Array(await part.arrayBuffer());
-      if (crc32(bytes) !== e.crc || (await sha256Hex(bytes)) !== item.sha256) throw fail("checksum", item.path);
+      const sum = await checksumsOf(part);
+      if (sum.size !== e.size || sum.crc !== e.crc || sum.sha256 !== item.sha256) throw fail("checksum", item.path);
     }
-    media.push({ ...(item.record || {}), id: item.id, kind: item.kind, mime: item.mime, size: item.size, blob: part });
+    media.push({ ...(item.record || {}), id: item.id, kind: item.kind, mime: item.mime, size: item.size, sha256: item.sha256, blob: part });
   }
   return {
     format: "little-days-backup",

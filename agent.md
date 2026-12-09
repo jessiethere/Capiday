@@ -105,6 +105,48 @@
 
 ## 更新日志
 
+### 2026-12-08 — V10.130 第 11 轮：CAP-302 大视频完整备份恢复（P0）、CAP-303 iCloud 备份不再自动删除（P0，临时保护）、来源标识架构设计
+
+- **需求**：Founder 2026-12-08 决定（父会话转达）：
+  - CAP-302、CAP-303 都升为 P0，构建 20 Release Blocker；
+  - CAP-302：恢复上限覆盖已经合法导入的 200 MB 视频；不改备份格式；统一定义所有上限；不整份读入内存；备份要先通过恢复检查才算成功；
+  - CAP-303：暂停无法判断来源的自动清理；新装时提示从 iCloud 恢复（可跳过）；读不到 iCloud 时不能说没有备份；手动管理；设备 / 安装 / 数据来源标识只做设计；
+  - 五条数据安全原则写进工程规则。
+- **文件**：
+  - 新 `Public/js/media-limits.mjs`（所有媒体上限的唯一定义，单位 MiB）、`Public/js/sha256-stream.mjs`（分段 SHA-256）。
+  - `Public/js/restore-safety.mjs`：上限读共享定义；新 `manifestProblem`（备份写完前用的恢复规则）。
+  - `Public/js/capiday-format.mjs`：`check` 选项（不通过就不写完，`not-restorable`）；`checksumsOf` 分 8 MiB 计算 CRC-32 / SHA-256；媒体记录带上 `sha256`。
+  - `Public/js/media.mjs`、`Public/js/story-recorder.mjs`：上限读共享定义。
+  - `Public/app.js`：
+    - CAP-302：导入、录制、实况动态（以前没有上限，现在 200 MiB）读共享上限；JSON 备份保存前做恢复检查；恢复写入时再核对 SHA-256；失败提示 `bk2.notRestorable`。
+    - CAP-303：自动备份改名 `Capiday-Backup-Auto-…`；「管理 iCloud 备份」（日期、大小、内容、页面内确认删除）；新装时的恢复提示（启动完成后再问，iCloud 没准备好时最多重试约 1.5 分钟，回到 App 时再问）。
+  - `Public/styles.css`：管理页、新装提示。`i18n.json`：`icm.*`、`ifr.*`、`bk2.notRestorable` 等。
+  - Swift：`CapidayBackupRetention.swift`（`automaticCleanupPaused`、`toDeleteAutomatically` 返回空、新旧两种自动备份名）；`LittleDaysICloudBackup.swift`（清理改用 `toDeleteAutomatically`；新 `delete` 命令，用 `NSFileCoordinator`，正在恢复的那份不能删）。Core 测试 `BackupCleanupPausedTests` 7 项。
+  - 测试：新 `Tests/media-limits.test.mjs`、`Tests/cap302-browser.cjs`、`Tests/cap303-browser.cjs`；`Tests/r8-icloud-auto-browser.cjs`（检查真的没有备份，而不是只看有没有问状态）、`Tests/v182-browser.cjs`（新文件名）、`Tests/signed-in.cjs`（恢复时的点击用同样的长超时）。
+  - 工具：`tools/mac/make-synthetic-video.swift`（测试时生成合成视频，不提交视频）、`tools/mac/cap302-303/`（模拟器场景）。
+  - 文档：新 `docs/MEDIA_LIMITS.md`、`docs/BACKUP_LINEAGE.md`（只设计）；`BUG_BACKLOG.md`、`BETA_RELEASE_PLAN.md`、`RELEASE_GATE.md`、`docs/DEVICE_MIGRATION_AND_ICLOUD_SYNC.md`、`docs/STORAGE_ARCHITECTURE.md`、`docs/ARCHITECTURE.md`（五条原则）。
+  - `Public/js/whats-new.mjs`：V10.130。
+- **决策与原因**：
+  - 恢复上限取「所有导入入口的最大值」和「构建 17 – 19 实际接受过的最大值（200 MiB）」中的较大者，所以以后任何入口提高上限，单元测试都会要求恢复跟着提高；旧备份永远能恢复。
+  - CAP-303 只做「全部暂停」，不做「按大小判断」：Founder 明确不允许只看大小删；按来源清理需要新字段，等批准。
+  - 新自动备份换文件名，是为了让构建 19 的清理规则删不到构建 20 的备份。旧名字的文件构建 20 也当自动备份显示，但不删。
+- **AGENTS.md**：想在 AGENTS.md 加一行指向五条原则，**编辑被权限拒绝**，按要求没有绕过。五条原则写在 `docs/ARCHITECTURE.md`「数据契约与兼容」。
+- **运行 / 测试**（全部 Developer Tested；独立 QA 待做；真机 Pending）：
+  - Unit：`node --test Tests/*.test.mjs` 535/535；Swift Core 30/30；Python（venv）25/25；外壳同步一致。
+  - Browser（Chromium）：`cap302` 46 项通过（49 + 50、51、80 导入已有手帐、199、200、三个一起 479.5 MiB、200 MiB + 1 字节、改一个字节、构建 19 做的备份），`cap303` 35/35，`r8-icloud-auto` 9/9，`v182` 18。和备份、恢复、iCloud 相关的其余 56 个浏览器测试回归：56/56 通过。
+  - Simulator（专用新模拟器，用完删除）：199 和 200 MiB 各一次，App 自己的 iCloud 备份（Swift 分段写）→ 删除重装 → 新装提示 → 恢复 → SHA-256 一致、能播放；旧手机的 3 份备份逐字节不变，没有任何自动删除；手动删除只删了选中的一份。
+  - 中途的失败都查清了：模拟器种子数据少了 `text` 字段（我的脚本）；恢复不会重新载入，脚本等错了东西；浏览器测试等一个已经消失的提示（测试本身的竞争）；同时跑两个模拟器时超时；Chromium 内存紧张时读不了约 480 MiB 的内存 Blob（任何构建一样，内存空闲时通过）；`v122` 自己要用 8093 端口，和构建 19 的副本冲突（环境）。
+  - **模拟器发现并修好一个 CAP-303 问题**：新装时启动约 5 秒，原来 2.5 秒的定时器在手帐还没打开时就放弃了，那一次不会提示恢复。
+- **已知问题 / 限制**：
+  - CAP-303 **Open / Mitigated**：还装着构建 19 的设备会继续删除旧式 `Capiday-Auto-*` 备份，新版拦不住；iCloud 用量会一直增长。由 Founder 决定。
+  - 模拟器的代替文件夹永远不报告「已上传」，所以「不删」主要由单元测试证明。
+  - 新模拟器第一次启动时，恢复提示 44 秒后才出现（重装后 1.8 秒）。
+  - 新装提示和首页引导同时打开（P3）。
+  - 恢复写入 IndexedDB 时仍要一份完整的文件在内存里（媒体库的结构，本轮不改）。
+  - 在线链接（浏览器）：约 480 MiB 的备份在内存紧张时可能失败，会明确提示，手帐不变。
+- **独立视觉 QA 复验 V10.129**：VQA-F-A 部分通过（1:1 和 4:5 中文 3 行仍然拆成「1 行 + 其余」，「黄了」在词中间断开），**仍是 P1 Open**；VQA-F-D 通过。已记进 BUG_BACKLOG。
+- **未完成 / 下一步**：CAP-302 / 303 的独立 QA；排版高度根因审查（已开始：`docs/LAYOUT_HEIGHT_REVIEW.md` 和 `tools/layout-review/probe.cjs`，还没提交）；冻结版本全量回归；构建 20 等 Founder 对 CAP-303 残余风险的决定。
+
 ### 2026-12-08 — V10.129 第 11 轮 E 阶段：冻结 bb52f4d 的独立 QA 与两条 P1 回归修复
 
 - **需求**：第 11 轮 E 阶段：冻结副本上的独立功能 QA、视觉 QA 和全量回归；修 P0 / P1，然后才能做构建 20。
