@@ -155,17 +155,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(400);
     const tooBig = path.join(profile, "..", `ld-too-big-${process.pid}.${ext}`);
     fs.writeFileSync(tooBig, Buffer.alloc(51 * 1024 * 1024));
-    r = await importFile(tooBig);
+    // Round 11 (CAP-302 QA, D3): refused at once with the limit in words — no
+    // import card with "too-big" and a retry that could never work.
+    await page.evaluate(() => {
+      window.__toasts = [];
+      const el = document.querySelector("#toast");
+      if (el) new MutationObserver(() => window.__toasts.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    await page.locator("#video-input").setInputFiles(tooBig);
+    await page.waitForFunction(() => (window.__toasts || []).some((x) => /50 MB/.test(x)), null, { timeout: 15000 });
     fs.rmSync(tooBig, { force: true });
-    assert.equal(r.stage, "failed");
-    const failedText = await page.locator(".import-card").innerText();
-    assert.match(failedText, /保存失败/);
-    assert.match(failedText, /too-big/);
+    // (the card of the video saved before may still be fading out: no failed card, no "too-big")
+    assert.equal(await page.locator('.import-card[data-stage="failed"]').count(), 0, "no failed import card for a file over the limit");
+    assert.doesNotMatch((await page.locator(".import-card").allInnerTexts()).join(" "), /too-big/);
     assert.equal((await clips()).length, before, "nothing was added");
     log.push({ case: "over the limit (51 MiB)", file: 51 * 1024 * 1024, result: "refused", err: "too-big" });
-    await page.locator('[data-action="import-dismiss"]').tap();
-    await page.waitForSelector(".import-card", { state: "detached" });
-    passed.push("51 MiB: refused before saving, 保存失败 + too-big on the card, nothing added, can be dismissed");
+    passed.push("51 MiB: refused before saving, the limit said at once (50 MB), no card, nothing added");
 
     // ------------------------------------------------ the device refuses the write once: 保存失败 + 重试
     await page.evaluate(() => {

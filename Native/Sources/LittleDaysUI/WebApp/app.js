@@ -18518,7 +18518,7 @@ function openRestorePreview() {
   const b = a.summary;
   const date = a.createdAt ? new Date(a.createdAt).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" }) : "—";
   const row = (label, backupValue, nowValue) => `<tr><th scope="row">${label}</th><td>${backupValue}</td><td>${nowValue}</td></tr>`;
-  const mb = (n) => (n / 1048576).toFixed(n > 10 * 1048576 ? 0 : 1);
+  const mb = (n) => `${(n / 1048576).toFixed(n > 10 * 1048576 ? 0 : 1)} MB`; // (CAP-302 QA, D5: with its unit)
   const notes = [];
   if (!a.complete) notes.push(t("rs.note.incomplete", { count: a.missing.length }));
   if (b.days < now.days || b.pages < now.pages) notes.push(t("rs.note.fewer"));
@@ -21819,6 +21819,14 @@ async function handleMediaUpload(event, kind) {
   if (!file) return;
   if (busyMedia || recorder) {
     toast(t(mediaImport ? "import.busy" : "media.busy"));
+    return;
+  }
+  // Round 11 (CAP-302 QA, D3): a file over this way's limit is said at once,
+  // with the limit — not as a failed import card showing "too-big" and a
+  // retry that could never work.
+  if (file.size > IMPORT_LIMIT[kind] * 1024 * 1024) {
+    logEvent("media_import_failed", { kind, stage: "import", err: "too-big", size: Math.round(file.size / 1024 / 1024) });
+    toast(t(kind === "video" ? "import.tooBigVideo" : "import.tooBigAudio"));
     return;
   }
   if (mediaImport?.stage === "failed" && mediaImport.thumb) URL.revokeObjectURL(mediaImport.thumb);

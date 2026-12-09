@@ -801,8 +801,8 @@
     "en": "Back up my journal"
   },
   "settings.backupNote": {
-    "zh": "备份文件里有你的私人文字和照片，请放在安全的地方，不要分享给别人。单次导出最多 100 MB 媒体，导入文件最大 150 MB。",
-    "en": "A backup holds your private words and photos — keep it somewhere safe and don't share it. Up to 100 MB of media per export; files up to 150 MB can be restored."
+    "zh": "备份文件里有你的私人文字和照片，请放在安全的地方，不要分享给别人。照片和视频超过 100 MB 时，会存成一个 .capiday 备份文件，全部完整保存。",
+    "en": "A backup holds your private words and photos — keep it somewhere safe and don't share it. Over 100 MB of photos and videos is saved as one .capiday backup file, all of it in full."
   },
   "lock.title": {
     "zh": "App 锁",
@@ -1830,8 +1830,8 @@
     "en": "Records or backup format is incompatible. Existing data will not be cleared."
   },
   "error.backupSize": {
-    "zh": "当前完整备份最多包含 100 MB 媒体。记录已保留，请保留大文件原件；分卷备份将在后续完善。",
-    "en": "Full backups currently support up to 100 MB of media. Your records are preserved. Keep original large files; split backups will come later."
+    "zh": "这次备份没有完成：照片和视频太多，这台设备一次处理不了。你的手帐没有任何改动，请稍后再试。",
+    "en": "This backup couldn't be finished: there are too many photos and videos for this device to handle at once. Nothing in your journal changed. Please try again later."
   },
   "nav.label": {
     "zh": "主要导航",
@@ -2350,8 +2350,8 @@
     "en": "Past reflections ({count})"
   },
   "settings.usage": {
-    "zh": "当前引用的本机媒体：{count} 个，约 {size} MB（完整备份的媒体上限 100 MB）。",
-    "en": "Media referenced on this device: {count} files, about {size} MB (full backups include up to 100 MB of media)."
+    "zh": "当前引用的本机媒体：{count} 个，约 {size} MB，都会完整备份。",
+    "en": "Media referenced on this device: {count} files, about {size} MB, all backed up in full."
   },
   "settings.usageUnknown": {
     "zh": "暂时无法统计本机媒体大小。",
@@ -11257,7 +11257,7 @@
   },
   "ms.skipBig": {
     "zh": "{count} 段视频超过 {mb} MB，没有放进来。",
-    "en": "{count} videos over {mb} MB were left out."
+    "en": "Videos over {mb} MB were left out: {count}."
   },
   "ms.skipFailed": {
     "zh": "{count} 个文件没能读取，没有放进来。",

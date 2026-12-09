@@ -4,6 +4,26 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.132",
+    date: "2026-12-08",
+    zh: {
+      title: "备份和导入的提示更准确",
+      items: [
+        "设置里不再说「完整备份的媒体上限 100 MB」：照片和视频都会完整备份，超过 100 MB 时存成 .capiday 文件。",
+        "在工作室里导入超过 50 MB 的视频，会直接告诉你上限，不再出现看不懂的错误代码和点了也没用的「重试」。",
+        "「撤销上次恢复」在小屏幕上不再挤成一列；恢复前的对比表里，媒体大小带上了单位。",
+      ],
+    },
+    en: {
+      title: "Clearer backup and import messages",
+      items: [
+        "Settings no longer says full backups hold up to 100 MB of media: all photos and videos are backed up in full, as a .capiday file when they come to more than 100 MB.",
+        "Importing a video over 50 MB in the Studio now tells you the limit right away, instead of showing an error code and a Retry that couldn't work.",
+        "Undo the last restore no longer squeezes into a narrow column on small screens, and the restore comparison shows media sizes with their unit.",
+      ],
+    },
+  },
+  {
     version: "10.131",
     date: "2026-12-08",
     zh: {

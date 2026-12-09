@@ -17833,6 +17833,17 @@ html[data-shell="ios"] .phone.sv ~ .toast {
   color: var(--t-675d54, #675d54);
   white-space: nowrap;
 }
+/* Round 11 (CAP-302 QA, D4): 撤销上次恢复 has a long note; it goes under the
+   title (on 320 – 375 wide phones the title broke a word a line and the note
+   ran off the screen). */
+.s2-more-row.rs-undo {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 10px 0;
+}
+.s2-more-row.rs-undo .v {
+  white-space: normal;
+}
 .s2-chev {
   margin-left: 8px;
   font-style: normal;
@@ -24934,6 +24945,10 @@ body.typing:not(.typing-dialog) .ctx-caption {
   border-bottom: 1px solid var(--line, rgba(0, 0, 0, 0.08));
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+/* Round 11 (CAP-302 QA, D5): a count like 「0 / 0」 in 现在 stays on one line. */
+.restore-sheet .rs-compare td:last-child {
+  white-space: nowrap;
 }
 .restore-sheet .rs-compare th[scope="row"] {
   text-align: left;
