@@ -118,7 +118,7 @@ async function recordVoice(page) {
 }
 // 今日灵感 with words, one landscape photo and a voice note. `to`: "save"
 // (收进手帐 → the reader) or "studio" (在工作室继续创作 → the Studio).
-async function answer(page, words, to = "save", { voice = true, next = false } = {}) {
+async function answer(page, words, to = "save", { voice = true, next = false, bigger = 0 } = {}) {
   await home(page);
   const before = moments(await store(page)).map((m) => m.id);
   await fire(page, "prompt-write");
@@ -146,6 +146,23 @@ async function answer(page, words, to = "save", { voice = true, next = false } =
       const s = JSON.parse(localStorage.getItem("little-days.v1"));
       return Object.values(s.drafts || {}).flatMap((d) => d.moments || []);
     });
+    // A+ on the answer until its words run over (the person makes them larger)
+    if (bigger) {
+      await page.locator('#journal-canvas .bound-text').filter({ has: page.locator("[data-bind=title]") }).first().click();
+      await wait(page, 500);
+      await page.locator('[data-action="text-style"]').first().click();
+      await wait(page, 600);
+      for (let k = 0; k < bigger && !(await page.locator('.words-over[data-action="words-continue"]').count()); k++) {
+        const plus = page.locator('[data-type-size="2"]:visible').first();
+        if (!(await plus.count()) || (await plus.isDisabled())) break;
+        await plus.click();
+        await wait(page, 500);
+      }
+      await page.keyboard.press("Escape");
+      await wait(page, 400);
+      if (await page.locator('[data-action="layer-deselect"]').count()) await page.locator('[data-action="layer-deselect"]').click().catch(() => {});
+      await wait(page, 500);
+    }
     // 接到下一页 (the words-over button on the page), when asked
     if (next && (await page.locator(".words-over").count())) {
       await page.locator(".words-over").first().click();
@@ -157,11 +174,21 @@ async function answer(page, words, to = "save", { voice = true, next = false } =
           return Object.values(s.drafts || {}).flatMap((d) => d.moments || []);
         })
       : draft;
-    // 完成 → the reader
+    // 完成 → the reader (a question about words over the paper is a failure:
+    // answered 直接完成 so the page can be measured)
     await page.locator('.studio-bar [data-action="save-entry"]').first().click();
+    await wait(page, 1200);
+    let asked = 0;
+    for (let k = 0; k < 3 && (await page.locator("dialog[open]").count()); k++) {
+      asked++;
+      const done = page.locator("dialog[open] button", { hasText: /直接完成|Finish|Done|完成/ });
+      if (await done.count()) await done.last().click();
+      else await page.keyboard.press("Escape");
+      await wait(page, 1200);
+    }
     await page.waitForSelector("#phone.in-reader", { timeout: 20000 });
     await wait(page, 900);
-    return { draft: drafted, pages: moments(await store(page)).filter((m) => !before.includes(m.id)) };
+    return { draft: drafted, asked, pages: moments(await store(page)).filter((m) => !before.includes(m.id)) };
   }
   await page.waitForSelector("#phone.in-reader", { timeout: 20000 });
   await wait(page, 900);
@@ -202,8 +229,23 @@ const visibleLines = (page) =>
     });
     const el = p?.querySelector('.layer-text[data-bind="title"]');
     if (!el || !el.textContent.trim()) return 0;
-    const lh = parseFloat(getComputedStyle(el).lineHeight) || 1;
-    return Math.round((el.getBoundingClientRect().height / lh) * 100) / 100;
+    // V10.137 (visual QA D2): FULL lines, by width — each paragraph on one
+    // line over the measure; 「…树叶都 / 黄了。」 is ~1.2, not 2. (Counting by
+    // height let the D2 pages pass here.)
+    const box = el.closest(".layer") || el;
+    const cs = getComputedStyle(box);
+    const measure = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    const span = document.createElement("span");
+    span.style.cssText = "position:absolute;left:0;top:0;visibility:hidden;white-space:pre";
+    el.appendChild(span);
+    let n = 0;
+    for (const para of el.textContent.replace(span.textContent, "").split("\n")) {
+      if (!para.trim()) continue;
+      span.textContent = para;
+      n += span.offsetWidth / (measure || 1);
+    }
+    span.remove();
+    return Math.round(n * 100) / 100;
   });
 // each new page in turn (the reader opens on the first of them)
 async function readerLines(page, count) {
@@ -247,6 +289,37 @@ async function readerLines(page, count) {
       check(`1:1 ${label}: page 1 holds no words or at least two full lines`, lines.length && (lines[0] === 0 || lines[0] >= 1.9), JSON.stringify(lines));
       check(`1:1 ${label}: every page with words has at least two full lines (or the whole answer is one short line)`, lines.every((n, i) => n === 0 || n >= 1.9 || (pages.length - (lines[0] ? 0 : 1) === 1 && texts.filter((t) => t.trim()).length === 1 && n >= 0.9)), JSON.stringify(lines));
       check(`1:1 ${label}: page 1 — question, words, player and date do not overlap; all on the paper`, v && v.audio && v.date && v.date.top >= v.audio.bottom - 0.5 && v.date.bottom <= 100.5 && (!v.text || clear(v)), JSON.stringify(v));
+      check(`1:1 ${label}: no page errors`, !errors.length, errors.join(" | "));
+      await context.close();
+    }
+    // V10.137 visual re-QA (N1 / N2): the Studio routes on 1:1, photo only.
+    //  N2 · 在工作室继续创作 → 完成: the same pages as 收进手帐 (before, only
+    //       page 1 was built: a short answer smaller beside a smaller photo,
+    //       a long one off the paper);
+    //  N1 · 接到下一页 after A+: page 1 never keeps one line or half a line
+    //       (the check measured an inline span 0 px wide and never ran).
+    const STUDIO = [
+      ["zh-CN", QA_ZH3, "studio photo zh 48", { voice: false }],
+      ["zh-CN", LONG_ZH, "studio photo zh long", { voice: false }],
+      ["zh-CN", "今天去公园散步，但心情很好。", "studio 接到下一页 zh 14 after A+", { voice: false, next: true, bigger: 8 }],
+      ["en-US", "Walked to the park after lunch and watched the leaves fall by the lake.", "studio 接到下一页 en after A+", { voice: false, next: true, bigger: 8 }],
+    ];
+    for (const [lang, words, label, how] of STUDIO) {
+      if (ONLY && !ONLY.split(",").some((x) => label.includes(x))) continue;
+      const { context, page, errors } = await open(browser, { ratio: "1:1", lang });
+      const { pages, asked } = await answer(page, words, "studio", how);
+      const texts = pages.map((m) => String(titleOf(m)?.text || ""));
+      check(`1:1 ${label}: every word kept, in order`, joined(pages) === words.replace(/\s/g, ""), texts.join(" | "));
+      if (!how.next) check(`1:1 ${label}: 完成 did not have to ask about words over the paper`, !asked, String(asked));
+      const v = await shown(page);
+      const lines = await readerLines(page, pages.length);
+      check(`1:1 ${label}: page 1 holds no words or at least two full lines (by width)`, lines.length && (lines[0] === 0 || lines[0] >= 1.9), JSON.stringify(lines));
+      if (!how.next) {
+        const ph = photoOf(pages[0]);
+        check(`1:1 ${label}: the photo not made smaller (≥ 65 % of the content's width)`, ph && Number(ph.w) >= 0.65 * 84 - 0.5, String(ph?.w));
+        check(`1:1 ${label}: the words at a reading size (≥ 15 design pt)`, pages.every((m) => !titleOf(m)?.text?.trim() || Number(titleOf(m).fontSize) >= 15), JSON.stringify(pages.map((m) => titleOf(m)?.fontSize)));
+        check(`1:1 ${label}: page 1 — the words (if any) clear of the question and the date, on the paper`, v && v.date && v.date.bottom <= 100.5 && (!v.text || ((!v.prompt || v.text.top >= v.prompt.bottom - 0.5) && v.text.bottom <= v.date.top + 0.5)), JSON.stringify(v));
+      }
       check(`1:1 ${label}: no page errors`, !errors.length, errors.join(" | "));
       await context.close();
     }

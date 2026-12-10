@@ -804,7 +804,7 @@ async function splitAnswer(browser) {
     const moved = ratio === "1:1" && made.length === 2 && !String(made[0].title || "").trim();
     if (moved) console.log(`  · ${L}: the whole answer on page 2 (Build 20 1:1 rule)`);
     if (made.length > 1) {
-      check(`${L}: cut between ${made.length} pages, every part aligned left at one reading size (15 – 17), none large and centred`, (moved ? words.slice(1) : words).every((l) => l && l.align === "left" && l.fontSize >= 15 && l.fontSize <= 17), JSON.stringify(words.map((l) => [l?.align, l?.fontSize])));
+      check(`${L}: cut between ${made.length} pages, every part aligned left at one reading size (15 – 17), none large and centred`, (moved ? words.slice(1) : words).every((l) => l && l.align === "left" && l.fontSize >= (moved ? 17 : 15) && l.fontSize <= 17), JSON.stringify(words.map((l) => [l?.align, l?.fontSize])));
     } else {
       check(`${L}: on one page with its photo and voice note, at a reading size (≥ 15)`, words[0] && words[0].fontSize >= 15, JSON.stringify(words.map((l) => [l?.align, l?.fontSize])));
     }

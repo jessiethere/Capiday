@@ -216,6 +216,10 @@ const joined = (pages) => pages.map((m) => titleOf(m)?.text || "").join("").repl
         const movedWhole = ratio === "1:1" && pages.length === 2 && !String(titleOf(pages[0])?.text || "").trim() && joined(pages.slice(1)) === words.replace(/\s/g, "");
         check(`A ${label}: ${ratio === "1:1" ? "one page with the whole answer, or (Founder's 1:1 rule) the whole answer on page 2" : "one page, the whole answer on it"}`, (pages.length === 1 && joined(pages) === words.replace(/\s/g, "")) || movedWhole, `${pages.length} page(s): ${pages.map((m) => titleOf(m)?.text).join(" | ")}`);
         check(`A ${label}: the photo is there`, pages.length && Boolean(photoOf(pages[0])), "");
+        // (V10.137 re-QA assertion review: when the answer moved, page 1's
+        // photo must not have been made smaller — at least 65 % of the
+        // content's width, 84 % of the page.)
+        if (movedWhole) check(`A ${label}: moved whole — page 1's photo kept at ≥ 65 % of the content's width, the words on page 2 at 17 pt`, Number(photoOf(pages[0])?.w) >= 0.65 * 84 - 0.5 && Number(titleOf(pages[1])?.fontSize) >= 17, JSON.stringify([photoOf(pages[0])?.w, titleOf(pages[1])?.fontSize]));
         check(`A ${label}: question, words, player and date do not overlap; all on the paper`, movedWhole ? v && v.audio && v.date && v.date.top >= v.audio.bottom - 0.5 && (!v.prompt || v.audio.top >= v.prompt.bottom) && v.date.bottom <= 100.5 : clear(v), JSON.stringify(v));
         check(`A ${label}: no page errors`, !errors.length, errors.join(" | "));
         await context.close();

@@ -116,7 +116,16 @@ async function partA(browser, { w, h, lang, text, sentences, label }) {
       if (k < last) order = false;
       last = k;
     }
-    check(`A ${label}: every sentence saved, in order`, all && order, `pages ${ms.length}`);
+    // V10.138 (CAP-320): page 1's own text layer used to keep the WHOLE
+    // answer, so every sentence was found on page 1 and this passed even
+    // though the stored journal held the words twice. Now each page keeps
+    // its own words: they are joined in page order (a sentence may run from
+    // one page to the next) and must equal the words written — nothing
+    // missing, nothing doubled.
+    const squash = (x) => String(x).replace(/\s+/g, "");
+    const own = ms.map((m) => (m.layers || []).filter((l) => l.kind === "text" && l.bind === "title").map((l) => l.text || "").join("") || m.title || "");
+    const exact = squash(own.join("")) === squash(sentences.join(""));
+    check(`A ${label}: every sentence saved, in order, once (each page its own words)`, exact, `pages ${ms.length}: ${own.map((x) => squash(x).length).join(" + ")} vs ${squash(sentences.join("")).length}`);
   }
   check(`A ${label}: no page errors`, !errors.length, errors.join(" | "));
   await context.close();
