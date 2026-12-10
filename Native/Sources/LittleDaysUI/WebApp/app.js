@@ -10822,8 +10822,14 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
   if (cut > 0 && cut < text.length && key === "title" && placed && here?.promptSpot && Ratio.ratioKey(here) === "1:1" && (visualLayers(here).length || (here.layers || []).some((l) => l.kind === "audio"))) {
     // (full lines: the kept words' width on one line over the box's width —
     // a second line of three characters is not a second full line, V10.136 QA)
+    // (Measured against the text layer's box: the words' own element is an
+    // inline span whose clientWidth is 0 — V10.137 visual re-QA N1, the
+    // check never ran.)
+    const box = el.closest(".layer") || el;
+    const bs = getComputedStyle(box);
+    const measure = box.clientWidth - (parseFloat(bs.paddingLeft) || 0) - (parseFloat(bs.paddingRight) || 0);
     const fullLines = (words) => {
-      // (inside the words' own box: the same face, size and scale)
+      // (inside the words' own element: the same face, size and scale)
       const span = document.createElement("span");
       span.style.cssText = "position:absolute;left:0;top:0;visibility:hidden;white-space:pre;width:auto";
       el.appendChild(span);
@@ -10831,14 +10837,32 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
       for (const para of String(words).split("\n")) {
         if (!para.trim()) continue;
         span.textContent = para;
-        n += span.offsetWidth / (el.clientWidth || 1);
+        n += span.offsetWidth / measure;
       }
       span.remove();
       return n;
     };
-    if (el.clientWidth > 0 && fullLines(text.slice(0, cut).replace(/\s+$/, "")) < 1.9) {
-      cut = 0;
-      moveAll = true;
+    if (measure > 0) {
+      const kept = fullLines(text.slice(0, cut).replace(/\s+$/, ""));
+      // a short answer (about three full lines) that does not fit: whole
+      if (kept < 1.9 || fullLines(text) <= 3.2) {
+        cut = 0;
+        moveAll = true;
+      } else if (fullLines(text.slice(cut)) < 1.9) {
+        // the part going on would be under two full lines: sentences (or
+        // clauses, or words) come back from the end of what stays, as long
+        // as two full lines stay here
+        const pieces = balancePieces(text.slice(0, cut));
+        let at = cut;
+        while (pieces.length > 1) {
+          const next = at - pieces.at(-1).length;
+          if (fullLines(text.slice(0, next).replace(/\s+$/, "")) < 1.9) break;
+          pieces.pop();
+          at = next;
+          if (fullLines(text.slice(at)) >= 1.9) break;
+        }
+        if (pieces.join("") === text.slice(0, at)) cut = at;
+      }
     }
   }
   // The cut words' height, to put the shorter box's centre where its top stays.
@@ -10922,6 +10946,10 @@ function continueWordsOnNextPage(field = "body", made = 0, again = false) {
     const rest = text.slice(kept.length + join.length);
     const dropped = text.length - rest.length; // characters before the rest (this page's words + the join)
     p[key] = kept;
+    // (CAP-320 / QA-136F D5: the answer's own text layer kept the whole
+    // answer while the page's title was cut — with the whole answer moved on
+    // it held every word twice in the stored journal. It keeps what stays.)
+    if (key === "title") for (const l of p.layers || []) if (l.kind === "text" && l.bind === "title" && typeof l.text === "string") l.text = kept;
     Rich.storeMarks(p, marksKey, marks.filter((m) => m.start < p[key].length).map((m) => ({ ...m, end: Math.min(m.end, p[key].length) })), p[key].length);
     // QA r3 (CAP-082): a page that only carries on the words (made by 接到下一页)
     // is laid out again for the words it keeps; it was placed for more.
@@ -11483,7 +11511,13 @@ function jotToStudio(picked = "") {
   // are the pages right after this one (接到下一页 can move them). Words
   // without a voice note open as before: what runs past the paper is offered
   // 接到下一页 in the Studio (r8 / r9-continue).
-  const pages = j.voice ? jotMoments(j, { book }) : [buildJotMoment(j, { book })];
+  // Build 20 (Founder, 1:1 rule; V10.137 visual re-QA N2): a NEW 1:1 page
+  // in the shared layout with photos or a video gets the same pages too —
+  // before, only the first page was built here: a short answer stayed on it
+  // smaller, beside a smaller photo, and a long one ran off the paper.
+  const one = buildJotMoment(j, { book });
+  const oneToOne = Boolean(one.promptSpot) && Ratio.ratioKey(one) === "1:1" && ((j.photos || []).length > 0 || Boolean(j.video));
+  const pages = j.voice || oneToOne ? jotMoments(j, { book }) : [one];
   const built = pages[0];
   changeTarget((m, entry) => {
     if (m === editor) return;

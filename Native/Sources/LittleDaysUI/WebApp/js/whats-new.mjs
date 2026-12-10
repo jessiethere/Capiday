@@ -4,6 +4,24 @@
 // languages, not user content.
 export const UPDATES = [
   {
+    version: "10.138",
+    date: "2026-12-09",
+    zh: {
+      title: "工作室里的 1:1 页面也照新规则分页",
+      items: [
+        "「在工作室继续创作」：只有照片或视频的 1:1 页面，也和「收进手帐」一样分页，照片不缩小、字不变小、不会超出纸面。",
+        "工作室「接到下一页」：第一页不会只留一行；接到下一页的部分太少时，会从前面挪一两句过去。",
+      ],
+    },
+    en: {
+      title: "1:1 pages in the Studio follow the new page-break rule too",
+      items: [
+        "Continue in the Studio: 1:1 pages with only a photo or a video are split like Save to journal — the photo and text keep their size, nothing runs off the paper.",
+        "Studio Continue on next page: the first page never keeps a single line; when too little would move on, a sentence or two moves with it.",
+      ],
+    },
+  },
+  {
     version: "10.137",
     date: "2026-12-09",
     zh: {
